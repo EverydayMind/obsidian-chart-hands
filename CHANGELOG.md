@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.12.1
 
-- Guide agents to render Bases files before passing their values to Chart Hands.
+- A Bases file (`.base`) passed as a data source gets its own refusal (`UNSUPPORTED_FORMAT`, not retryable) that points to the host's `render_base` with `summaries` for group totals, instead of the generic CSV/Markdown message with an empty candidate list.
 
 ## 0.12.0
 
