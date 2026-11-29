@@ -71,6 +71,11 @@ test('every authored Korean source literal is exercised by the Korean output fix
         else if (value && typeof value === 'object') Object.values(value).forEach(collect);
     }
     collect(ko);
+    const h = loadHarness(buildPlugin(), 'ko');
+    const provider = h.exports.createAgentProvider({ manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' }, app: { vault: {
+        getAbstractFileByPath: p => ({ path: p, extension: 'base' })
+    } } }, 'ko');
+    collect(await provider.callTool('eda_profile', { path: 'data.base' }));
     const { parseDataset, resolveChartSource } = await import('../src/eda.js');
     try {
         resolveChartSource(parseDataset('name,x,y\nA,1,2\nB,2,3'), {

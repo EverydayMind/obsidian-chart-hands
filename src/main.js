@@ -1072,6 +1072,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         if (!file || !file.extension) throw new AgentToolError('NOT_FOUND', `File not found in the vault: ${path}` + candidateText(csvCandidates(path)), true);
         path = file.path;
         const ext = file.extension.toLowerCase();
+        if (ext === 'base') throw new AgentToolError('UNSUPPORTED_FORMAT', locale === 'ko' ? 'Bases 파일(.base)은 Chart Hands가 읽는 자료가 아닙니다. 호스트의 render_base로 Base를 렌더링하고(그룹 합계는 summaries로), 그 수를 labels와 series 값으로 넘기세요.' : "Bases files (.base) are not a data source for Chart Hands. Render the Base with the host's render_base (with summaries for group totals), then pass the numbers as labels and series values.", false);
         if (!['csv', 'md'].includes(ext)) throw new AgentToolError('UNSUPPORTED_FORMAT', (locale === 'ko' ? 'CSV 파일(.csv) 또는 표가 있는 Markdown 노트(.md)만 분석할 수 있습니다.' : 'Only CSV files (.csv) or Markdown notes (.md) containing tables can be analyzed.') + candidateText(csvCandidates(path, true)), true);
         if (ext === 'csv' && table !== undefined && table !== 1) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'table은 Markdown 노트(.md)에만 씁니다.' : 'table is only for Markdown notes (.md).', true);
         if (file.stat && file.stat.size > 5 * 1024 * 1024) throw new AgentToolError('INVALID_ARGUMENT', ext === 'csv' ? 'CSV must be at most 5 MiB.' : 'Markdown must be at most 5 MiB.', true);

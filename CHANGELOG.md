@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Guide agents to render Bases files before passing their values to Chart Hands.
+
 ## 0.12.0
 
 - Add `summary` (one value or share per column) and `pivot` (long table to a heatmap grid or one series per category) to `eda_analyze` and to `build_chart` `source.analysis`. A `count` pivot fills combinations without rows with 0; other functions keep `null`. Pivot blocks are written as YAML and fall back to one-line JSON only when the result would exceed the result size limit.

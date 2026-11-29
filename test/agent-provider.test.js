@@ -34,7 +34,8 @@ const provide = (markdown, locale) => createAgentProvider({
     app: {
         vault: {
             getAbstractFileByPath: (file) => file === 'notes/chart.md' ? { path: file, extension: 'md' }
-                : file === 'doc.pdf' ? { path: file, extension: 'pdf' } : null,
+                : file === 'doc.pdf' ? { path: file, extension: 'pdf' }
+                : file === 'data.base' ? { path: file, extension: 'base' } : null,
             cachedRead: async () => markdown
         }
     },
@@ -55,6 +56,35 @@ test('Markdown tables work through all data providers and tilde fences hide char
     const fenced = provide('~~~ text `code`\n```plotly\n{}\n```\n~~~');
     const read = await fenced.callTool('read_charts', { path: 'notes/chart.md' });
     assert.equal(read.structuredContent.charts, 0);
+});
+
+test('data source paths reject Bases with guidance across all entry points', async () => {
+    const note = '```plotly\n{"data": [{"y": [1]}]}\n```';
+    const messages = {
+        ko: 'Bases 파일(.base)은 Chart Hands가 읽는 자료가 아닙니다. 호스트의 render_base로 Base를 렌더링하고(그룹 합계는 summaries로), 그 수를 labels와 series 값으로 넘기세요.',
+        en: "Bases files (.base) are not a data source for Chart Hands. Render the Base with the host's render_base (with summaries for group totals), then pass the numbers as labels and series values."
+    };
+    for (const locale of ['ko', 'en']) {
+        const provider = provide(note, locale);
+        const calls = [
+            ['eda_profile', { path: 'data.base' }],
+            ['eda_analyze', { path: 'data.base', analysis: { type: 'rows' } }],
+            ['suggest_chart', { path: 'data.base' }],
+            ['build_chart', { type: 'bar', source: { path: 'data.base' }, series: [{ column: 'value' }] }],
+            ['read_charts', { path: 'notes/chart.md', chart: 1, compare: { path: 'data.base' } }]
+        ];
+        for (const [name, args] of calls) {
+            const result = await provider.callTool(name, args);
+            assert.equal(text(result), messages[locale], `${locale} ${name}`);
+            assert.deepEqual(result.structuredContent, { code: 'UNSUPPORTED_FORMAT', retryable: false });
+            assert.deepEqual(result._meta['dev.agentinterop/error'], { code: 'UNSUPPORTED_FORMAT', retryable: false });
+        }
+        const pdf = await provider.callTool('eda_profile', { path: 'doc.pdf' });
+        assert.equal(text(pdf), locale === 'ko'
+            ? 'CSV 파일(.csv) 또는 표가 있는 Markdown 노트(.md)만 분석할 수 있습니다. CSV 후보: (없음). 후보의 path로 다시 호출하세요.'
+            : 'Only CSV files (.csv) or Markdown notes (.md) containing tables can be analyzed. CSV candidates: (none). Call again with a candidate path.');
+        assert.deepEqual(pdf.structuredContent, { code: 'UNSUPPORTED_FORMAT', retryable: true });
+    }
 });
 
 // What an agentinterop host accepts: JSON only, no undefined, no class instances.
