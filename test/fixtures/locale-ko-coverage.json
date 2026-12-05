@@ -3955,10 +3955,18 @@
                 "stddevSample": null,
                 "sum": 2,
                 "minAt": {
-                  "rowNumber": 2
+                  "rowNumber": 2,
+                  "label": {
+                    "column": "label",
+                    "value": "b"
+                  }
                 },
                 "maxAt": {
-                  "rowNumber": 2
+                  "rowNumber": 2,
+                  "label": {
+                    "column": "label",
+                    "value": "b"
+                  }
                 }
               }
             }

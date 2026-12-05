@@ -882,11 +882,10 @@ function resolveAnalysisSource(dataset, args, locale) {
     return resolved;
 }
 
-function summaryLabelCandidates(fullDataset, summaryCols) {
-    const excluded = new Set(summaryCols);
+function summaryLabelCandidates(fullDataset, describedCol) {
     const periods = [], categories = [], identifiers = [];
     for (let i = 0; i < fullDataset.headers.length; i++) {
-        if (excluded.has(fullDataset.headers[i])) continue;
+        if (fullDataset.headers[i] === describedCol) continue;
         const info = inspectColumn(fullDataset, i, { weeks: true });
         if (info.role === 'period') periods.push(i);
         else if (info.role === 'category') (info.isIdentifier ? identifiers : categories).push(i);
@@ -941,12 +940,11 @@ function analyzeSelected(dataset, spec, locale, { selected, fullDataset = datase
     const facts = indexes.map((index, i) => checkedFacts(dataset.rows, index, cols[i], locale));
     if (spec.type === 'summary' && cols.length > 1) {
         const rowItems = selected ?? dataset.rows.map((row, i) => ({ row, rowNumber: i + 1, ...(dataset.lines ? { line: dataset.lines[i] } : {}) }));
-        const labelCandidates = summaryLabelCandidates(fullDataset, cols);
         const perColumn = indexes.map((index, i) => {
             const values = facts[i].parsed.filter(value => value !== null);
             const statistics = summary(values);
             if (values.length) { const sum = values.reduce((a, b) => a + b, 0); statistics.sum = Number.isFinite(sum) ? sum : null; }
-            Object.assign(statistics, summaryExtremes(facts[i].parsed, rowItems, fullDataset.headers, labelCandidates));
+            Object.assign(statistics, summaryExtremes(facts[i].parsed, rowItems, fullDataset.headers, summaryLabelCandidates(fullDataset, cols[i])));
             return { column: cols[i], excludedRows: dataset.rows.length - values.length, statistics };
         });
         const total = perColumn.reduce((sum, entry) => sum + (entry.statistics.sum === null ? Infinity : entry.statistics.sum ?? 0), 0);
@@ -968,11 +966,10 @@ function analyzeSelected(dataset, spec, locale, { selected, fullDataset = datase
     }
     if (spec.type === 'summary') {
         const rowItems = selected ?? dataset.rows.map((row, i) => ({ row, rowNumber: i + 1, ...(dataset.lines ? { line: dataset.lines[i] } : {}) }));
-        const labelCandidates = summaryLabelCandidates(fullDataset, cols);
         const values = pairs.map(p => p[0]);
         const statistics = summary(values);
         if (values.length) { const sum = values.reduce((a, b) => a + b, 0); statistics.sum = Number.isFinite(sum) ? sum : null; }
-        Object.assign(statistics, summaryExtremes(facts[0].parsed, rowItems, fullDataset.headers, labelCandidates));
+        Object.assign(statistics, summaryExtremes(facts[0].parsed, rowItems, fullDataset.headers, summaryLabelCandidates(fullDataset, cols[0])));
         return { type: 'summary', columns: cols, totalRows: dataset.rows.length, excludedRows: excluded, statistics, ...(facts[0].units[0] ? { unit: facts[0].units[0] } : {}) };
     }
     if (spec.type === 'histogram') {

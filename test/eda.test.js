@@ -376,6 +376,21 @@ test('WP-2: eda_analyze rejections follow locale and single-column aggregate pro
     }
 });
 
+test('WP-3: summary label candidates exclude only the described column, not other summary columns', async () => {
+    const csv = '연월,A,B\n2024-01,5,100\n2024-02,90,1\n2024-03,7,50';
+    const p = provider(csv, 'ko');
+    const one = (await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['연월', 'A'] } })).structuredContent;
+    const period = one.perColumn[0].statistics;
+    assert.equal(period.count, 0);
+    assert.equal(period.minAt, undefined);
+    assert.equal(period.maxAt, undefined);
+    assert.deepEqual(one.perColumn[1].statistics.maxAt, { rowNumber: 2, label: { column: '연월', value: '2024-02' } });
+    assert.deepEqual(one.perColumn[1].statistics.minAt, { rowNumber: 1, label: { column: '연월', value: '2024-01' } });
+    const two = (await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['A', 'B'] } })).structuredContent;
+    assert.deepEqual(two.perColumn[0].statistics.maxAt, { rowNumber: 2, label: { column: '연월', value: '2024-02' } });
+    assert.deepEqual(two.perColumn[1].statistics.maxAt, { rowNumber: 1, label: { column: '연월', value: '2024-01' } });
+});
+
 test('WP-3: summary reports minAt and maxAt with rowNumber, line, label priority, ties and size limits', async () => {
     // 1. Period column + ties (including 2kg vs 2.0kg) + filter preserving original rowNumber
     const csv = [
