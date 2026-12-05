@@ -1380,7 +1380,21 @@
             "max": 4,
             "mean": 3,
             "stddevSample": 1.4142135623730951,
-            "sum": 6
+            "sum": 6,
+            "minAt": {
+              "rowNumber": 1,
+              "label": {
+                "column": "month",
+                "value": "2025-01"
+              }
+            },
+            "maxAt": {
+              "rowNumber": 2,
+              "label": {
+                "column": "month",
+                "value": "2025-02"
+              }
+            }
           },
           "shareOf": "sum of the listed columns",
           "unlistedNumericColumns": [],

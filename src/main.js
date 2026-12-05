@@ -1234,6 +1234,26 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     series: [{ column: 'value' }]
                 };
             }
+            if (result.type === 'summary' && resultLength(content, result) > DATA_RESULT_CHARS) {
+                const statsList = result.perColumn ? result.perColumn.map(entry => entry.statistics) : [result.statistics];
+                for (const stats of statsList) {
+                    if (stats?.minAt && Object.hasOwn(stats.minAt, 'label')) delete stats.minAt.label;
+                    if (stats?.maxAt && Object.hasOwn(stats.maxAt, 'label')) delete stats.maxAt.label;
+                }
+                if (resultLength(content, result) > DATA_RESULT_CHARS) {
+                    let droppedExtremes = false;
+                    for (const stats of statsList) {
+                        if (stats && Object.hasOwn(stats, 'minAt')) { delete stats.minAt; droppedExtremes = true; }
+                        if (stats && Object.hasOwn(stats, 'maxAt')) { delete stats.maxAt; droppedExtremes = true; }
+                    }
+                    if (droppedExtremes) {
+                        const omitNote = locale === 'ko'
+                            ? '결과 크기 한도로 minAt·maxAt을 생략했습니다.'
+                            : 'Omitted minAt and maxAt to stay within the result size limit.';
+                        result.note = result.note ? `${result.note} ${omitNote}` : omitNote;
+                    }
+                }
+            }
             if (result.type === 'pivot' && resultLength(content, result) > DATA_RESULT_CHARS) throw new AgentToolError('RESULT_TOO_LARGE', pivotSizeError('analysis.filter', locale), true);
             return { content, structuredContent: result, _meta: { 'dev.agentinterop/resource': { path } } };
         },

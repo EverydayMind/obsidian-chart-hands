@@ -488,6 +488,33 @@ async function captureExtended(code, locale) {
         plugin.app.plugins = { enabledPlugins: new Set(['dataview']), plugins: { dataview: { settings: { enableDataviewJs: false } } } };
         await call('get_chart_guide', { topic: 'dataviewjs' });
     }
+    {
+        const f = { column: 'month', op: 'ne', value: 'none' };
+        await call('build_chart', { type: 'bar', source: { path: 'data.csv', analysis: { type: 'aggregate', columns: ['month', 'value'] } }, series: [] });
+        await call('build_chart', { type: 'bar', source: { path: '', analysis: null, labels: 'month' }, series: [{ column: 'value' }] });
+        await call('build_chart', { type: 'bar', source: { path: 'data.csv', filter: [f, f], analysis: { type: 'aggregate', columns: ['month', 'value'], filter: [f, f, f] } }, series: [{ column: 'value' }] });
+        await call('build_chart', { type: 'bar', source: { path: 'data.csv', analysis: { type: 'aggregate', columns: ['value'], function: 'sum' } }, series: [{ column: 'value' }] });
+        for (const analysis of [
+            null,
+            { type: 'aggregate', columns: ['month', 'value'], function: 'avg' },
+            { type: 'aggregate', columns: ['value'], function: 'sum' },
+            { type: 'aggregate', columns: ['month', 'value'], sort: 'bad' },
+            { type: 'aggregate', columns: ['month', 'value'], limit: 0 },
+            { type: 'rows', columns: ['value'], limit: 0 },
+            { type: 'rows', columns: ['value'], offset: -1 },
+            { type: 'correlation', columns: ['value', 'other'], method: 'spearman' },
+            { type: 'histogram', columns: ['value'], bins: 0 }
+        ]) await call('eda_analyze', { path: 'data.csv', analysis });
+        const labelCol = 'L'.repeat(95);
+        const valCols = Array.from({ length: 8 }, (_, i) => `v${i}_${'a'.repeat(97)}`);
+        const extraCols = Array.from({ length: 91 }, (_, i) => `u${String(i).padStart(2, '0')}_${'b'.repeat(96)}`);
+        files['summary-wide.csv'] = [
+            [labelCol, ...valCols, ...extraCols].join(','),
+            ['X'.repeat(95), ...valCols.map((_, i) => String(i + 1)), ...extraCols.map(() => '1')].join(','),
+            ['Y'.repeat(95), ...valCols.map((_, i) => String(i + 10)), ...extraCols.map(() => '2')].join(',')
+        ].join('\n');
+        await call('eda_analyze', { path: 'summary-wide.csv', analysis: { type: 'summary', columns: valCols, filter: [{ column: labelCol, op: 'ne', value: 'Z'.repeat(300) }] } });
+    }
     await call('unknown', {});
     await call('read_charts', { path: '../outside.md' });
     await call('get_chart_guide', {}, { signal: { aborted: true } });

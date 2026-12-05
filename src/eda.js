@@ -144,19 +144,34 @@ export const AGGREGATE_SORTS = ['desc', 'asc', 'label', 'original'];
 const AGGREGATE_DEFAULT_LIMIT = 60;
 const AGGREGATE_MAX_LIMIT = 100;
 const label = value => [...value.trim().slice(0, 100)].map(c => c.charCodeAt(0) < 32 ? ' ' : c).join('');
+const edaError = (locale, ko, en) => new Error(locale === 'ko' ? ko : en);
 /**
  * Group rows by one column and reduce a numeric column per group. Rows with a blank group or a non-numeric value are
  * counted, not guessed. With sort label or original, each group also gets its change from the previous group.
  */
-function aggregate(dataset, spec, locale) {
+function aggregate(dataset, spec, locale, forChart = false) {
     const cols = spec.columns;
     const fn = spec.function ?? (cols.length === 2 ? 'sum' : 'count');
-    if (!AGGREGATE_FUNCTIONS.includes(fn)) throw new Error(`analysis.function must be one of ${AGGREGATE_FUNCTIONS.join(', ')}.`);
-    if (fn !== 'count' && cols.length !== 2) throw new Error('aggregate needs [group column, value column]; count may omit the value column.');
+    if (!AGGREGATE_FUNCTIONS.includes(fn)) throw edaError(locale,
+        `analysis.function은 ${AGGREGATE_FUNCTIONS.join(', ')} 중 하나여야 합니다.`,
+        `analysis.function must be one of ${AGGREGATE_FUNCTIONS.join(', ')}.`);
+    if (fn !== 'count' && cols.length !== 2) {
+        if (forChart) throw edaError(locale,
+            '차트의 aggregate는 [그룹 열, 값 열]이 필요합니다. 열 하나의 합계 값만 필요하면 eda_analyze의 summary를 쓰세요.',
+            'Chart aggregate needs [group column, value column]. For a single column total, use eda_analyze summary.');
+        const summaryExample = JSON.stringify({ type: 'summary', columns: cols, ...(spec.filter !== undefined ? { filter: spec.filter } : {}) });
+        throw edaError(locale,
+            `열 하나의 합계·평균·최솟값·최댓값은 summary로 구합니다(sum·mean·min·max가 한 번에 나옵니다). 예: ${summaryExample}. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.`,
+            `Use summary for a single column's sum, mean, min and max (returned together). Example: ${summaryExample}. For per-group values, pass [group column, value column] in columns.`);
+    }
     const sort = spec.sort ?? 'desc';
-    if (!AGGREGATE_SORTS.includes(sort)) throw new Error(`analysis.sort must be one of ${AGGREGATE_SORTS.join(', ')}.`);
+    if (!AGGREGATE_SORTS.includes(sort)) throw edaError(locale,
+        `analysis.sort는 ${AGGREGATE_SORTS.join(', ')} 중 하나여야 합니다.`,
+        `analysis.sort must be one of ${AGGREGATE_SORTS.join(', ')}.`);
     const limit = spec.limit ?? AGGREGATE_DEFAULT_LIMIT;
-    if (!Number.isInteger(limit) || limit < 1 || limit > AGGREGATE_MAX_LIMIT) throw new Error(`analysis.limit must be an integer from 1 to ${AGGREGATE_MAX_LIMIT}.`);
+    if (!Number.isInteger(limit) || limit < 1 || limit > AGGREGATE_MAX_LIMIT) throw edaError(locale,
+        `analysis.limit은 1~${AGGREGATE_MAX_LIMIT}의 정수여야 합니다.`,
+        `analysis.limit must be an integer from 1 to ${AGGREGATE_MAX_LIMIT}.`);
     const gi = indexOf(dataset, cols[0]), vi = cols.length === 2 ? indexOf(dataset, cols[1]) : -1;
     const facts = fn === 'count' ? null : checkedFacts(dataset.rows.filter(row => !missing(row[gi])), vi, cols[1], locale);
     const groups = new Map();
@@ -215,8 +230,6 @@ function reduceValues(fn, values, rows = values.length) {
 }
 
 const finite = value => Number.isFinite(value) ? value : null;
-
-const edaError = (locale, ko, en) => new Error(locale === 'ko' ? ko : en);
 
 function chartReduction(spec, unit, path, locale) {
     const fn = spec.function === undefined ? defaultReduction(unit) : spec.function;
@@ -388,7 +401,9 @@ export function analyze(dataset, spec, locale = 'ko') {
 }
 
 function analyzeSource(dataset, spec, locale, chartType, path = 'analysis') {
-    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error('analysis must be an object.');
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw edaError(locale,
+        `${path}는 객체여야 합니다.`,
+        `${path} must be an object.`);
     const allowed = { summary: ['function'], histogram: ['bins'], correlation: ['method'], aggregate: ['function', 'sort', 'limit'], compare: ['period', 'function', 'sort', 'rank_by', 'limit'], rows: ['limit', 'offset', 'sort_by', 'sort'], pivot: ['function'] };
     if (!Object.hasOwn(allowed, spec.type)) throw edaError(locale,
         `${path}.type은 ${Object.keys(allowed).join(', ')} 중 하나여야 합니다.`,
@@ -425,9 +440,13 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis') {
     let result;
     if (spec.type === 'rows') {
         const requestedLimit = spec.limit ?? 50, offset = spec.offset ?? 0;
-        if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 1000) throw new Error('rows limit must be an integer from 1 to 1000.');
+        if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 1000) throw edaError(locale,
+            'rows limit은 1~1000의 정수여야 합니다.',
+            'rows limit must be an integer from 1 to 1000.');
         const limit = Math.min(requestedLimit, 100);
-        if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('rows offset must be an integer from 0 to 9007199254740991.');
+        if (!Number.isSafeInteger(offset) || offset < 0) throw edaError(locale,
+            'rows offset은 0~9007199254740991의 정수여야 합니다.',
+            'rows offset must be an integer from 0 to 9007199254740991.');
         if (spec.sort !== undefined && !['asc', 'desc'].includes(spec.sort)) throw edaError(locale, 'rows sort는 asc 또는 desc여야 합니다.', 'rows sort must be asc or desc.');
         if (spec.sort !== undefined && spec.sort_by === undefined) throw new Error(locale === 'ko'
             ? `rows에서 sort를 쓰려면 sort_by에 열 이름을 함께 줄 것. 예: "sort_by":${JSON.stringify(cols[cols.length - 1])},"sort":${JSON.stringify(spec.sort)} (sort는 그대로 두고 sort_by를 더한다)`
@@ -457,7 +476,7 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis') {
     } else if (spec.type === 'pivot') {
         result = pivot({ ...dataset, rows: selected.map(item => item.row) }, spec, locale, chartType, path);
     } else {
-        result = analyzeSelected({ ...dataset, rows: selected.map(item => item.row) }, spec, locale);
+        result = analyzeSelected({ ...dataset, rows: selected.map(item => item.row) }, spec, locale, { selected, fullDataset: dataset, forChart: Boolean(chartType) });
     }
     const scope = {};
     if (['summary', 'aggregate', 'compare', 'rows'].includes(spec.type) && spec.filter !== undefined) scope.matched = matched;
@@ -475,29 +494,109 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis') {
     return { ...result, ...scope, totalRows: dataset.rows.length, ...(spec.filter !== undefined ? { filter: spec.filter, filteredRows: selected.length } : {}), ...note };
 }
 
+function analysisSourceExample(args, locale) {
+    const source = args.source;
+    const path = typeof source.path === 'string' && source.path.trim() ? source.path : 'data.csv';
+    const isObj = v => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+    const hasPlainAnalysis = isObj(source.analysis);
+    const analysis = hasPlainAnalysis
+        ? { ...source.analysis }
+        : { type: 'aggregate', columns: locale === 'ko' ? ['<범주 열>', '<값 열>'] : ['<group column>', '<value column>'] };
+    let filterOverflow = false;
+    if (hasPlainAnalysis && Array.isArray(source.filter) && source.filter.length) {
+        if (analysis.filter === undefined) {
+            if (source.filter.length <= 4) analysis.filter = [...source.filter];
+            else filterOverflow = true;
+        } else if (Array.isArray(analysis.filter)) {
+            if (analysis.filter.length + source.filter.length <= 4) analysis.filter = [...analysis.filter, ...source.filter];
+            else filterOverflow = true;
+        }
+    }
+    const analysisType = analysis.type;
+    const chartType = args.type;
+    let fields, singleSeries, defaultField;
+    if (analysisType === 'summary' || analysisType === 'pivot') {
+        fields = analysisType === 'pivot' || chartType === 'indicator' ? ['value'] : ['value', 'share'];
+        singleSeries = true;
+        defaultField = 'value';
+    } else if (chartType === 'waterfall') {
+        fields = ['difference'];
+        singleSeries = true;
+        defaultField = 'difference';
+    } else if (analysisType === 'aggregate') {
+        const cols = Array.isArray(analysis.columns) ? analysis.columns : [];
+        const fn = analysis.function ?? (cols.length === 2 ? 'sum' : 'count');
+        fields = ['sum', 'count'].includes(fn) ? ['value', 'share'] : ['value'];
+        singleSeries = false;
+        defaultField = 'value';
+    } else if (analysisType === 'compare') {
+        const periodMode = Object.hasOwn(analysis, 'period');
+        fields = periodMode ? ['base', 'target', 'difference', 'rate'] : ['value', 'reference', 'difference', 'ratio'];
+        singleSeries = false;
+        defaultField = periodMode ? 'target' : 'value';
+    } else {
+        fields = ['value'];
+        singleSeries = true;
+        defaultField = 'value';
+    }
+    const cleanSeries = entry => {
+        const cleaned = {};
+        for (const [k, v] of Object.entries(entry)) {
+            if (!['values', 'x', 'size'].includes(k) && v !== undefined) cleaned[k] = v;
+        }
+        return cleaned;
+    };
+    const matching = Array.isArray(args.series)
+        ? args.series.filter(s => isObj(s) && typeof s.column === 'string' && fields.includes(s.column)).map(cleanSeries)
+        : [];
+    const series = matching.length ? (singleSeries ? [matching[0]] : matching) : [{ column: defaultField }];
+    const demoSource = { path, ...(source.table !== undefined ? { table: source.table } : {}), analysis };
+    const overflowNote = filterOverflow
+        ? (locale === 'ko'
+            ? ' 조건이 4개를 넘어 합칠 수 없으니 analysis.filter를 4개 이하로 줄이세요.'
+            : ' Cannot merge more than 4 filter conditions; reduce analysis.filter to at most 4.')
+        : '';
+    return {
+        fields,
+        text: `source:${JSON.stringify(demoSource)},series:${JSON.stringify(series)}${overflowNote}`
+    };
+}
+
 export function validateChartSource(args, locale = 'ko') {
     checkSeriesInputs(args.series, locale);
     const fail = (ko, en) => { throw new Error(locale === 'ko' ? ko : en); };
     const source = args.source;
+    const hasAnalysis = Boolean(source && typeof source === 'object' && !Array.isArray(source) && Object.hasOwn(source, 'analysis'));
     if (!source || typeof source !== 'object' || Array.isArray(source) || typeof source.path !== 'string' || !source.path.trim() || Object.keys(source).some(k => !['path', 'table', 'labels', 'x', 'filter', 'sort', 'limit', 'analysis'].includes(k))) {
-        fail('source는 path, table, labels, x, filter, sort, limit, analysis만 받는 객체입니다. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]', 'source must be an object with only path, table, labels, x, filter, sort, limit, analysis. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]');
+        const example = hasAnalysis ? analysisSourceExample(args, locale).text : 'source:{path:"data.csv",labels:"month"},series:[{column:"value"}]';
+        fail(
+            `source는 path, table, labels, x, filter, sort, limit, analysis만 받는 객체입니다. 예: ${example}`,
+            `source must be an object with only path, table, labels, x, filter, sort, limit, analysis. Example: ${example}`
+        );
     }
-    if (Object.hasOwn(source, 'analysis')) {
+    if (hasAnalysis) {
         const forbidden = ['labels', 'x', 'sort', 'limit', 'filter'].filter(k => Object.hasOwn(source, k));
         if (forbidden.length) {
-            const example = JSON.stringify({ path: source.path, ...(source.table !== undefined ? { table: source.table } : {}), analysis: source.analysis });
+            const example = analysisSourceExample(args, locale).text;
             if (['summary', 'pivot'].includes(source.analysis?.type)) fail(
-                `source.${forbidden.join(', source.')}: source.analysis를 쓸 때는 source.analysis.filter에 조건을 주세요. 예: source:${example}`,
-                `source.${forbidden.join(', source.')}: with source.analysis, put the filter in source.analysis.filter. Example: source:${example}`);
+                `source.${forbidden.join(', source.')}: source.analysis를 쓸 때는 source.analysis.filter에 조건을 주세요. 예: ${example}`,
+                `source.${forbidden.join(', source.')}: with source.analysis, put the filter in source.analysis.filter. Example: ${example}`);
             fail(
-                `source.analysis와 함께 쓸 수 없는 source 키: ${forbidden.join(', ')}. 범주는 분석 결과의 그룹에서 오고, filter·sort·limit은 analysis 안에 씁니다. 예: source:${example}`,
-                `source keys cannot be combined with source.analysis: ${forbidden.join(', ')}. Categories come from the analysis groups; put filter, sort and limit inside analysis. Example: source:${example}`
+                `source.analysis와 함께 쓸 수 없는 source 키: ${forbidden.join(', ')}. 범주는 분석 결과의 그룹에서 오고, filter·sort·limit은 analysis 안에 씁니다. 예: ${example}`,
+                `source keys cannot be combined with source.analysis: ${forbidden.join(', ')}. Categories come from the analysis groups; put filter, sort and limit inside analysis. Example: ${example}`
             );
         }
     }
     if (source.sort !== undefined && (!source.sort || typeof source.sort !== 'object' || Array.isArray(source.sort) || typeof source.sort.column !== 'string' || !source.sort.column || Object.keys(source.sort).some(k => !['column', 'order'].includes(k)) || (source.sort.order !== undefined && !['desc', 'asc'].includes(source.sort.order)))) fail('source.sort는 column과 선택적 order(desc 또는 asc)가 필요합니다.', 'source.sort requires column and an optional order (desc or asc).');
     if (source.limit !== undefined && (!Number.isInteger(source.limit) || source.limit < 1 || source.limit > 200)) fail('source.limit은 1~200의 정수여야 합니다.', 'source.limit must be an integer from 1 to 200.');
     if (Object.hasOwn(args, 'labels') || !Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || typeof s !== 'object' || ['values', 'x', 'size'].some(k => Object.hasOwn(s, k)))) {
+        if (hasAnalysis) {
+            const { fields, text } = analysisSourceExample(args, locale);
+            fail(
+                `범주는 분석 결과에서 오므로 labels를 주지 말고 series[].column에 분석 결과 필드(${fields.join(', ')})를 주세요. 예: ${text}`,
+                `Categories come from the analysis result; omit labels and provide an analysis result field (${fields.join(', ')}) in series[].column. Example: ${text}`
+            );
+        }
         fail('source를 쓰면 labels 또는 series[].values/x/size 직접 배열 대신 series[].column으로 하나 이상의 계열을 주세요. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]', 'With source provide at least one series with column instead of labels or series[].values/x/size arrays. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]');
     }
     return source;
@@ -742,7 +841,7 @@ function resolveAnalysisSource(dataset, args, locale) {
     if (['summary', 'pivot'].includes(spec?.type)) return resolveMatrixSource(dataset, args, locale);
     if (!spec || !['aggregate', 'compare'].includes(spec.type)) fail('source.analysis.type은 aggregate, compare, summary, pivot 중 하나여야 합니다.', 'source.analysis.type must be aggregate, compare, summary or pivot.');
     if (!['bar', 'barh', 'line', 'area', 'combo', 'pie', 'donut', 'funnel', 'radar', 'heatmap', 'waterfall'].includes(args.type)) fail('이 차트 유형에는 source.analysis를 쓸 수 없습니다.', 'This chart type does not support source.analysis.');
-    const result = analyze(dataset, spec, locale);
+    const result = analyzeSource(dataset, spec, locale, args.type);
     if (!result.groups.length) fail('분석 결과에 그룹이 없습니다.', 'The analysis returned no groups.');
     const labels = result.groups.map(g => g.group);
     checkDuplicateLabels(labels, locale);
@@ -783,25 +882,71 @@ function resolveAnalysisSource(dataset, args, locale) {
     return resolved;
 }
 
-function analyzeSelected(dataset, spec, locale) {
+function summaryLabelCandidates(fullDataset, summaryCols) {
+    const excluded = new Set(summaryCols);
+    const periods = [], categories = [], identifiers = [];
+    for (let i = 0; i < fullDataset.headers.length; i++) {
+        if (excluded.has(fullDataset.headers[i])) continue;
+        const info = inspectColumn(fullDataset, i, { weeks: true });
+        if (info.role === 'period') periods.push(i);
+        else if (info.role === 'category') (info.isIdentifier ? identifiers : categories).push(i);
+    }
+    return [...periods, ...categories, ...identifiers];
+}
+
+function summaryExtremes(parsed, selected, headers, labelCandidates) {
+    let minVal = Infinity, maxVal = -Infinity;
+    let minIdx = -1, maxIdx = -1;
+    let minCount = 0, maxCount = 0;
+    for (let i = 0; i < parsed.length; i++) {
+        const v = parsed[i];
+        if (v === null) continue;
+        if (minIdx === -1 || v < minVal) { minVal = v; minIdx = i; minCount = 1; }
+        else if (v === minVal) minCount++;
+        if (maxIdx === -1 || v > maxVal) { maxVal = v; maxIdx = i; maxCount = 1; }
+        else if (v === maxVal) maxCount++;
+    }
+    if (minIdx === -1) return {};
+    const describe = (idx, count) => {
+        const item = selected[idx];
+        const entry = { rowNumber: item.rowNumber };
+        if (item.line !== undefined) entry.line = item.line;
+        for (const c of labelCandidates) {
+            const value = label(item.row[c]).trim();
+            if (value) { entry.label = { column: headers[c], value }; break; }
+        }
+        if (count >= 2) entry.tiedRows = count;
+        return entry;
+    };
+    return { minAt: describe(minIdx, minCount), maxAt: describe(maxIdx, maxCount) };
+}
+
+function analyzeSelected(dataset, spec, locale, { selected, fullDataset = dataset, forChart = false } = {}) {
     if (spec.type === 'compare') return compare(dataset, spec, locale);
     if (spec.type === 'aggregate') {
         if (!Array.isArray(spec.columns) || spec.columns.length < 1 || spec.columns.length > 2 || spec.columns.some(c => typeof c !== 'string')) throw new Error('aggregate needs [group column, value column].');
         if (spec.method !== undefined || spec.bins !== undefined) throw new Error('method and bins do not apply to aggregate.');
-        return aggregate(dataset, spec, locale);
+        return aggregate(dataset, spec, locale, forChart);
     }
     if ((spec.type !== 'summary' && spec.function !== undefined) || spec.sort !== undefined || spec.limit !== undefined) throw new Error('function, sort and limit apply only to aggregate.');
     const cols = spec.columns;
     if (!Array.isArray(cols) || (spec.type === 'summary' ? cols.length < 1 || cols.length > 8 : cols.length !== (spec.type === 'correlation' ? 2 : 1)) || cols.some(c => typeof c !== 'string')) throw new Error('summary needs one to eight columns; histogram needs one; correlation needs two.');
-    if (spec.method !== undefined && (spec.type !== 'correlation' || spec.method !== 'pearson')) throw new Error('Only Pearson correlation is supported.');
-    if (spec.bins !== undefined && (spec.type !== 'histogram' || !Number.isInteger(spec.bins) || spec.bins < 1 || spec.bins > 50)) throw new Error('Histogram bins must be an integer from 1 to 50.');
+    if (spec.method !== undefined && (spec.type !== 'correlation' || spec.method !== 'pearson')) throw edaError(locale,
+        'correlation method는 pearson만 지원합니다.',
+        'Only Pearson correlation is supported.');
+    if (spec.bins !== undefined && (spec.type !== 'histogram' || !Number.isInteger(spec.bins) || spec.bins < 1 || spec.bins > 50)) throw edaError(locale,
+        'histogram bins는 1~50의 정수여야 합니다.',
+        'Histogram bins must be an integer from 1 to 50.');
     const indexes = cols.map(c => indexOf(dataset, c));
     const facts = indexes.map((index, i) => checkedFacts(dataset.rows, index, cols[i], locale));
     if (spec.type === 'summary' && cols.length > 1) {
+        const rowItems = selected ?? dataset.rows.map((row, i) => ({ row, rowNumber: i + 1, ...(dataset.lines ? { line: dataset.lines[i] } : {}) }));
+        const labelCandidates = summaryLabelCandidates(fullDataset, cols);
         const perColumn = indexes.map((index, i) => {
             const values = facts[i].parsed.filter(value => value !== null);
             const statistics = summary(values);
             if (values.length) { const sum = values.reduce((a, b) => a + b, 0); statistics.sum = Number.isFinite(sum) ? sum : null; }
+            Object.assign(statistics, summaryExtremes(facts[i].parsed, rowItems, fullDataset.headers, labelCandidates));
             return { column: cols[i], excludedRows: dataset.rows.length - values.length, statistics };
         });
         const total = perColumn.reduce((sum, entry) => sum + (entry.statistics.sum === null ? Infinity : entry.statistics.sum ?? 0), 0);
@@ -822,9 +967,12 @@ function analyzeSelected(dataset, spec, locale) {
         if (nums.some(n => n === null)) excluded++; else pairs.push(nums);
     }
     if (spec.type === 'summary') {
+        const rowItems = selected ?? dataset.rows.map((row, i) => ({ row, rowNumber: i + 1, ...(dataset.lines ? { line: dataset.lines[i] } : {}) }));
+        const labelCandidates = summaryLabelCandidates(fullDataset, cols);
         const values = pairs.map(p => p[0]);
         const statistics = summary(values);
         if (values.length) { const sum = values.reduce((a, b) => a + b, 0); statistics.sum = Number.isFinite(sum) ? sum : null; }
+        Object.assign(statistics, summaryExtremes(facts[0].parsed, rowItems, fullDataset.headers, labelCandidates));
         return { type: 'summary', columns: cols, totalRows: dataset.rows.length, excludedRows: excluded, statistics, ...(facts[0].units[0] ? { unit: facts[0].units[0] } : {}) };
     }
     if (spec.type === 'histogram') {

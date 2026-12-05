@@ -36,7 +36,9 @@ test('summarizes multiple columns independently and preserves the single-column 
     assert.deepEqual(result.chartArgs, chartArgsFor('bar', columns));
     assert.deepEqual(single, { type: 'summary', columns: ['중국'], totalRows: 3, excludedRows: 0,
         matched: { 기간: { first: '2025', last: '2025', rows: 2 } }, shareOf: 'sum of the listed columns', unlistedNumericColumns: ['대만', '베트남', '미국', '일본', '기타', '기간'],
-        statistics: { count: 2, min: 1, q1: 1.5, median: 2, q3: 2.5, max: 3, mean: 2, stddevSample: Math.SQRT2, sum: 4 }, filter, filteredRows: 2, chartArgs: chartArgsFor('indicator', ['중국']) });
+        statistics: { count: 2, min: 1, q1: 1.5, median: 2, q3: 2.5, max: 3, mean: 2, stddevSample: Math.SQRT2, sum: 4,
+            minAt: { rowNumber: 1, label: { column: '기간', value: '2025' } }, maxAt: { rowNumber: 2, label: { column: '기간', value: '2025' } } },
+        filter, filteredRows: 2, chartArgs: chartArgsFor('indicator', ['중국']) });
     const note = 'summary는 개수, 합계, 평균, 최솟값, 최댓값, 사분위수를 함께 반환하므로 function을 생략할 수 있습니다.';
     for (const fn of ['count', 'sum', 'mean', 'min', 'max', 'median']) {
         assert.deepEqual(await call({ type: 'summary', columns: ['중국'], filter, function: fn }), { ...single, note, chartArgs: chartArgsFor('indicator', ['중국'], { function: fn }) });
@@ -217,8 +219,8 @@ test('analysis errors identify invalid keys and explain accepted values', async 
         [{ type: 'bad', columns: ['x'] }, [/summary/, /rows/]],
         [{ type: 'summary', columns: ['x'], offset: 1 }, [/offset/, /summary/, /type, columns, filter/]],
         [{ type: 'correlation', columns: ['x'] }, [/correlation/, /2/]],
-        [{ type: 'rows', columns: ['x'], limit: 0 }, [/limit/, /1 to 1000/]],
-        [{ type: 'rows', columns: ['x'], offset: -1 }, [/offset/, /0 to/]],
+        [{ type: 'rows', columns: ['x'], limit: 0 }, [/limit/, /1~1000/]],
+        [{ type: 'rows', columns: ['x'], offset: -1 }, [/offset/, /0~9007199254740991/]],
         [{ type: 'rows', columns: ['x'], filter: [{ column: 'x', op: 'eq', value: '1' }, { column: 'x', op: 'eq', value: '1', typo: 1 }] }, [/condition 2/, /typo/]],
         [{ type: 'rows', columns: ['x'], filter: [{ column: 'x', op: 'bad', value: '1' }] }, [/condition 1/, /bad/, /prefix/, /contains/]],
         [{ type: 'rows', columns: ['x'], filter: [{ column: 'x', op: 'eq', value: 1 }] }, [/condition 1/, /value must be a string/]],
@@ -301,4 +303,181 @@ test('F4: eda_analyze aggregate and compare return runnable chartArgs for build_
     const enRes = await pEn.callTool('eda_analyze', { path: 'note.md', analysis: { type: 'aggregate', columns: ['dept', 'actual'] } });
     assert.match(enRes.content[0].text, /To chart this result, pass chartArgs to build_chart as it is\./);
     assert.equal(enRes.structuredContent.chartArgs.type, 'bar');
+});
+
+test('WP-2: eda_analyze rejections follow locale and single-column aggregate provides runnable summary example', async () => {
+    const csv = '연월,중국,미국\n2025-12,10,5\n2026-01,20,7\n2026-02,35,9';
+    for (const locale of ['ko', 'en']) {
+        const p = provider(csv, locale);
+        const check = async (analysis, koRe, enRe) => {
+            const res = await p.callTool('eda_analyze', { path: 'data.csv', analysis });
+            assert.equal(res.isError, true, `${locale} ${JSON.stringify(analysis)}`);
+            assert.equal(res.structuredContent.code, 'INVALID_ARGUMENT');
+            assert.equal(res.structuredContent.retryable, true);
+            assert.match(res.content[0].text, locale === 'ko' ? koRe : enRe);
+            return res;
+        };
+        await check(null, /analysis는 객체여야 합니다\./, /analysis must be an object\./);
+        await check({ type: 'aggregate', columns: ['연월', '중국'], function: 'avg' }, /analysis\.function은 sum, mean, count, min, max, median 중 하나여야 합니다\./, /analysis\.function must be one of sum, mean, count, min, max, median\./);
+        await check({ type: 'aggregate', columns: ['연월', '중국'], sort: 'random' }, /analysis\.sort는 desc, asc, label, original 중 하나여야 합니다\./, /analysis\.sort must be one of desc, asc, label, original\./);
+        await check({ type: 'aggregate', columns: ['연월', '중국'], limit: 0 }, /analysis\.limit은 1~100의 정수여야 합니다\./, /analysis\.limit must be an integer from 1 to 100\./);
+        await check({ type: 'rows', columns: ['중국'], limit: 0 }, /rows limit은 1~1000의 정수여야 합니다\./, /rows limit must be an integer from 1 to 1000\./);
+        await check({ type: 'rows', columns: ['중국'], offset: -1 }, /rows offset은 0~9007199254740991의 정수여야 합니다\./, /rows offset must be an integer from 0 to 9007199254740991\./);
+        await check({ type: 'correlation', columns: ['중국', '미국'], method: 'spearman' }, /correlation method는 pearson만 지원합니다\./, /Only Pearson correlation is supported\./);
+        await check({ type: 'histogram', columns: ['중국'], bins: 0 }, /histogram bins는 1~50의 정수여야 합니다\./, /Histogram bins must be an integer from 1 to 50\./);
+
+        // Single-column aggregate with non-count reducer returns runnable summary example (strips sort, limit, function)
+        for (const fn of ['sum', 'mean', 'min', 'max', 'median']) {
+            const rejected = await check(
+                { type: 'aggregate', columns: ['중국'], filter: [{ column: '연월', op: 'prefix', value: '2026' }], function: fn, sort: 'desc', limit: 5 },
+                /열 하나의 합계·평균·최솟값·최댓값은 summary로 구합니다/,
+                /Use summary for a single column's sum, mean, min and max/
+            );
+            const match = rejected.content[0].text.match(/(\{"type":"summary"[^.]+\})/);
+            assert.ok(match, `${locale} ${fn}: missing JSON summary example in ${rejected.content[0].text}`);
+            const exampleSpec = JSON.parse(match[1]);
+            assert.deepEqual(exampleSpec, { type: 'summary', columns: ['중국'], filter: [{ column: '연월', op: 'prefix', value: '2026' }] });
+            const rerun = await p.callTool('eda_analyze', { path: 'data.csv', analysis: exampleSpec });
+            assert.equal(rerun.isError, undefined, `${locale} ${fn}: rerun failed`);
+            assert.equal(rerun.structuredContent.statistics.sum, 55);
+        }
+
+        // Empty filter result from summary example yields count:0 without sum
+        const emptyRej = await p.callTool('eda_analyze', {
+            path: 'data.csv',
+            analysis: { type: 'aggregate', columns: ['중국'], filter: [{ column: '연월', op: 'prefix', value: '2030' }], function: 'sum' }
+        });
+        const emptySpec = JSON.parse(emptyRej.content[0].text.match(/(\{"type":"summary"[^.]+\})/)[1]);
+        const emptyRun = await p.callTool('eda_analyze', { path: 'data.csv', analysis: emptySpec });
+        assert.equal(emptyRun.isError, undefined);
+        assert.deepEqual(emptyRun.structuredContent.statistics, { count: 0 });
+        assert.equal('sum' in emptyRun.structuredContent.statistics, false);
+
+        // Single-column aggregate with omitted function or count still succeeds
+        for (const spec of [{ type: 'aggregate', columns: ['연월'] }, { type: 'aggregate', columns: ['연월'], function: 'count' }]) {
+            const ok = await p.callTool('eda_analyze', { path: 'data.csv', analysis: spec });
+            assert.equal(ok.isError, undefined);
+            assert.equal(ok.structuredContent.function, 'count');
+        }
+
+        // build_chart path does not offer single-column summary example
+        const chartRej = await p.callTool('build_chart', {
+            type: 'bar',
+            source: { path: 'data.csv', analysis: { type: 'aggregate', columns: ['중국'], function: 'sum' } },
+            series: [{ column: 'value' }]
+        });
+        assert.equal(chartRej.isError, true);
+        assert.equal(chartRej.structuredContent.code, 'INVALID_ARGUMENT');
+        assert.equal(chartRej.structuredContent.retryable, true);
+        assert.doesNotMatch(chartRej.content[0].text, /\{"type":"summary"/);
+        assert.match(chartRej.content[0].text, locale === 'ko'
+            ? /차트의 aggregate는 \[그룹 열, 값 열\]이 필요합니다\. 열 하나의 합계 값만 필요하면 eda_analyze의 summary를 쓰세요\./
+            : /Chart aggregate needs \[group column, value column\]\. For a single column total, use eda_analyze summary\./);
+    }
+});
+
+test('WP-3: summary reports minAt and maxAt with rowNumber, line, label priority, ties and size limits', async () => {
+    // 1. Period column + ties (including 2kg vs 2.0kg) + filter preserving original rowNumber
+    const csv = [
+        '연월,품목,무게,가격',
+        '2025-01,사과,2kg,100',
+        '2025-02,배,5kg,50',
+        '2025-03,포도,2.0kg,300',
+        '2025-04,귤,5kg,300'
+    ].join('\n');
+    const p = provider(csv, 'ko');
+    const full = (await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['무게', '가격'] } })).structuredContent;
+    assert.deepEqual(full.perColumn[0].statistics.minAt, { rowNumber: 1, label: { column: '연월', value: '2025-01' }, tiedRows: 2 });
+    assert.deepEqual(full.perColumn[0].statistics.maxAt, { rowNumber: 2, label: { column: '연월', value: '2025-02' }, tiedRows: 2 });
+    assert.deepEqual(full.perColumn[1].statistics.minAt, { rowNumber: 2, label: { column: '연월', value: '2025-02' } });
+    assert.deepEqual(full.perColumn[1].statistics.maxAt, { rowNumber: 3, label: { column: '연월', value: '2025-03' }, tiedRows: 2 });
+
+    const filtered = (await p.callTool('eda_analyze', {
+        path: 'data.csv',
+        analysis: { type: 'summary', columns: ['가격'], filter: [{ column: '연월', op: 'gte', value: '2025-03' }] }
+    })).structuredContent;
+    assert.deepEqual(filtered.statistics.minAt, { rowNumber: 3, label: { column: '연월', value: '2025-03' }, tiedRows: 2 });
+    assert.deepEqual(filtered.statistics.maxAt, { rowNumber: 3, label: { column: '연월', value: '2025-03' }, tiedRows: 2 });
+
+    // 2. Second Markdown table preserves rowNumber and file line number
+    const md = [
+        '# 노트',
+        '',
+        '| a | b |',
+        '|---|---|',
+        '| 1 | 2 |',
+        '',
+        '| 연월 | 값 |',
+        '|---|---|',
+        '| 2026-01 | 40 |',
+        '| 2026-02 | 10 |',
+        '| 2026-03 | 90 |'
+    ].join('\n');
+    const mdProvider = createAgentProvider({
+        manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' },
+        app: { vault: { getAbstractFileByPath: () => ({ path: 'note.md', extension: 'md' }), cachedRead: async () => md } }
+    }, 'ko');
+    const mdSummary = (await mdProvider.callTool('eda_analyze', { path: 'note.md', table: 2, analysis: { type: 'summary', columns: ['값'] } })).structuredContent;
+    const mdRows = (await mdProvider.callTool('eda_analyze', { path: 'note.md', table: 2, analysis: { type: 'rows', columns: ['연월', '값'] } })).structuredContent;
+    assert.deepEqual(mdSummary.statistics.minAt, { rowNumber: mdRows.rows[1].rowNumber, line: mdRows.rows[1].line, label: { column: '연월', value: '2026-02' } });
+    assert.deepEqual(mdSummary.statistics.maxAt, { rowNumber: mdRows.rows[2].rowNumber, line: mdRows.rows[2].line, label: { column: '연월', value: '2026-03' } });
+
+    // 3. Blank period cell falls back to category; control-character-only cell is skipped
+    const fallbackCsv = `연월,품목,값\n2025-01,A,10\n,B,99\n2025-03,\x01\x02,50`;
+    const fb = (await provider(fallbackCsv, 'ko').callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['값'] } })).structuredContent;
+    assert.deepEqual(fb.statistics.maxAt, { rowNumber: 2, label: { column: '품목', value: 'B' } });
+    const ctrlCsv = `품목,값\n\x01\x02,100\n정상,10`;
+    const ctrl = (await provider(ctrlCsv, 'ko').callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['값'] } })).structuredContent;
+    assert.deepEqual(ctrl.statistics.maxAt, { rowNumber: 1 });
+    assert.deepEqual(ctrl.statistics.minAt, { rowNumber: 2, label: { column: '품목', value: '정상' } });
+
+    // 4. Non-identifier category (품목) beats identifier (순번), and falls back to 순번 when 품목 is blank
+    const idCsv = '순번,품목,값\n1,키보드,10\n2,,50\n3,마우스,30';
+    const idRes = (await provider(idCsv, 'ko').callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['값'] } })).structuredContent;
+    assert.deepEqual(idRes.statistics.minAt, { rowNumber: 1, label: { column: '품목', value: '키보드' } });
+    assert.deepEqual(idRes.statistics.maxAt, { rowNumber: 2, label: { column: '순번', value: '2' } });
+
+    // 5. No period or category columns omits label; non-numeric column omits minAt/maxAt
+    const numOnly = (await provider('a,b\n1,10\n2,20', 'ko').callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['a'] } })).structuredContent;
+    assert.deepEqual(numOnly.statistics.minAt, { rowNumber: 1 });
+    assert.deepEqual(numOnly.statistics.maxAt, { rowNumber: 2 });
+    const noNums = (await provider('연월,값\n2025-01,bad\n2025-02,', 'ko').callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['값'] } })).structuredContent;
+    assert.deepEqual(noNums.statistics, { count: 0 });
+
+    // 6. Result size shrinkage near 15,000 chars: first drop label, then drop minAt/maxAt with note
+    const makeWideCsv = (unlistedCount, labelLen, colLen = 95) => {
+        const labelCol = 'L'.repeat(Math.min(labelLen, 95));
+        const valCols = Array.from({ length: 8 }, (_, i) => `v${i}_${'a'.repeat(colLen - 3)}`);
+        const extraCols = Array.from({ length: unlistedCount }, (_, i) => `u${String(i).padStart(2, '0')}_${'b'.repeat(colLen - 4)}`);
+        const headers = [labelCol, ...valCols, ...extraCols];
+        const row1 = ['X'.repeat(labelLen), ...valCols.map((_, i) => String(i + 1)), ...extraCols.map(() => '1')];
+        const row2 = ['Y'.repeat(labelLen), ...valCols.map((_, i) => String(i + 10)), ...extraCols.map(() => '2')];
+        return { csv: [headers.join(','), row1.join(','), row2.join(',')].join('\n'), valCols };
+    };
+    const sizeOf = res => [...res.content.map(item => item.text), JSON.stringify(res.structuredContent)].join('\n').length;
+
+    // Step 1: over 15,000 with labels (~16,400), under 15,000 once labels are dropped (~13,500)
+    const step1 = makeWideCsv(70, 95, 95);
+    const step1Res = await provider(step1.csv, 'ko').callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: step1.valCols } });
+    assert.equal(step1Res.isError, undefined);
+    assert.ok(sizeOf(step1Res) <= 15000, `step1 size ${sizeOf(step1Res)}`);
+    assert.equal(step1Res.structuredContent.perColumn[0].statistics.minAt.rowNumber, 1);
+    assert.equal(step1Res.structuredContent.perColumn[0].statistics.minAt.label, undefined);
+    assert.equal(step1Res.structuredContent.note, undefined);
+
+    // Step 2: still over 15,000 without labels, drops minAt/maxAt and adds note (preserving existing note if function was passed)
+    const step2 = makeWideCsv(91, 95, 100);
+    const step2Filter = [{ column: 'L'.repeat(95), op: 'ne', value: 'Z'.repeat(300) }];
+    for (const locale of ['ko', 'en']) {
+        const step2Res = await provider(step2.csv, locale).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: step2.valCols, filter: step2Filter, function: 'sum' } });
+        assert.equal(step2Res.isError, undefined);
+        assert.equal(step2Res.structuredContent.perColumn[0].statistics.minAt, undefined);
+        assert.equal(step2Res.structuredContent.perColumn[0].statistics.maxAt, undefined);
+        assert.match(step2Res.structuredContent.note, locale === 'ko'
+            ? /결과 크기 한도로 minAt·maxAt을 생략했습니다\./
+            : /Omitted minAt and maxAt to stay within the result size limit\./);
+        assert.match(step2Res.structuredContent.note, locale === 'ko'
+            ? /function을 생략할 수 있습니다\./
+            : /function is not needed\./);
+    }
 });

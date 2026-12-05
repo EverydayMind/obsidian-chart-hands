@@ -49,11 +49,11 @@ test('source conflicts, empty groups, percent differences and static quantities'
     // F9: error lists actual offending keys and builds example from the call's path and analysis
     assert.throws(
         () => resolveChartSource(data, { type: 'bar', source: { path: 'sales.csv', labels: '부서', sort: { column: '실적' }, analysis: aggregate }, series: [{ column: 'value' }] }, 'ko'),
-        /source\.analysis와 함께 쓸 수 없는 source 키: labels, sort\. 범주는 분석 결과의 그룹에서 오고, filter·sort·limit은 analysis 안에 씁니다\. 예: source:\{"path":"sales\.csv","analysis":\{"type":"aggregate","columns":\["부서","실적"\]\}\}/
+        /source\.analysis와 함께 쓸 수 없는 source 키: labels, sort\. 범주는 분석 결과의 그룹에서 오고, filter·sort·limit은 analysis 안에 씁니다\. 예: source:\{"path":"sales\.csv","analysis":\{"type":"aggregate","columns":\["부서","실적"\]\}\},series:\[\{"column":"value"\}\]/
     );
     assert.throws(
         () => resolveChartSource(data, { type: 'bar', source: { path: 'sales.csv', labels: '부서', sort: { column: '실적' }, analysis: aggregate }, series: [{ column: 'value' }] }, 'en'),
-        /labels, sort.*inside analysis.*source:\{"path":"sales\.csv","analysis":\{"type":"aggregate","columns":\["부서","실적"\]\}\}/
+        /labels, sort.*inside analysis.*source:\{"path":"sales\.csv","analysis":\{"type":"aggregate","columns":\["부서","실적"\]\}\},series:\[\{"column":"value"\}\]/
     );
     assert.throws(() => resolve({ ...aggregate, filter: [{ column: '부서', op: 'eq', value: 'missing' }] }), /no groups/);
     const pct = parseDataset('g,v,p\nA,10%,2025\nA,20%,2026');
@@ -86,4 +86,232 @@ test('handler reports analysis provenance and renders a Markdown table static bl
     const frozen = JSON.parse(result.structuredContent.staticBlock.replace(/^```chart-hands-static\n|\n```$/g, ''));
     assert.equal(frozen.series[0].quantity, 'share');
     assert.deepEqual(parseStaticChart(JSON.stringify(frozen)).data[0].values, [95, 5]);
+});
+
+function parseSourceSeriesExample(message) {
+    const start = message.indexOf('source:{');
+    assert.notEqual(start, -1, `Missing source:{ example in: ${message}`);
+    const rest = message.slice(start);
+    const marker = ',series:[';
+    const split = rest.indexOf(marker);
+    assert.notEqual(split, -1, `Missing ,series:[ example in: ${message}`);
+    const source = JSON.parse(rest.slice('source:'.length, split));
+    let i = split + ',series:'.length, depth = 0, inStr = false, esc = false;
+    for (; i < rest.length; i++) {
+        const ch = rest[i];
+        if (inStr) {
+            if (esc) esc = false;
+            else if (ch === '\\') esc = true;
+            else if (ch === '"') inStr = false;
+        } else {
+            if (ch === '"') inStr = true;
+            else if (ch === '[') depth++;
+            else if (ch === ']') { depth--; if (depth === 0) { i++; break; } }
+        }
+    }
+    const series = JSON.parse(rest.slice(split + ',series:'.length, i));
+    return { source, series };
+}
+
+function loadProviderFactory() {
+    const require = createRequire(import.meta.url), load = Module._load;
+    const yaml = require('yaml');
+    Module._load = function (request, ...rest) {
+        if (request === 'obsidian') return { Plugin: class {}, PluginSettingTab: class {}, Setting: class {}, MarkdownRenderChild: class {}, moment: { locale: () => 'ko' }, parseYaml: yaml.parse, stringifyYaml: yaml.stringify };
+        return load.call(this, request, ...rest);
+    };
+    const bundle = new Module(require.resolve('./helpers/build-plugin.js'));
+    bundle.filename = require.resolve('./helpers/build-plugin.js'); bundle.paths = Module._nodeModulePaths(process.cwd());
+    bundle._compile(require('./helpers/build-plugin.js')(), bundle.filename); Module._load = load;
+    return { createAgentProvider: bundle.exports.createAgentProvider, yaml, chartBlock: require('./helpers/chart-block').chartBlock };
+}
+
+test('WP-1: analysis source rejection examples round-trip through build_chart with matching values', async () => {
+    const { createAgentProvider, yaml, chartBlock } = loadProviderFactory();
+    const files = {
+        'sales.csv': '부서,실적,목표,연도\nA,95억원,100억원,2025\nA,100억원,100억원,2026\nB,50억원,100억원,2025\nB,60억원,100억원,2026',
+        'notes.md': [
+            '| 부서 | 실적 |',
+            '|---|---|',
+            '| X | 1 |',
+            '',
+            '| 부서 | 실적 | 목표 | 연도 |',
+            '|---|---|---|---|',
+            '| A | 10 | 20 | 2025 |',
+            '| A | 30 | 20 | 2026 |',
+            '| B | 40 | 50 | 2025 |'
+        ].join('\n')
+    };
+    const makeProvider = locale => createAgentProvider({
+        manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' },
+        app: { vault: {
+            getAbstractFileByPath: p => Object.hasOwn(files, p) ? { path: p, extension: p.split('.').pop() } : null,
+            cachedRead: async f => files[f.path]
+        } }
+    }, locale, { now: () => new Date(2026, 10, 23) });
+
+    const traceValues = built => {
+        const def = yaml.parse(chartBlock(built).replace(/^```plotly\n|\n```$/g, ''));
+        return def.data.map(trace => trace.type === 'pie' ? trace.values : trace.type === 'indicator' ? [trace.value] : trace.orientation === 'h' ? trace.x : trace.y);
+    };
+
+    const cases = [
+        {
+            name: 'aggregate omitted function + share series (forbidden labels)',
+            bad: { type: 'donut', source: { path: 'sales.csv', labels: '부서', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'share', name: '비중' }] },
+            expected: { type: 'donut', source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'share', name: '비중' }] }
+        },
+        {
+            name: 'aggregate mean replaces share with value (forbidden labels)',
+            bad: { type: 'bar', source: { path: 'sales.csv', labels: '부서', analysis: { type: 'aggregate', columns: ['부서', '실적'], function: 'mean' } }, series: [{ column: 'share' }] },
+            expected: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'], function: 'mean' } }, series: [{ column: 'value' }] }
+        },
+        {
+            name: 'compare without period preserves secondary series (forbidden sort)',
+            bad: { type: 'bar', source: { path: 'sales.csv', sort: { column: '실적' }, analysis: { type: 'compare', columns: ['부서', '실적', '목표'], filter: [{ column: '연도', op: 'eq', value: '2025' }] } }, series: [{ column: 'value' }, { column: 'ratio', secondary: true }] },
+            expected: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'compare', columns: ['부서', '실적', '목표'], filter: [{ column: '연도', op: 'eq', value: '2025' }] } }, series: [{ column: 'value' }, { column: 'ratio', secondary: true }] }
+        },
+        {
+            name: 'compare with period defaults to target when series is empty',
+            bad: { type: 'bar', source: { path: 'sales.csv', analysis: period }, series: [] },
+            expected: { type: 'bar', source: { path: 'sales.csv', analysis: period }, series: [{ column: 'target' }] }
+        },
+        {
+            name: 'compare period + waterfall replaces caller target with difference',
+            bad: { type: 'waterfall', source: { path: 'sales.csv', labels: '부서', analysis: period }, series: [{ column: 'target' }] },
+            expected: { type: 'waterfall', source: { path: 'sales.csv', analysis: period }, series: [{ column: 'difference' }] }
+        },
+        {
+            name: 'summary + pie keeps first valid field only (forbidden filter merged)',
+            bad: { type: 'pie', source: { path: 'sales.csv', filter: [{ column: '연도', op: 'eq', value: '2025' }], analysis: { type: 'summary', columns: ['실적', '목표'] } }, series: [{ column: 'share' }, { column: 'value' }] },
+            expected: { type: 'pie', source: { path: 'sales.csv', analysis: { type: 'summary', columns: ['실적', '목표'], filter: [{ column: '연도', op: 'eq', value: '2025' }] } }, series: [{ column: 'share' }] }
+        },
+        {
+            name: 'summary + indicator replaces share with value (missing series)',
+            bad: { type: 'indicator', source: { path: 'sales.csv', analysis: { type: 'summary', columns: ['실적'] } }, series: [] },
+            expected: { type: 'indicator', source: { path: 'sales.csv', analysis: { type: 'summary', columns: ['실적'] } }, series: [{ column: 'value' }] }
+        },
+        {
+            name: 'summary + indicator with forbidden filter and share series',
+            bad: { type: 'indicator', source: { path: 'sales.csv', filter: [{ column: '연도', op: 'eq', value: '2026' }], analysis: { type: 'summary', columns: ['실적'] } }, series: [{ column: 'share' }] },
+            expected: { type: 'indicator', source: { path: 'sales.csv', analysis: { type: 'summary', columns: ['실적'], filter: [{ column: '연도', op: 'eq', value: '2026' }] } }, series: [{ column: 'value' }] }
+        },
+        {
+            name: 'pivot + bar merges source.filter and keeps value field',
+            bad: { type: 'bar', source: { path: 'sales.csv', filter: [{ column: '부서', op: 'eq', value: 'A' }], analysis: { type: 'pivot', columns: ['연도', '부서', '실적'] } }, series: [{ column: 'share' }] },
+            expected: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'pivot', columns: ['연도', '부서', '실적'], filter: [{ column: '부서', op: 'eq', value: 'A' }] } }, series: [{ column: 'value' }] }
+        },
+        {
+            name: 'caller series with CSV column name instead of analysis field',
+            bad: { type: 'bar', source: { path: 'sales.csv', labels: '부서', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: '중국' }] },
+            expected: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'value' }] }
+        },
+        {
+            name: 'top-level labels with source.analysis does not recommend labels',
+            bad: { type: 'bar', labels: ['A', 'B'], source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'value' }] },
+            expected: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'value' }] }
+        },
+        {
+            name: 'series with values array only under source.analysis',
+            bad: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ values: [1, 2] }] },
+            expected: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'value' }] }
+        },
+        {
+            name: 'unknown key in source with source.analysis',
+            bad: { type: 'bar', source: { path: 'sales.csv', extra: 1, analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'value' }] },
+            expected: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'value' }] }
+        },
+        {
+            name: 'source.filter appended after existing analysis.filter',
+            bad: { type: 'bar', source: { path: 'sales.csv', filter: [{ column: '부서', op: 'eq', value: 'A' }], analysis: { type: 'aggregate', columns: ['부서', '실적'], filter: [{ column: '연도', op: 'eq', value: '2025' }] } }, series: [{ column: 'value' }] },
+            expected: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'], filter: [{ column: '연도', op: 'eq', value: '2025' }, { column: '부서', op: 'eq', value: 'A' }] } }, series: [{ column: 'value' }] }
+        },
+        {
+            name: 'second Markdown table preserves table: 2 and filter',
+            bad: { type: 'bar', source: { path: 'notes.md', table: 2, filter: [{ column: '연도', op: 'eq', value: '2025' }], analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'value' }] },
+            expected: { type: 'bar', source: { path: 'notes.md', table: 2, analysis: { type: 'aggregate', columns: ['부서', '실적'], filter: [{ column: '연도', op: 'eq', value: '2025' }] } }, series: [{ column: 'value' }] }
+        }
+    ];
+
+    for (const locale of ['ko', 'en']) {
+        const p = makeProvider(locale);
+        for (const c of cases) {
+            const rejected = await p.callTool('build_chart', c.bad);
+            assert.equal(rejected.isError, true, `${locale} ${c.name}: expected rejection`);
+            assert.equal(rejected.structuredContent.code, 'INVALID_ARGUMENT', `${locale} ${c.name}`);
+            const msg = rejected.content[0].text;
+            const { source, series } = parseSourceSeriesExample(msg);
+            assert.deepEqual(source, c.expected.source, `${locale} ${c.name}: example source`);
+            assert.deepEqual(series, c.expected.series, `${locale} ${c.name}: example series`);
+            const roundTripped = await p.callTool('build_chart', { type: c.bad.type, source, series });
+            assert.equal(roundTripped.isError, undefined, `${locale} ${c.name}: round-trip failed: ${roundTripped.content[0].text}`);
+            assert.equal(roundTripped.structuredContent.valid, true, `${locale} ${c.name}`);
+            const direct = await p.callTool('build_chart', c.expected);
+            assert.equal(direct.isError, undefined, `${locale} ${c.name}: direct failed`);
+            assert.deepEqual(traceValues(roundTripped), traceValues(direct), `${locale} ${c.name}: values match`);
+        }
+
+        // 501 wording check for analysis path
+        const missingSeries = await p.callTool('build_chart', { type: 'bar', source: { path: 'sales.csv', analysis: aggregate }, series: [] });
+        assert.match(missingSeries.content[0].text, locale === 'ko'
+            ? /범주는 분석 결과에서 오므로 labels를 주지 말고 series\[\]\.column에 분석 결과 필드\(value, share\)를 주세요\./
+            : /Categories come from the analysis result; omit labels and provide an analysis result field \(value, share\) in series\[\]\.column\./);
+
+        // Filter overflow (>4 combined): do not merge, append guidance
+        const f = { column: '연도', op: 'ne', value: '2000' };
+        const overflow = await p.callTool('build_chart', {
+            type: 'bar',
+            source: { path: 'sales.csv', filter: [f, f], analysis: { type: 'aggregate', columns: ['부서', '실적'], filter: [f, f, f] } },
+            series: [{ column: 'value' }]
+        });
+        assert.equal(overflow.isError, true);
+        const overflowParsed = parseSourceSeriesExample(overflow.content[0].text);
+        assert.equal(overflowParsed.source.analysis.filter.length, 3, `${locale} overflow does not merge`);
+        assert.match(overflow.content[0].text, locale === 'ko'
+            ? /조건이 4개를 넘어 합칠 수 없으니 analysis\.filter를 4개 이하로 줄이세요\./
+            : /Cannot merge more than 4 filter conditions; reduce analysis\.filter to at most 4\./);
+
+        // Non-plain-object analysis produces placeholder example without throwing
+        const nonObj = await p.callTool('build_chart', { type: 'bar', source: { path: '', analysis: null, labels: '부서' }, series: [{ column: 'value' }] });
+        assert.equal(nonObj.isError, true);
+        const nonObjParsed = parseSourceSeriesExample(nonObj.content[0].text);
+        assert.deepEqual(nonObjParsed.source, {
+            path: 'data.csv',
+            analysis: { type: 'aggregate', columns: locale === 'ko' ? ['<범주 열>', '<값 열>'] : ['<group column>', '<value column>'] }
+        });
+
+        // Negative: incompatible chart type (line + summary) — following example still rejected by resolver with allowed types
+        const badType = await p.callTool('build_chart', {
+            type: 'line',
+            source: { path: 'sales.csv', labels: '부서', analysis: { type: 'summary', columns: ['실적', '목표'] } },
+            series: [{ column: 'value' }]
+        });
+        assert.equal(badType.isError, true);
+        const badTypeEx = parseSourceSeriesExample(badType.content[0].text);
+        const retried = await p.callTool('build_chart', { type: 'line', ...badTypeEx });
+        assert.equal(retried.isError, true);
+        assert.match(retried.content[0].text, /pie, donut, bar, barh, funnel, treemap, indicator/);
+
+        // Negative: non-array source.filter (string / object) produces clean rejection without merging
+        for (const badFilter of ['2025', { column: '연도', op: 'eq', value: '2025' }]) {
+            const res = await p.callTool('build_chart', {
+                type: 'bar',
+                source: { path: 'sales.csv', filter: badFilter, analysis: { type: 'aggregate', columns: ['부서', '실적'] } },
+                series: [{ column: 'value' }]
+            });
+            assert.equal(res.isError, true);
+            const ex = parseSourceSeriesExample(res.content[0].text);
+            assert.equal(ex.source.analysis.filter, undefined);
+        }
+
+        // Non-analysis source path wording and examples remain unchanged
+        const rawUnknownKey = await p.callTool('build_chart', { type: 'bar', source: { path: 'sales.csv', labels: '부서', extra: 1 }, series: [{ column: '실적' }] });
+        assert.equal(rawUnknownKey.content[0].text, locale === 'ko'
+            ? 'source는 path, table, labels, x, filter, sort, limit, analysis만 받는 객체입니다. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]'
+            : 'source must be an object with only path, table, labels, x, filter, sort, limit, analysis. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]');
+        const rawMissingSeries = await p.callTool('build_chart', { type: 'bar', source: { path: 'sales.csv', labels: '부서' }, series: [] });
+        assert.equal(rawMissingSeries.content[0].text, locale === 'ko'
+            ? 'source를 쓰면 labels 또는 series[].values/x/size 직접 배열 대신 series[].column으로 하나 이상의 계열을 주세요. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]'
+            : 'With source provide at least one series with column instead of labels or series[].values/x/size arrays. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]');
+    }
 });

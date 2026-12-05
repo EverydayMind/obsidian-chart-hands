@@ -180,9 +180,13 @@ test('CH3 caps only rows at 100, exposes continuation and keeps aggregate reject
             assert.equal(c.rows.length, 5); assert.equal(c.nextOffset, null);
         }
     }
-    for (const limit of [0, -1, 1.5, 1001]) assert.throws(() => analyze(dataset, { type: 'rows', columns: ['value'], limit }), /1 to 1000/);
+    for (const limit of [0, -1, 1.5, 1001]) {
+        assert.throws(() => analyze(dataset, { type: 'rows', columns: ['value'], limit }), /1~1000/);
+        assert.throws(() => analyze(dataset, { type: 'rows', columns: ['value'], limit }, 'en'), /1 to 1000/);
+    }
     for (const limit of [1, 50, 100]) assert.equal(analyze(dataset, { type: 'rows', columns: ['value'], limit }).limitApplied, undefined);
-    assert.throws(() => analyze(dataset, { type: 'aggregate', columns: ['label'], limit: 101 }), /1 to 100/);
+    assert.throws(() => analyze(dataset, { type: 'aggregate', columns: ['label'], limit: 101 }), /1~100/);
+    assert.throws(() => analyze(dataset, { type: 'aggregate', columns: ['label'], limit: 101 }, 'en'), /1 to 100/);
     const d = await provider().describe();
     assert.equal(d.tools.find(t => t.name === 'eda_analyze').inputSchema.properties.analysis.properties.limit.maximum, 1000);
 });
