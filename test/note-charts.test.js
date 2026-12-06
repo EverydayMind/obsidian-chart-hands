@@ -204,6 +204,7 @@ test('H5 from_chart preserves Plotly data and custom layout while applying print
 
 test('H5 from_chart rejects data overrides, secondary axes, excess traces and open fences', async () => {
     const files = {
+        [csv]: 'month,value\n2026-01,1\n2026-02,2',
         [note]: [
             plot({ y: [1] }), fence({ data: [{ y: [1] }], layout: { xaxis2: {} } }),
             plot({ y: [1], yaxis: 'y2' }), plot(...Array(13).fill({ y: [1] })),
@@ -221,7 +222,9 @@ test('H5 from_chart rejects data overrides, secondary axes, excess traces and op
     invalid(await edit(1, { target: { value: 4, series: 1 } }), /Invalid target/);
     invalid(await edit(1, { caption: 'line\nline' }), /one line/);
     invalid(await p.callTool('build_chart', { type: 'bar' }), /Without source each series requires a numeric values array/);
-    invalid(await p.callTool('build_chart', { type: 'bar', source: { path: csv } }), /With source provide at least one series/);
+    invalid(await p.callTool('build_chart', { type: 'bar', source: { path: csv } }), /This build_chart call was not processed: series is missing\./);
+    const missingSource = await p.callTool('build_chart', { type: 'bar', source: { path: 'data/missing.csv' } });
+    assert.equal(missingSource.structuredContent.code, 'NOT_FOUND', text(missingSource));
     const twelve = provider({ [note]: plot(...Array(12).fill({ y: [1] })) });
     assert.equal(ok(await twelve.callTool('build_chart', { type: 'bar', from_chart: { path: note, chart: 1 }, title: 'Allowed' })).valid, true);
 });
@@ -307,4 +310,23 @@ test('H11 Dataview guide prefixes live status in both languages and leaves other
     const plugins = { plugins: { dataview: { get settings() { throw new Error('Reloading'); } } } };
     const result = await provider({}, { locale: 'en', plugins }).callTool('get_chart_guide', { topic: 'dataviewjs' });
     assert.deepEqual(ok(result).dataview, { enabled: true, javascript: null });
+});
+
+test('WP-8 from_chart accepts hand-edited same-type kind in rebuild comment and strips kind when rewriting', async () => {
+    const rebuild = '# chart-hands build v1: {"type":"line","source":{"path":"data/raw.csv","labels":"month"},"series":[{"column":"v","kind":"line"}]}';
+    const body = JSON.stringify({ data: [{ type: 'scatter', mode: 'lines+markers', x: ['2026-01', '2026-02'], y: [1, 2] }] });
+    const p = provider({
+        [note]: fence(`${rebuild}\n${body}`),
+        [csv]: 'month,v\n2026-01,1\n2026-02,2'
+    });
+    const edited = await p.callTool('build_chart', { type: 'line', from_chart: { path: note, chart: 1 }, title: 'Updated' });
+    const content = ok(edited);
+    assert.equal(content.valid, true);
+    const block = chartBlock(edited);
+    assert.match(block, /# chart-hands build v1: /);
+    assert.doesNotMatch(block, /"kind"/);
+    const read = ok(await provider({ [note]: block }).callTool('read_charts', { path: note }));
+    assert.deepEqual(read.items[0].rebuild, {
+        type: 'line', source: { path: csv, labels: 'month' }, series: [{ column: 'v' }], title: 'Updated'
+    });
 });

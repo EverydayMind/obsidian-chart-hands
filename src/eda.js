@@ -562,6 +562,101 @@ function analysisSourceExample(args, locale) {
     };
 }
 
+function rawSourceShapeError(dataset, args, locale, role, { points, needsLabels }) {
+    const isObj = v => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+    const hasTopLabels = Object.hasOwn(args, 'labels');
+    const problems = [];
+    if (hasTopLabels) {
+        problems.push(locale === 'ko'
+            ? '최상위 labels는 source와 함께 쓸 수 없습니다(범주 열 이름은 source.labels에 씁니다)'
+            : 'top-level labels cannot be combined with source (put the category column name in source.labels)');
+    }
+    if (!Array.isArray(args.series)) {
+        problems.push(locale === 'ko' ? 'series가 없습니다' : 'series is missing');
+    } else if (!args.series.length) {
+        problems.push(locale === 'ko' ? 'series가 비어 있습니다' : 'series is empty');
+    } else {
+        args.series.forEach((s, i) => {
+            if (!isObj(s)) {
+                problems.push(locale === 'ko' ? `series[${i}]가 객체가 아닙니다` : `series[${i}] is not an object`);
+                return;
+            }
+            const directKeys = ['values', 'x', 'size'].filter(k => Object.hasOwn(s, k));
+            if (directKeys.length) {
+                problems.push(locale === 'ko'
+                    ? `series[${i}]에 ${directKeys.join('·')}가 있습니다(source를 쓰면 값 배열 대신 column)`
+                    : `series[${i}] has ${directKeys.join('/')} (with source, use column instead of value arrays)`);
+            }
+        });
+    }
+    const source = args.source;
+    const demoSource = {};
+    for (const key of ['path', 'table', 'labels', 'x', 'filter', 'sort', 'limit']) {
+        if (source[key] !== undefined) demoSource[key] = source[key];
+    }
+    const numericCols = dataset.headers.filter((_, i) => role(i) === 'numeric');
+    if (demoSource.labels === undefined && demoSource.x === undefined && needsLabels) {
+        const topLabelCol = typeof args.labels === 'string'
+            ? args.labels
+            : Array.isArray(args.labels) && args.labels.length === 1 && typeof args.labels[0] === 'string'
+                ? args.labels[0]
+                : undefined;
+        const catIndexes = dataset.headers.map((_, i) => i).filter(i => ['category', 'period'].includes(role(i)));
+        const hasUniqueLabels = colIndex => {
+            const seen = new Set();
+            for (const row of dataset.rows) {
+                const name = String(row[colIndex]).slice(0, 100);
+                if (seen.has(name)) return false;
+                seen.add(name);
+            }
+            return true;
+        };
+        const uniqueCatIdx = catIndexes.find(hasUniqueLabels);
+        demoSource.labels = (topLabelCol !== undefined && dataset.headers.includes(topLabelCol))
+            ? topLabelCol
+            : uniqueCatIdx !== undefined
+                ? dataset.headers[uniqueCatIdx]
+                : catIndexes.length
+                    ? dataset.headers[catIndexes[0]]
+                    : dataset.headers[0];
+    }
+    if (points && demoSource.x === undefined && numericCols.length) {
+        demoSource.x = numericCols[0];
+    }
+    const placeholder = locale === 'ko' ? '<그릴 숫자 열 이름>' : '<numeric column to plot>';
+    const defaultValueCol = (points ? numericCols[1] : numericCols[0]) ?? numericCols[0] ?? placeholder;
+    const defaultSizeCol = numericCols[2] ?? numericCols[0] ?? placeholder;
+    const cleanSeries = entry => {
+        const cleaned = {};
+        for (const [k, v] of Object.entries(entry)) {
+            if (!['values', 'x', 'size'].includes(k) && v !== undefined) cleaned[k] = v;
+        }
+        if (args.type === 'bubble' && cleaned.sizeColumn === undefined) cleaned.sizeColumn = defaultSizeCol;
+        return cleaned;
+    };
+    const kept = Array.isArray(args.series)
+        ? args.series.filter(s => isObj(s) && typeof s.column === 'string').map(cleanSeries)
+        : [];
+    const demoSeries = kept.length
+        ? kept
+        : [{ column: defaultValueCol, ...(args.type === 'bubble' ? { sizeColumn: defaultSizeCol } : {}) }];
+    const kind = dataset.table ? (locale === 'ko' ? '표' : 'table') : 'CSV';
+    const columnsText = numericCols.length
+        ? (locale === 'ko'
+            ? `이 ${kind}의 숫자 열: ${numericCols.join(', ')}.`
+            : `Numeric columns in this ${kind}: ${numericCols.join(', ')}.`)
+        : (locale === 'ko'
+            ? `이 ${kind}에서 숫자 열을 찾지 못했습니다. 열: ${dataset.headers.join(', ')}.`
+            : `No numeric column found in this ${kind}. Columns: ${dataset.headers.join(', ')}.`);
+    const paren = hasTopLabels
+        ? (locale === 'ko' ? '최상위 labels는 빼고 나머지 인자는 그대로' : 'drop top-level labels; other arguments unchanged')
+        : (locale === 'ko' ? '나머지 인자는 그대로' : 'other arguments unchanged');
+    const exampleText = `source:${JSON.stringify(demoSource)},series:${JSON.stringify(demoSeries)}`;
+    return new Error(locale === 'ko'
+        ? `이번 build_chart 호출을 처리하지 않았습니다: ${problems.join('; ')}. source로 ${kind}를 그릴 때 범주 열은 source.labels(또는 source.x)에, 그릴 숫자 열은 series[].column에 줍니다. ${columnsText} 이번 호출을 고친 예(${paren}): ${exampleText}`
+        : `This build_chart call was not processed: ${problems.join('; ')}. When charting a ${kind} with source, put the category column in source.labels (or source.x) and the numeric column to plot in series[].column. ${columnsText} This call, corrected (${paren}): ${exampleText}`);
+}
+
 export function validateChartSource(args, locale = 'ko') {
     checkSeriesInputs(args.series, locale);
     const fail = (ko, en) => { throw new Error(locale === 'ko' ? ko : en); };
@@ -589,15 +684,12 @@ export function validateChartSource(args, locale = 'ko') {
     }
     if (source.sort !== undefined && (!source.sort || typeof source.sort !== 'object' || Array.isArray(source.sort) || typeof source.sort.column !== 'string' || !source.sort.column || Object.keys(source.sort).some(k => !['column', 'order'].includes(k)) || (source.sort.order !== undefined && !['desc', 'asc'].includes(source.sort.order)))) fail('source.sort는 column과 선택적 order(desc 또는 asc)가 필요합니다.', 'source.sort requires column and an optional order (desc or asc).');
     if (source.limit !== undefined && (!Number.isInteger(source.limit) || source.limit < 1 || source.limit > 200)) fail('source.limit은 1~200의 정수여야 합니다.', 'source.limit must be an integer from 1 to 200.');
-    if (Object.hasOwn(args, 'labels') || !Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || typeof s !== 'object' || ['values', 'x', 'size'].some(k => Object.hasOwn(s, k)))) {
-        if (hasAnalysis) {
-            const { fields, text } = analysisSourceExample(args, locale);
-            fail(
-                `범주는 분석 결과에서 오므로 labels를 주지 말고 series[].column에 분석 결과 필드(${fields.join(', ')})를 주세요. 예: ${text}`,
-                `Categories come from the analysis result; omit labels and provide an analysis result field (${fields.join(', ')}) in series[].column. Example: ${text}`
-            );
-        }
-        fail('source를 쓰면 labels 또는 series[].values/x/size 직접 배열 대신 series[].column으로 하나 이상의 계열을 주세요. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]', 'With source provide at least one series with column instead of labels or series[].values/x/size arrays. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]');
+    if (hasAnalysis && (Object.hasOwn(args, 'labels') || !Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || typeof s !== 'object' || ['values', 'x', 'size'].some(k => Object.hasOwn(s, k))))) {
+        const { fields, text } = analysisSourceExample(args, locale);
+        fail(
+            `범주는 분석 결과에서 오므로 labels를 주지 말고 series[].column에 분석 결과 필드(${fields.join(', ')})를 주세요. 예: ${text}`,
+            `Categories come from the analysis result; omit labels and provide an analysis result field (${fields.join(', ')}) in series[].column. Example: ${text}`
+        );
     }
     return source;
 }
@@ -612,6 +704,14 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     }
     const points = ['scatter', 'bubble'].includes(args.type);
     const needsLabels = ['bar', 'barh', 'line', 'area', 'combo', 'pie', 'donut', 'funnel', 'treemap', 'sunburst', 'waterfall', 'heatmap', 'radar'].includes(args.type);
+    const roles = new Map();
+    const role = i => {
+        if (!roles.has(i)) roles.set(i, inspectColumn(dataset, i, { weeks: true }).role);
+        return roles.get(i);
+    };
+    if (Object.hasOwn(args, 'labels') || !Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || typeof s !== 'object' || Array.isArray(s) || ['values', 'x', 'size'].some(k => Object.hasOwn(s, k)))) {
+        throw rawSourceShapeError(dataset, args, locale, role, { points, needsLabels });
+    }
     const alias = needsLabels && source.labels === undefined && source.x !== undefined;
     const labelColumn = alias ? source.x : source.labels;
     if (source.x !== undefined && !points && !alias) fail('source.x는 scatter와 bubble에만 씁니다. 범주 열은 source.labels를 쓰세요.', 'source.x is only for scatter and bubble; use source.labels for categories.');
@@ -619,11 +719,6 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     let selected = selectRows(dataset, source.filter, locale, 'source.filter');
     const selectedRows = selected.map(item => item.row), units = Object.create(null);
     const selectedDataset = { ...dataset, rows: selectedRows };
-    const roles = new Map();
-    const role = i => {
-        if (!roles.has(i)) roles.set(i, inspectColumn(dataset, i, { weeks: true }).role);
-        return roles.get(i);
-    };
     const example = where => {
         const categorical = dataset.headers.filter((_, i) => ['category', 'period'].includes(role(i)));
         const numeric = dataset.headers.filter((_, i) => role(i) === 'numeric');

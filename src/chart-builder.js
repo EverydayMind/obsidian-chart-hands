@@ -39,8 +39,28 @@ export function checkSeriesInputs(series, locale) {
     });
 }
 
+export function dropIgnoredKinds(args, ignored) {
+    if (!Array.isArray(args?.series) || !Array.isArray(ignored) || !ignored.length) return args;
+    const indexes = new Set();
+    for (const item of ignored) {
+        const match = /^series\[(\d+)\]\.kind$/.exec(item);
+        if (match) indexes.add(Number(match[1]));
+    }
+    if (!indexes.size) return args;
+    return {
+        ...args,
+        series: args.series.map((entry, i) => {
+            if (!indexes.has(i) || !entry || typeof entry !== 'object' || Array.isArray(entry) || !Object.hasOwn(entry, 'kind')) return entry;
+            const rest = { ...entry };
+            delete rest.kind;
+            return rest;
+        })
+    };
+}
+
 export function validateBuildArgs(args, locale = 'ko') {
-    const { type, series = [] } = args;
+    const { type } = args;
+    const series = Array.isArray(args.series) ? args.series : [];
     const error = (ko, en) => fail(locale === 'ko' ? ko : en);
     const reject = (key, allowed) => error(`${key}은 ${allowed}에만 쓸 수 있습니다. 해당 유형으로 바꾸거나 인자를 빼세요.`, `${key} is only supported for ${allowed}; change the type or omit it.`);
     checkSeriesInputs(series, locale);
@@ -50,16 +70,20 @@ export function validateBuildArgs(args, locale = 'ko') {
     if (args.range_slider && !RANGE_SLIDER.includes(type)) reject('range_slider', RANGE_SLIDER.join(', '));
     if (args.gauge !== undefined && (type !== 'indicator' || typeof args.gauge !== 'boolean')) reject('gauge', 'indicator (boolean)');
     const expandsSeries = args.source?.analysis?.type === 'pivot';
+    const ignored = [];
     series.forEach((s, i) => {
-        if (!s) return;
-        for (const [key, types] of [['x', POINTS], ['size', ['bubble']], ['sizeColumn', ['bubble']], ['kind', ['combo']]]) if (s[key] !== undefined && !types.includes(type)) reject(`series[${i}].${key}`, types.join(', '));
+        if (!s || typeof s !== 'object' || Array.isArray(s)) return;
+        for (const [key, types] of [['x', POINTS], ['size', ['bubble']], ['sizeColumn', ['bubble']]]) if (s[key] !== undefined && !types.includes(type)) reject(`series[${i}].${key}`, types.join(', '));
+        if (s.kind !== undefined && type !== 'combo') {
+            if (['line', 'bar', 'area'].includes(type) && s.kind === type) ignored.push(`series[${i}].kind`);
+            else reject(`series[${i}].kind`, 'combo');
+        }
         if (s.secondary && !SECONDARY_AXIS.includes(type)) reject(`series[${i}].secondary`, SECONDARY_AXIS.join(', '));
     });
     if (args.stacked && !expandsSeries && args.source?.analysis?.type !== 'summary') {
-        const bars = series.filter((s, i) => type === 'combo' ? (s.kind || (i ? 'line' : 'bar')) === 'bar' : ['bar', 'barh'].includes(type)).length;
-        if (!(type === 'area' || type === 'histogram' && series.length >= 2 || ['bar', 'barh', 'combo'].includes(type) && (bars >= 2 || type === 'combo' && series.some(s => s.kind === 'area')))) reject('stacked', 'bar/barh/combo with two bars, combo with area, area, or histogram with two series');
+        const bars = series.filter((s, i) => type === 'combo' ? (s?.kind || (i ? 'line' : 'bar')) === 'bar' : ['bar', 'barh'].includes(type)).length;
+        if (!(type === 'area' || type === 'histogram' && series.length >= 2 || ['bar', 'barh', 'combo'].includes(type) && (bars >= 2 || type === 'combo' && series.some(s => s?.kind === 'area')))) reject('stacked', 'bar/barh/combo with two bars, combo with area, area, or histogram with two series');
     }
-    const ignored = [];
     if (NO_AXES.includes(type)) for (const key of ['x_title', 'y_title']) if (args[key] !== undefined) ignored.push(key);
     if (type === 'funnel' && args.x_title !== undefined) ignored.push('x_title');
     if (args.y2_title !== undefined && !series.some(s => s?.secondary)) ignored.push('y2_title');
@@ -72,7 +96,7 @@ export function validateBuildArgs(args, locale = 'ko') {
     if (args.target !== undefined) {
         if (!['line', 'area', 'bar', 'barh', 'combo', 'indicator'].includes(type)) reject('target', 'line, area, bar, barh, combo, indicator');
         const t = args.target;
-        if (!t || typeof t !== 'object' || Array.isArray(t) || Object.keys(t).some(k => !['value', 'label', 'series'].includes(k)) || !Number.isFinite(t.value) || t.label !== undefined && (typeof t.label !== 'string' || t.label.length > 100 || /\p{Cc}/u.test(t.label)) || t.series !== undefined && (!Number.isInteger(t.series) || t.series < 0 || t.series >= series.length) || series.some(s => s.secondary) && t.series === undefined) error('target의 값 또는 계열이 잘못되었습니다. 보조축이 있으면 target.series를 지정하세요.', 'Invalid target value or series; specify target.series when a secondary axis is present.');
+        if (!t || typeof t !== 'object' || Array.isArray(t) || Object.keys(t).some(k => !['value', 'label', 'series'].includes(k)) || !Number.isFinite(t.value) || t.label !== undefined && (typeof t.label !== 'string' || t.label.length > 100 || /\p{Cc}/u.test(t.label)) || t.series !== undefined && (!Number.isInteger(t.series) || t.series < 0 || t.series >= series.length) || series.some(s => s?.secondary) && t.series === undefined) error('target의 값 또는 계열이 잘못되었습니다. 보조축이 있으면 target.series를 지정하세요.', 'Invalid target value or series; specify target.series when a secondary axis is present.');
         if (type === 'indicator' && (t.series ?? 0) !== 0) fail('target.series must be 0 for indicator.');
         const reference = series[0]?.values?.[1];
         if (type === 'indicator' && reference != null && reference !== t.value) fail('target.value and series[0].values[1] must agree. Supply one reference value.');
@@ -83,7 +107,7 @@ export function validateBuildArgs(args, locale = 'ko') {
         if (keys.length > 1 && keys.every(key => ['labels', 'top', 'bottom', 'below_target', 'above_target'].includes(key))) error(`highlight에는 선택자를 하나만 주세요(받은 것: ${keys.join(', ')}). 이름을 정해 강조하면 labels만 씁니다.`, `Give highlight only one selector (received: ${keys.join(', ')}). To highlight by name, use labels alone.`);
         if (keys.length !== 1 || !['labels', 'top', 'bottom', 'below_target', 'above_target'].includes(k) || (k === 'labels' ? !Array.isArray(h[k]) || !h[k].length || h[k].length > 50 || h[k].some(v => typeof v !== 'string') : ['top', 'bottom'].includes(k) ? !Number.isInteger(h[k]) || h[k] < 1 || h[k] > 50 : h[k] !== true || !args.target)) error('highlight 선택자가 잘못되었습니다. labels, top, bottom, below_target, above_target 중 하나를 지정하세요.', 'Invalid highlight selector; specify exactly one of labels, top, bottom, below_target or above_target.');
         if (k === 'labels' && Array.isArray(args.labels) && h.labels.some(v => !args.labels.includes(v))) error(`highlight.labels는 실제 labels에서 선택하세요: ${args.labels.join(', ')}`, `Choose highlight.labels from the actual labels: ${args.labels.join(', ')}`);
-        const bar = type === 'combo' ? series.findIndex((s, i) => (s.kind || (i ? 'line' : 'bar')) === 'bar') : 0;
+        const bar = type === 'combo' ? series.findIndex((s, i) => (s?.kind || (i ? 'line' : 'bar')) === 'bar') : 0;
         const ok = k === 'labels'
             ? (['bar', 'barh'].includes(type) || type === 'combo' && bar >= 0)
             : (type === 'combo' && bar >= 0 || ['bar', 'barh'].includes(type) && series.length === 1);

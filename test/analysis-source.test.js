@@ -304,14 +304,220 @@ test('WP-1: analysis source rejection examples round-trip through build_chart wi
             assert.equal(ex.source.analysis.filter, undefined);
         }
 
-        // Non-analysis source path wording and examples remain unchanged
+        // Non-analysis unknown-key source path wording remains unchanged; empty series now uses WP-7 data-aware diagnostics
         const rawUnknownKey = await p.callTool('build_chart', { type: 'bar', source: { path: 'sales.csv', labels: '부서', extra: 1 }, series: [{ column: '실적' }] });
         assert.equal(rawUnknownKey.content[0].text, locale === 'ko'
             ? 'source는 path, table, labels, x, filter, sort, limit, analysis만 받는 객체입니다. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]'
             : 'source must be an object with only path, table, labels, x, filter, sort, limit, analysis. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]');
         const rawMissingSeries = await p.callTool('build_chart', { type: 'bar', source: { path: 'sales.csv', labels: '부서' }, series: [] });
         assert.equal(rawMissingSeries.content[0].text, locale === 'ko'
-            ? 'source를 쓰면 labels 또는 series[].values/x/size 직접 배열 대신 series[].column으로 하나 이상의 계열을 주세요. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]'
-            : 'With source provide at least one series with column instead of labels or series[].values/x/size arrays. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]');
+            ? '이번 build_chart 호출을 처리하지 않았습니다: series가 비어 있습니다. source로 CSV를 그릴 때 범주 열은 source.labels(또는 source.x)에, 그릴 숫자 열은 series[].column에 줍니다. 이 CSV의 숫자 열: 실적, 목표. 이번 호출을 고친 예(나머지 인자는 그대로): source:{"path":"sales.csv","labels":"부서"},series:[{"column":"실적"}]'
+            : 'This build_chart call was not processed: series is empty. When charting a CSV with source, put the category column in source.labels (or source.x) and the numeric column to plot in series[].column. Numeric columns in this CSV: 실적, 목표. This call, corrected (other arguments unchanged): source:{"path":"sales.csv","labels":"부서"},series:[{"column":"실적"}]');
+    }
+});
+
+test('WP-7: raw source shape diagnostics, examples, round-trips, resource metadata and error order', async () => {
+    const { createAgentProvider } = loadProviderFactory();
+    const files = {
+        'd15.csv': 'item,score,other\nA,10,1\nB,30,2\nC,20,3',
+        'dup-cat.csv': 'group,month,value\nA,2025-01,10\nA,2025-02,20\nB,2025-03,30',
+        'all-num.csv': 'a,b,c\n1,10,100\n2,20,200\n3,30,300',
+        'text-only.csv': 'item,group\nA,X\nB,Y',
+        'quoted.csv': 'cat,"val""1",other\nA,10,1\nB,20,2',
+        'nested/sub.csv': 'month,revenue,cost\n2025-01,100,60\n2025-02,120,70',
+        'tables.md': [
+            '| first_cat | first_val |',
+            '|---|---|',
+            '| X | 1 |',
+            '',
+            '| second_cat | second_val | second_extra |',
+            '|---|---|---|',
+            '| P | 15 | 5 |',
+            '| Q | 25 | 8 |'
+        ].join('\n'),
+        'view.base': 'views: []'
+    };
+    const makeProvider = locale => createAgentProvider({
+        manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' },
+        app: { vault: {
+            getFiles: () => Object.keys(files).map(p => ({ path: p, extension: p.split('.').pop() })),
+            getAbstractFileByPath: p => Object.hasOwn(files, p) ? { path: p, extension: p.split('.').pop() } : null,
+            cachedRead: async f => files[f.path]
+        } }
+    }, locale, { now: () => new Date(2026, 10, 23) });
+
+    for (const locale of ['ko', 'en']) {
+        const p = makeProvider(locale);
+
+        // 1. d15 shape: source:{path, sort, x} + omitted series (bar & line) -> keeps x alias, fills first numeric col, round-trips
+        for (const type of ['bar', 'line']) {
+            const bad = { type, source: { path: 'd15.csv', sort: { column: 'score', order: 'desc' }, x: 'item' } };
+            const res = await p.callTool('build_chart', bad);
+            assert.equal(res.isError, true);
+            assert.equal(res.structuredContent.code, 'INVALID_ARGUMENT');
+            assert.equal(res.structuredContent.retryable, true);
+            const msg = res.content[0].text;
+            assert.match(msg, locale === 'ko' ? /이 CSV의 숫자 열: score, other\./ : /Numeric columns in this CSV: score, other\./);
+            assert.match(msg, locale === 'ko' ? /이번 호출을 고친 예\(나머지 인자는 그대로\):/ : /This call, corrected \(other arguments unchanged\):/);
+            const { source, series } = parseSourceSeriesExample(msg);
+            assert.deepEqual(source, { path: 'd15.csv', x: 'item', sort: { column: 'score', order: 'desc' } });
+            assert.deepEqual(series, [{ column: 'score' }]);
+            const ok = await p.callTool('build_chart', { type, source, series });
+            assert.equal(ok.isError, undefined, ok.content[0].text);
+            assert.equal(ok.structuredContent.valid, true);
+        }
+
+        // 2. Top-level labels:["<col>"] and labels:"<col>" + series[].column -> drops top-level labels, preserves series, round-trips
+        for (const topLabels of [['item'], 'item']) {
+            const res = await p.callTool('build_chart', {
+                type: 'bar', labels: topLabels, source: { path: 'd15.csv' }, series: [{ column: 'other', name: 'Other' }]
+            });
+            assert.equal(res.isError, true);
+            const msg = res.content[0].text;
+            assert.match(msg, locale === 'ko'
+                ? /이번 build_chart 호출을 처리하지 않았습니다: 최상위 labels는 source와 함께 쓸 수 없습니다\(범주 열 이름은 source\.labels에 씁니다\)\./
+                : /This build_chart call was not processed: top-level labels cannot be combined with source \(put the category column name in source\.labels\)\./);
+            assert.match(msg, locale === 'ko'
+                ? /이번 호출을 고친 예\(최상위 labels는 빼고 나머지 인자는 그대로\):/
+                : /This call, corrected \(drop top-level labels; other arguments unchanged\):/);
+            const { source, series } = parseSourceSeriesExample(msg);
+            assert.deepEqual(source, { path: 'd15.csv', labels: 'item' });
+            assert.deepEqual(series, [{ column: 'other', name: 'Other' }]);
+            const ok = await p.callTool('build_chart', { type: 'bar', source, series });
+            assert.equal(ok.isError, undefined, ok.content[0].text);
+        }
+
+        // 3. Category column fallback: multi-value labels -> unique category col (skips dup), missing single label -> unique cat col, no cat role -> first col
+        const multiLabels = await p.callTool('build_chart', {
+            type: 'bar', labels: ['A', 'B', 'C'], source: { path: 'dup-cat.csv' }, series: [{ column: 'value' }]
+        });
+        assert.deepEqual(parseSourceSeriesExample(multiLabels.content[0].text).source, { path: 'dup-cat.csv', labels: 'month' });
+
+        const unknownSingle = await p.callTool('build_chart', {
+            type: 'bar', labels: ['missing_col'], source: { path: 'dup-cat.csv' }, series: [{ column: 'value' }]
+        });
+        assert.deepEqual(parseSourceSeriesExample(unknownSingle.content[0].text).source, { path: 'dup-cat.csv', labels: 'month' });
+
+        const noCatRole = await p.callTool('build_chart', {
+            type: 'bar', source: { path: 'all-num.csv' }
+        });
+        assert.deepEqual(parseSourceSeriesExample(noCatRole.content[0].text).source, { path: 'all-num.csv', labels: 'a' });
+
+        // 4. Series with values only -> problem wording + default series; multiple problems -> exact order and '; ' separator
+        const valuesOnly = await p.callTool('build_chart', {
+            type: 'bar', source: { path: 'd15.csv', labels: 'item' }, series: [{ values: [1, 2, 3] }]
+        });
+        assert.equal(valuesOnly.isError, true);
+        assert.match(valuesOnly.content[0].text, locale === 'ko'
+            ? /series\[0\]에 values가 있습니다\(source를 쓰면 값 배열 대신 column\)/
+            : /series\[0\] has values \(with source, use column instead of value arrays\)/);
+        assert.deepEqual(parseSourceSeriesExample(valuesOnly.content[0].text).series, [{ column: 'score' }]);
+
+        const multiProblems = await p.callTool('build_chart', {
+            type: 'scatter', labels: ['A'], source: { path: 'all-num.csv' }, series: [{ values: [1], x: [1] }]
+        });
+        assert.equal(multiProblems.isError, true);
+        assert.match(multiProblems.content[0].text, locale === 'ko'
+            ? /최상위 labels는 source와 함께 쓸 수 없습니다\(범주 열 이름은 source\.labels에 씁니다\); series\[0\]에 values·x가 있습니다\(source를 쓰면 값 배열 대신 column\)/
+            : /top-level labels cannot be combined with source \(put the category column name in source\.labels\); series\[0\] has values\/x \(with source, use column instead of value arrays\)/);
+
+        // 5. scatter (x + second numeric col) and bubble (default sizeColumn, and kept series supplemented with sizeColumn)
+        const scatter = await p.callTool('build_chart', { type: 'scatter', source: { path: 'all-num.csv' } });
+        assert.deepEqual(parseSourceSeriesExample(scatter.content[0].text), {
+            source: { path: 'all-num.csv', x: 'a' }, series: [{ column: 'b' }]
+        });
+        const bubbleDefault = await p.callTool('build_chart', { type: 'bubble', source: { path: 'all-num.csv' } });
+        assert.deepEqual(parseSourceSeriesExample(bubbleDefault.content[0].text), {
+            source: { path: 'all-num.csv', x: 'a' }, series: [{ column: 'b', sizeColumn: 'c' }]
+        });
+        const bubbleKept = await p.callTool('build_chart', {
+            type: 'bubble', labels: ['A'], source: { path: 'all-num.csv', x: 'a' }, series: [{ column: 'b', name: 'B' }]
+        });
+        assert.deepEqual(parseSourceSeriesExample(bubbleKept.content[0].text), {
+            source: { path: 'all-num.csv', x: 'a' }, series: [{ column: 'b', name: 'B', sizeColumn: 'c' }]
+        });
+
+        // 6. No numeric columns -> placeholder and full column list
+        const noNumeric = await p.callTool('build_chart', { type: 'bar', source: { path: 'text-only.csv' } });
+        assert.equal(noNumeric.isError, true);
+        assert.match(noNumeric.content[0].text, locale === 'ko'
+            ? /이 CSV에서 숫자 열을 찾지 못했습니다\. 열: item, group\./
+            : /No numeric column found in this CSV\. Columns: item, group\./);
+        assert.deepEqual(parseSourceSeriesExample(noNumeric.content[0].text).series, [
+            { column: locale === 'ko' ? '<그릴 숫자 열 이름>' : '<numeric column to plot>' }
+        ]);
+
+        // 7. Markdown table:2 -> table wording, preserves table:2, round-trips reading table 2
+        const mdTable = await p.callTool('build_chart', { type: 'bar', source: { path: 'tables.md', table: 2 } });
+        assert.equal(mdTable.isError, true);
+        const mdMsg = mdTable.content[0].text;
+        assert.match(mdMsg, locale === 'ko'
+            ? /source로 표를 그릴 때.*이 표의 숫자 열: second_val, second_extra\./
+            : /When charting a table with source.*Numeric columns in this table: second_val, second_extra\./);
+        const mdEx = parseSourceSeriesExample(mdMsg);
+        assert.deepEqual(mdEx, {
+            source: { path: 'tables.md', table: 2, labels: 'second_cat' },
+            series: [{ column: 'second_val' }]
+        });
+        const mdOk = await p.callTool('build_chart', { type: 'bar', ...mdEx });
+        assert.equal(mdOk.isError, undefined, mdOk.content[0].text);
+        assert.equal(mdOk.structuredContent.source.table.index, 2);
+
+        // 8. Basename resolved to subfolder -> example path and error _meta resource path are resolved path; unknown column too
+        const resolvedShape = await p.callTool('build_chart', { type: 'bar', source: { path: 'sub.csv' } });
+        assert.equal(resolvedShape.isError, true);
+        assert.equal(parseSourceSeriesExample(resolvedShape.content[0].text).source.path, 'nested/sub.csv');
+        assert.deepEqual(resolvedShape._meta['dev.agentinterop/resource'], { path: 'nested/sub.csv' });
+        const resolvedUnknownCol = await p.callTool('build_chart', {
+            type: 'bar', source: { path: 'sub.csv', labels: 'month' }, series: [{ column: 'missing' }]
+        });
+        assert.equal(resolvedUnknownCol.isError, true);
+        assert.deepEqual(resolvedUnknownCol._meta['dev.agentinterop/resource'], { path: 'nested/sub.csv' });
+
+        // 9. Quoted column name escaping + English Hangul purity
+        const quoted = await p.callTool('build_chart', { type: 'bar', source: { path: 'quoted.csv', labels: 'cat' } });
+        assert.equal(quoted.isError, true);
+        assert.deepEqual(parseSourceSeriesExample(quoted.content[0].text).series, [{ column: 'val"1' }]);
+        if (locale === 'en') {
+            assert.doesNotMatch(quoted.content[0].text, /[가-힣]/);
+            assert.doesNotMatch(noNumeric.content[0].text, /[가-힣]/);
+            assert.doesNotMatch(mdMsg, /[가-힣]/);
+        }
+
+        // 10. Missing file + omitted series -> NOT_FOUND; .base + omitted series -> UNSUPPORTED_FORMAT
+        const notFound = await p.callTool('build_chart', { type: 'bar', source: { path: 'absent.csv' } });
+        assert.equal(notFound.isError, true);
+        assert.equal(notFound.structuredContent.code, 'NOT_FOUND');
+        const baseFile = await p.callTool('build_chart', { type: 'bar', source: { path: 'view.base' } });
+        assert.equal(baseFile.isError, true);
+        assert.equal(baseFile.structuredContent.code, 'UNSUPPORTED_FORMAT');
+    }
+});
+
+test('WP-7 direct-call shapes blocked by host schema (empty, non-array, non-object series)', async () => {
+    const { createAgentProvider } = loadProviderFactory();
+    const csv = 'item,score\nA,10\nB,20';
+    for (const locale of ['ko', 'en']) {
+        const p = createAgentProvider({
+            manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' },
+            app: { vault: {
+                getFiles: () => [{ path: 'd15.csv', extension: 'csv' }],
+                getAbstractFileByPath: path => path === 'd15.csv' ? { path, extension: 'csv' } : null,
+                cachedRead: async () => csv
+            } }
+        }, locale, { now: () => new Date(2026, 10, 23) });
+        for (const [badSeries, koPat, enPat] of [
+            [[], /series가 비어 있습니다/, /series is empty/],
+            [{}, /series가 없습니다/, /series is missing/],
+            ['v', /series가 없습니다/, /series is missing/],
+            [[null], /series\[0\]가 객체가 아닙니다/, /series\[0\] is not an object/],
+            [[[]], /series\[0\]가 객체가 아닙니다/, /series\[0\] is not an object/]
+        ]) {
+            const res = await p.callTool('build_chart', { type: 'bar', source: { path: 'd15.csv', labels: 'item' }, series: badSeries });
+            assert.equal(res.isError, true);
+            assert.equal(res.structuredContent.code, 'INVALID_ARGUMENT');
+            assert.equal(res.structuredContent.retryable, true);
+            assert.match(res.content[0].text, locale === 'ko' ? koPat : enPat);
+        }
     }
 });

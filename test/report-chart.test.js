@@ -198,3 +198,82 @@ test('handler reports omitted static blocks and ignored arguments', async () => 
         assert.ok(result.structuredContent.ignoredArgs.includes(ignored)); assert.match(resultText(result), new RegExp(`Ignored unused arguments:.*${ignored}`));
     }
 });
+
+test('WP-8: same-type kind is ignored for line/bar/area, stripped from rebuild and staticBlock, and mismatched kind stays rejected', async () => {
+    const csv = 'month,dept,v1,v2\n2025-01,A,10,20\n2025-02,A,15,25\n2025-01,B,5,8\n2025-02,B,7,9';
+    const rawCsv = 'month,v1,v2\n2025-01,10,20\n2025-02,15,25';
+    const pEn = provider(rawCsv, 'en');
+    const pKo = provider(rawCsv, 'ko');
+
+    // 1. Direct build_chart for line/bar/area matches no-kind definition & staticBlock, reports ignoredArgs
+    for (const type of ['line', 'bar', 'area']) {
+        const cleanArgs = { type, labels: ['A', 'B'], series: [{ name: 'S1', values: [1, 2] }, { name: 'S2', values: [3, 4] }] };
+        const withKindAll = { type, labels: ['A', 'B'], series: [{ name: 'S1', values: [1, 2], kind: type }, { name: 'S2', values: [3, 4], kind: type }] };
+        const withKindPartial = { type, labels: ['A', 'B'], series: [{ name: 'S1', values: [1, 2] }, { name: 'S2', values: [3, 4], kind: type }], y2_title: 'unused' };
+
+        const cleanRes = await pEn.callTool('build_chart', cleanArgs);
+        const allRes = await pEn.callTool('build_chart', withKindAll);
+        assert.equal(allRes.isError, undefined, resultText(allRes));
+        assert.deepEqual(allRes.structuredContent.ignoredArgs, ['series[0].kind', 'series[1].kind']);
+        assert.match(resultText(allRes), /Ignored unused arguments: series\[0\]\.kind, series\[1\]\.kind/);
+        assert.deepEqual(blockData(allRes), blockData(cleanRes));
+        assert.equal(allRes.structuredContent.staticBlock, cleanRes.structuredContent.staticBlock);
+        assert.doesNotMatch(allRes.structuredContent.staticBlock, /"kind"/);
+
+        const partialRes = await pEn.callTool('build_chart', withKindPartial);
+        assert.equal(partialRes.isError, undefined, resultText(partialRes));
+        assert.deepEqual(partialRes.structuredContent.ignoredArgs, ['series[1].kind', 'y2_title']);
+
+        const koRes = await pKo.callTool('build_chart', withKindAll);
+        assert.equal(koRes.isError, undefined, resultText(koRes));
+        assert.match(resultText(koRes), /쓰이지 않아 무시한 인자: series\[0\]\.kind, series\[1\]\.kind/);
+
+        // Direct buildChartDefinition & strict parseStaticChart also accept same-type kind identically
+        assert.deepEqual(buildChartDefinition(withKindAll), buildChartDefinition(cleanArgs));
+        assert.deepEqual(
+            parseStaticChart(JSON.stringify({ ...withKindAll, style: 'report' })),
+            parseStaticChart(JSON.stringify({ ...cleanArgs, style: 'report' }))
+        );
+    }
+
+    // 2. Source path (raw CSV + pivot) strips kind from rebuild comment, definition and staticBlock
+    const rawClean = await pEn.callTool('build_chart', { type: 'line', source: { path: 'data.csv', labels: 'month' }, series: [{ column: 'v1' }] });
+    const rawKind = await pEn.callTool('build_chart', { type: 'line', source: { path: 'data.csv', labels: 'month' }, series: [{ column: 'v1', kind: 'line' }] });
+    assert.equal(rawKind.isError, undefined, resultText(rawKind));
+    assert.deepEqual(rawKind.structuredContent.ignoredArgs, ['series[0].kind']);
+    assert.equal(chartBlock(rawKind), chartBlock(rawClean));
+    assert.doesNotMatch(chartBlock(rawKind), /"kind"/);
+    assert.equal(rawKind.structuredContent.staticBlock, rawClean.structuredContent.staticBlock);
+
+    const pPivot = provider(csv, 'en');
+    const pivotClean = await pPivot.callTool('build_chart', { type: 'bar', source: { path: 'data.csv', analysis: { type: 'pivot', columns: ['month', 'dept', 'v1'] } }, series: [{ column: 'value' }] });
+    const pivotKind = await pPivot.callTool('build_chart', { type: 'bar', source: { path: 'data.csv', analysis: { type: 'pivot', columns: ['month', 'dept', 'v1'] } }, series: [{ column: 'value', kind: 'bar' }] });
+    assert.equal(pivotKind.isError, undefined, resultText(pivotKind));
+    assert.deepEqual(pivotKind.structuredContent.ignoredArgs, ['series[0].kind']);
+    assert.equal(chartBlock(pivotKind), chartBlock(pivotClean));
+    assert.doesNotMatch(chartBlock(pivotKind), /"kind"/);
+    assert.equal(pivotKind.structuredContent.staticBlock, pivotClean.structuredContent.staticBlock);
+
+    // 3. Mismatched or unsupported chart types remain rejected
+    for (const [type, kind, extra] of [
+        ['barh', 'bar', {}],
+        ['barh', 'barh', {}],
+        ['line', 'bar', {}],
+        ['pie', 'pie', {}],
+        ['scatter', 'scatter', { x: [1, 2] }]
+    ]) {
+        const res = await pEn.callTool('build_chart', { type, labels: ['A', 'B'], series: [{ values: [1, 2], kind, ...extra }] });
+        assert.equal(res.isError, true, `${type}/${kind} should reject`);
+        assert.equal(res.structuredContent.code, 'INVALID_ARGUMENT');
+        assert.match(resultText(res), /series\[0\]\.kind is only supported for combo/);
+    }
+
+    // 4. combo remains unchanged (kind is respected and not ignored)
+    const combo = await pEn.callTool('build_chart', {
+        type: 'combo', labels: ['A', 'B'],
+        series: [{ values: [1, 2], kind: 'bar' }, { values: [3, 4], kind: 'line' }, { values: [2, 1], kind: 'area' }]
+    });
+    assert.equal(combo.isError, undefined, resultText(combo));
+    assert.equal(combo.structuredContent.ignoredArgs, undefined);
+    assert.deepEqual(blockData(combo).data.map(t => t.type), ['bar', 'scatter', 'scatter']);
+});

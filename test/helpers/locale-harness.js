@@ -515,6 +515,16 @@ async function captureExtended(code, locale) {
         ].join('\n');
         await call('eda_analyze', { path: 'summary-wide.csv', analysis: { type: 'summary', columns: valCols, filter: [{ column: labelCol, op: 'ne', value: 'Z'.repeat(300) }] } });
     }
+    {
+        files['text-only.csv'] = 'item,group\nA,X\nB,Y';
+        await call('build_chart', { type: 'bar', source: { path: 'data.csv', labels: 'month' } });
+        await call('build_chart', { type: 'bar', source: { path: 'data.csv', labels: 'month' }, series: [] });
+        await call('build_chart', { type: 'bar', source: { path: 'data.csv', labels: 'month' }, series: [null] });
+        await call('build_chart', { type: 'bar', source: { path: 'data.csv', labels: 'month' }, series: [{ values: [1, 2] }] });
+        await call('build_chart', { type: 'bar', source: { path: 'compare.md' } });
+        await call('build_chart', { type: 'bar', source: { path: 'text-only.csv' } });
+        await call('build_chart', { type: 'line', labels: ['A', 'B'], series: [{ values: [1, 2], kind: 'line' }] });
+    }
     await call('unknown', {});
     await call('read_charts', { path: '../outside.md' });
     await call('get_chart_guide', {}, { signal: { aborted: true } });

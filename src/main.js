@@ -2,7 +2,7 @@ import * as obsidian from 'obsidian';
 import { parseDataset, profile, analyze, pivotSizeError, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS } from './eda.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { GUIDE_TOPICS } from './chart-guide.js';
-import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, restyleChart, validateBuildArgs } from './chart-builder.js';
+import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, restyleChart, validateBuildArgs } from './chart-builder.js';
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { analysisPresentation, chartFacts, defaultReduction, factLines, titleDraft } from './chart-facts.js';
 import { adviseChart } from './chart-advice.js';
@@ -1132,11 +1132,12 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const { rebuild } = readRebuild(block.source, normalizeAgentPath, locale);
         let recipe = '';
         if (rebuild) {
-            const updated = { ...rebuild };
+            let updated = { ...rebuild };
             for (const key of ['style', 'target', 'title', 'caption']) if (args[key] !== undefined) updated[key] = args[key];
             if (args.title !== undefined) delete updated.title_from;
             try {
-                validateBuildArgs(updated, locale);
+                const rebuildIgnored = validateBuildArgs(updated, locale);
+                updated = dropIgnoredKinds(updated, rebuildIgnored);
                 recipe = rebuildComment(updated);
             }
             catch { /* The source builder cannot express every permitted edit to a Plotly definition. */ }
@@ -1288,9 +1289,12 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             let normalizedArgs;
             let resolvedBasename;
             let limitArg = 'labels·series';
-            const validationArgs = args.source ? { ...args, series: args.series?.map(s => ({ ...s, sizeColumn: undefined })) } : args;
+            const validationArgs = args.source && Array.isArray(args.series)
+                ? { ...args, series: args.series.map(s => isRecord(s) ? { ...s, sizeColumn: undefined } : s) }
+                : args;
             try { ignoredArgs = validateBuildArgs(validationArgs, locale); }
             catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
+            args = dropIgnoredKinds(args, ignoredArgs);
             if (ignoreTitleFrom) ignoredArgs.push('title_from');
             ignoredArgs.push(...droppedHighlight.map(k => `highlight.${k}`));
             if (Object.hasOwn(args, 'source')) {
@@ -1302,7 +1306,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 args.source = requestedSource;
                 recipe = rebuildComment({ ...args, title_from: ignoreTitleFrom ? undefined : titleFrom });
                 try { args = resolveChartSource(dataset, args, locale); }
-                catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
+                catch (error) {
+                    const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
+                    toolError.resourceMeta = { 'dev.agentinterop/resource': { path } };
+                    throw toolError;
+                }
                 normalizedArgs = args.normalizedArgs;
                 const matrix = ['summary', 'pivot'].includes(args.analysisResult?.type);
                 limitArg = args.analysisResult ? matrix ? 'source.analysis.filter' : 'source.analysis.limit' : 'source.limit';
