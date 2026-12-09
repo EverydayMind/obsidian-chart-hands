@@ -14,14 +14,25 @@ import { describeAgentAssets, hostSkillStatusLine, readAgentAsset } from './agen
 // Plotly.js and D3 are bundled into main.js by esbuild, but each import() below becomes a lazy
 // module: its code only runs on the first call, so the vault opens without evaluating either.
 let Plotly;
+let d3Lib;
+// This loader is the only publisher of window.Plotly (the build drops Plotly's own write) and
+// window.d3, and nothing is published once the plugin is unloaded, so a reload leaves no globals
+// that keep this bundle alive. d3 is always returned from the module variable, never read back
+// from window.d3.
 const loadD3 = async (plugin) => {
     if (plugin.unloaded) {
         throw new Error('Chart Hands is unloaded.');
     }
-    if (typeof window.d3 === 'undefined') {
-        window.d3 = await import('d3');
+    if (!d3Lib) {
+        d3Lib = await import('d3');
+        if (plugin.unloaded) {
+            throw new Error('Chart Hands is unloaded.');
+        }
     }
-    return window.d3;
+    if (typeof window.d3 === 'undefined') {
+        window.d3 = d3Lib;
+    }
+    return d3Lib;
 };
 const loadPlotly = async (plugin) => {
     if (plugin.unloaded) {
@@ -29,7 +40,11 @@ const loadPlotly = async (plugin) => {
     }
     if (!Plotly) {
         const loaded = await import('plotly.js-dist-min');
-        Plotly = window.Plotly = loaded.default || loaded;
+        Plotly = loaded.default || loaded;
+        if (plugin.unloaded) {
+            throw new Error('Chart Hands is unloaded.');
+        }
+        window.Plotly = Plotly;
     }
     if (typeof Plotly.newPlot !== 'function') {
         throw new Error('Plotly.js loaded, but Plotly.newPlot is unavailable.');
@@ -207,6 +222,9 @@ class PlotlyChart {
     render() {
         const gd = this.gd;
         const layout = cloneLayout(this.layout);
+        if (this.destroyed) {
+            return Promise.resolve(gd);
+        }
         this.lastWidth = gd.clientWidth;
         const size = computeFitSize(this.layout, this.config, this.mode, this.lastWidth);
         if (size) {
@@ -214,15 +232,34 @@ class PlotlyChart {
         }
         return new Promise(resolve => resolve(Plotly.newPlot(gd, this.data, layout, this.config)))
             .then(() => {
+                if (this.destroyed) {
+                    // The chart was destroyed while newPlot was running: release what it just made.
+                    Plotly.purge(gd);
+                    return gd;
+                }
                 // newPlot drops earlier listeners, so this is attached again on every draw.
                 gd.on('plotly_afterplot', this.syncPrintBox);
                 this.syncPrintBox();
                 ensurePlotlyStyles(gd.ownerDocument);
                 return gd;
+            }, error => {
+                // A draw that fails after destroy may still have made something: release it too.
+                if (this.destroyed) {
+                    try {
+                        Plotly.purge(gd);
+                    }
+                    catch (purgeError) {
+                        console.error(purgeError);
+                    }
+                }
+                throw error;
             });
     }
     // Refit after the note's width changed (pane resize, sidebar toggle, ...).
     update() {
+        if (this.destroyed) {
+            return;
+        }
         const gd = this.gd;
         const width = gd.clientWidth;
         if (!width || width === this.lastWidth || !gd._fullLayout) {
@@ -275,6 +312,10 @@ class PlotlyChart {
         gd.classList.toggle(PRINT_FIT_CLASS, settings.printFit);
     }
     destroy() {
+        if (this.destroyed) {
+            return;
+        }
+        this.destroyed = true;
         liveCharts.delete(this.ref);
         window.clearTimeout(this.resizeTimer);
         if (this.observer) {
@@ -283,9 +324,64 @@ class PlotlyChart {
         if (typeof this.stopWatchingWindow === 'function') {
             this.stopWatchingWindow();
         }
-        Plotly.purge(this.gd);
+        try {
+            Plotly.purge(this.gd);
+        }
+        finally {
+            this.gd.remove?.();
+        }
     }
 }
+
+// Render children are wired up here, outside the plugin's onload, so their hooks never close over
+// the plugin. Obsidian can keep an unloaded child for a while; once it is unloaded its hook is
+// deleted, so that child no longer reaches this bundle.
+const trackRenderChild = (children, child, onunload) => {
+    child.onunload = () => {
+        children.delete(child);
+        try {
+            onunload();
+        }
+        finally {
+            delete child.onunload;
+        }
+    };
+    children.add(child);
+};
+const releaseRenderChildren = (children) => {
+    for (const child of [...children]) {
+        try {
+            child.unload();
+            // A child that was never loaded does not run its hook when unloaded, so it is run here:
+            // the block must still be cancelled. The hook deletes itself, so it never runs twice.
+            if (Object.prototype.hasOwnProperty.call(child, 'onunload')) {
+                child.onunload();
+            }
+        }
+        catch (error) {
+            console.error(error);
+        }
+        delete child.onunload;
+    }
+    children.clear();
+};
+// Lets a static render stop on either the caller's signal or the plugin unloading. Unlike
+// AbortSignal.any (Chromium 116+), this also runs on older Obsidian builds, and dispose() removes
+// the listeners so a long-lived caller signal does not collect them.
+const linkSignals = (signals) => {
+    const controller = new AbortController();
+    const cleanups = [];
+    for (const signal of signals) {
+        if (signal.aborted) {
+            controller.abort(signal.reason);
+            break;
+        }
+        const onAbort = () => controller.abort(signal.reason);
+        signal.addEventListener('abort', onAbort, { once: true });
+        cleanups.push(() => signal.removeEventListener('abort', onAbort));
+    }
+    return { signal: controller.signal, dispose: () => cleanups.forEach(cleanup => cleanup()) };
+};
 
 const showError = (el, error) => {
     let errorDiv = document.createElement('div');
@@ -306,17 +402,18 @@ const parseChartYaml = (content) => {
         return obsidian.parseYaml(content.replace(/^[ \t]+/gm, indent => indent.replace(/\t/g, '  ')));
     }
 };
-const preprocessor = (content, el, ctx) => {
+const preprocessor = (content, el, ctx, children) => {
     let json;
+    let cancelled = false;
     try {
         json = parseChartYaml(content);
         validate(json, el);
         const chart = new PlotlyChart(el, json.data, json.layout, json.config, json.fit);
         const child = new obsidian.MarkdownRenderChild(el);
-        child.onunload = () => chart.destroy();
+        trackRenderChild(children, child, () => { cancelled = true; chart.destroy(); });
         ctx.addChild(child);
         // Obsidian waits for this promise before "Export to PDF" prints the page.
-        return chart.render().catch(error => showError(el, error));
+        return chart.render().catch(error => { if (!cancelled) showError(el, error); });
     }
     catch (error) {
         showError(el, error);
@@ -1694,31 +1791,50 @@ class ChartHandsPlugin extends obsidian.Plugin {
         return __awaiter(this, void 0, void 0, function* () {
             initLocale();
             this.unloaded = false;
+            this.renderChildren = new Set();
                         this.librariesPromise = null;
             this.layoutReady = new Promise(resolve => {
                 this.resolveLayoutReady = resolve;
                 this.app.workspace.onLayoutReady(resolve);
             });
             yield this.loadSettings();
+            if (this.unloaded) {
+                return;
+            }
             this.loadLibrariesApi = () => {
+                if (this.unloaded) {
+                    return Promise.reject(new Error('Chart Hands is unloaded.'));
+                }
                 if (!this.bothLibrariesPromise) {
                     this.bothLibrariesPromise = Promise.all([this.ensureLibraries(), loadD3(this)])
-                        .then(([plotly, d3]) => ({ Plotly: plotly, d3 }))
+                        .then(([plotly, d3]) => {
+                            if (this.unloaded) {
+                                throw new Error('Chart Hands is unloaded.');
+                            }
+                            return { Plotly: plotly, d3 };
+                        })
                         .catch(error => { this.bothLibrariesPromise = null; throw error; });
                 }
                 return this.bothLibrariesPromise;
             };
             window.loadPlotlyLibraries = this.loadLibrariesApi;
             this.renderApi = async (...args) => {
+                if (this.unloaded) {
+                    throw new Error('Chart Hands is unloaded.');
+                }
                 await this.ensureLibraries();
+                if (this.unloaded) {
+                    throw new Error('Chart Hands is unloaded.');
+                }
                 return renderPlotly(...args);
             };
             window.renderPlotly = this.renderApi;
             this.registerMarkdownCodeBlockProcessor('chart-hands-static', async (content, el, ctx) => {
+                if (this.unloaded) return;
                 let cancelled = false;
                 const child = new obsidian.MarkdownRenderChild(el);
                 let chart;
-                child.onunload = () => { cancelled = true; chart?.destroy(); };
+                trackRenderChild(this.renderChildren, child, () => { cancelled = true; chart?.destroy(); });
                 ctx.addChild(child);
                 try {
                     const definition = parseStaticChart(content);
@@ -1730,14 +1846,15 @@ class ChartHandsPlugin extends obsidian.Plugin {
                 catch (error) { if (!cancelled && !this.unloaded) showError(el, error); }
             });
                         this.registerMarkdownCodeBlockProcessor('plotly', async (content, el, ctx) => {
+                if (this.unloaded) return;
                 // A note may close while the libraries are loading.
                 let cancelled = false;
                 const child = new obsidian.MarkdownRenderChild(el);
-                child.onunload = () => { cancelled = true; };
+                trackRenderChild(this.renderChildren, child, () => { cancelled = true; });
                 ctx.addChild(child);
                 try {
                     await this.ensureLibraries();
-                    if (!cancelled) return preprocessor(content, el, ctx);
+                    if (!cancelled && !this.unloaded) return preprocessor(content, el, ctx, this.renderChildren);
                 }
                 catch (error) {
                     if (!cancelled && !this.unloaded) showError(el, error);
@@ -1765,7 +1882,18 @@ class ChartHandsPlugin extends obsidian.Plugin {
             Object.defineProperty(this, AGENT_CAPABILITY_PROVIDER, { value: this.agentProvider, configurable: true, enumerable: false, writable: false });
             Object.defineProperty(this, STATIC_CHART_API, { value: Object.freeze({
                 protocol: 'chart-hands-static', version: 1,
-                render: (source, signal) => renderStaticChart(source, { document, loadPlotly: () => loadPlotly(this), signal })
+                render: async (source, signal) => {
+                    if (this.unloaded) throw new Error('Chart Hands is unloaded.');
+                    // The generation signal aborts a running render when the plugin unloads.
+                    this.abortController ??= new AbortController();
+                    const linked = linkSignals(signal ? [signal, this.abortController.signal] : [this.abortController.signal]);
+                    try {
+                        return await renderStaticChart(source, { document, loadPlotly: () => loadPlotly(this), signal: linked.signal });
+                    }
+                    finally {
+                        linked.dispose();
+                    }
+                }
             }), configurable: true, enumerable: false, writable: false });
             this.app.workspace.onLayoutReady(() => {
                 if (!this.unloaded) this.app.workspace.trigger(PROVIDERS_CHANGED_EVENT);
@@ -1820,9 +1948,12 @@ ${error.message}`, 8000);
     onunload() {
         this.unloaded = true;
         this.resolveLayoutReady();
+        if (this.abortController) this.abortController.abort();
         if (this.loadingNotice) this.loadingNotice.hide();
         if (window.renderPlotly === this.renderApi) delete window.renderPlotly;
         if (window.loadPlotlyLibraries === this.loadLibrariesApi) delete window.loadPlotlyLibraries;
+        if (Plotly && window.Plotly === Plotly) delete window.Plotly;
+        if (d3Lib && window.d3 === d3Lib) delete window.d3;
         if (this.agentProvider) {
             this.agentProvider.dispose();
             this.agentProvider = undefined;
@@ -1830,10 +1961,17 @@ ${error.message}`, 8000);
         delete this[AGENT_CAPABILITY_PROVIDER];
         delete this[STATIC_CHART_API];
         this.app.workspace.trigger(PROVIDERS_CHANGED_EVENT);
+        if (this.renderChildren) releaseRenderChildren(this.renderChildren);
         liveCharts.forEach(ref => {
             const chart = ref.deref();
             if (chart) {
-                chart.destroy();
+                // One chart failing to clean up must not keep the others alive.
+                try {
+                    chart.destroy();
+                }
+                catch (error) {
+                    console.error(error);
+                }
             }
         });
         liveCharts.clear();

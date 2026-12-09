@@ -5,7 +5,7 @@
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/*.test.js scripts/plotly-no-global.test.mjs",
     "build": "node esbuild.config.mjs production",
     "version": "node version-bump.mjs && git add manifest.json versions.json",
     "lint": "eslint src --max-warnings 0",

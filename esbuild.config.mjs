@@ -1,11 +1,15 @@
 import esbuild from 'esbuild';
 import process from 'node:process';
 import { builtinModules } from 'node:module';
+import { writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkPlotlyNoGlobalPatch, plotlyNoGlobalPlugin } from './scripts/plotly-no-global.mjs';
 
 const projectDir = dirname(fileURLToPath(import.meta.url));
 const prod = process.argv.includes('production');
+
+const plotlyNoGlobal = plotlyNoGlobalPlugin();
 
 const options = {
 	absWorkingDir: projectDir,
@@ -31,9 +35,20 @@ const options = {
 	minifySyntax: prod,
 	legalComments: 'none',
 	outfile: 'main.js',
+	plugins: [plotlyNoGlobal],
+	metafile: prod,
 };
 
-if (prod) await esbuild.build(options);
+if (prod) {
+	// Built in memory and written only after the check passes, so a failed check leaves no unpatched main.js.
+	const result = await esbuild.build({ ...options, write: false });
+	const problems = checkPlotlyNoGlobalPatch({ metafile: result.metafile, patchedFiles: plotlyNoGlobal.patchedFiles });
+	if (problems.length > 0) {
+		console.error(['Plotly global patch check failed:', ...problems].join('\n- '));
+		process.exit(1);
+	}
+	for (const file of result.outputFiles) await writeFile(file.path, file.contents);
+}
 else {
 	const context = await esbuild.context(options);
 	await context.watch();
