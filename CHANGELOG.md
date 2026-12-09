@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.2
+
+- Turning Chart Hands off, reloading it or updating it no longer keeps the previous copy in memory. The build removes Plotly's own `window.Plotly` assignment, so the loader is the only code that sets `window.Plotly` and `window.d3`, and unload removes only what this copy set. Chart render children that Obsidian keeps after unload no longer reach the plugin. Saved library and render functions reject after unload, and a static chart render still running is cancelled.
+- `build_chart` with `source.analysis`: every refusal shows a runnable `source: {path, table?, analysis}` plus a series that fits the analysis and chart type, keeps the caller's table, and merges a `source.filter` array into `analysis.filter` (up to 4 conditions).
+- `build_chart` without an analysis: refusals about `labels` or `series` come after the file is read, name each problem in this call, list the numeric columns and give a corrected `source`/`series` built from the caller's arguments. File errors come first. A `series[].kind` equal to the chart type (line, bar, area) is ignored and reported in `ignoredArgs`. A non-array `series` no longer ends in `INTERNAL`.
+- `eda_analyze`: rejections are bilingual; a one-column aggregate with sum/mean/min/max/median shows the equivalent `summary` call. `summary` statistics gain `minAt`/`maxAt` (row number, line and a label from a period or category column other than the one described).
+
 ## 0.12.1
 
 - A Bases file (`.base`) passed as a data source gets its own refusal (`UNSUPPORTED_FORMAT`, not retryable) that points to the host's `render_base` with `summaries` for group totals, instead of the generic CSV/Markdown message with an empty candidate list.
