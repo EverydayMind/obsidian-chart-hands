@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3
+
+- Update `plotly.js-dist-min` 4.1.1 → 4.3.1 (4.3.0 prototype pollution fix #8168, 4.2.0 MathJax `javascript:` XSS fix #8051, 4.1.2 responsive sizing through ResizeObserver) and `d3` 7.9.0 → 7.9.2 (entry point `dist/d3.mjs`). Exact pins are kept. `scripts/plotly-no-global.mjs` still finds its end marker; d3 and Plotly are still initialised on first use inside `main.js`. Print fitting reads the same Plotly DOM (`.svg-container > .main-svg` viewBox). `main.js` 5,795,489 → 5,741,291 bytes.
+
 ## 0.12.2
 
 - Turning Chart Hands off, reloading it or updating it no longer keeps the previous copy in memory. The build removes Plotly's own `window.Plotly` assignment, so the loader is the only code that sets `window.Plotly` and `window.d3`, and unload removes only what this copy set. Chart render children that Obsidian keeps after unload no longer reach the plugin. Saved library and render functions reject after unload, and a static chart render still running is cancelled.
