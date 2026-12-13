@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.4
+
+- `suggest_chart`: a change-rate request (`증감률`, `growth rate`, `rate of change` and similar) suggests a horizontal bar of `rate` and ranks the analysis by rate; waterfall is left out. With an amount word as well, `difference` comes first. A `%` value column keeps `difference` (%p) and notes it in `cautions`. Items whose base is 0 get `null`. "X 대비 Y" takes Y as the value and X as the reference only when each matches one numeric column; explicit `values`/`reference` are not changed. A period comparison ranked by rate (`result.rankedBy`) puts `rate` in `chartArgs.series`.
+- Comparison charts add `target: {value: 100}` only when the reference column name contains `목표`/`계획` or the word `target`, `goal`, `plan` or `planned`. Other references show the ratio without a target line. A `target` given by the caller or stored in a chart is kept.
+- `eda_analyze`: a percent column without a function is averaged (it used to be summed), the result says so, and `chartArgs` carries the function used.
+- Note and Markdown tables: a row with more nonempty cells than the header is refused with its line; `eda_profile` reports those rows.
+- Summary-row candidates are searched in every column and returned with a filter that matches the original cell.
+- `build_chart` `from_chart` replaces the previous target line and redraws the facts title.
+- `data-insight-chart` Skill (ko, en): checks before analysis, the Excel range to chart path, and triggers for note and Markdown tables.
+- `describe()` output is byte-identical to 0.12.3.
+
 ## 0.12.3
 
 - Update `plotly.js-dist-min` 4.1.1 → 4.3.1 (4.3.0 prototype pollution fix #8168, 4.2.0 MathJax `javascript:` XSS fix #8051, 4.1.2 responsive sizing through ResizeObserver) and `d3` 7.9.0 → 7.9.2 (entry point `dist/d3.mjs`). Exact pins are kept. `scripts/plotly-no-global.mjs` still finds its end marker; d3 and Plotly are still initialised on first use inside `main.js`. Print fitting reads the same Plotly DOM (`.svg-container > .main-svg` viewBox). `main.js` 5,795,489 → 5,741,291 bytes.
