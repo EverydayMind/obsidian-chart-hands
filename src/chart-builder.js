@@ -529,15 +529,47 @@ function applyReportStyle(layout, style, colors = PRINT_COLORS) {
     }
 }
 
-function addTarget(layout, target, horizontal, axis, style, unit, locale, printColor = PRINT_COLORS[0]) {
+function targetParts(target, horizontal, axis, style, unit, locale, printColor = PRINT_COLORS[0]) {
     const line = { dash: 'dot', color: style === 'print' ? printColor : PALETTE.highlight };
     const { value, label } = target;
     const shape = horizontal
         ? { type: 'line', xref: 'x', x0: value, x1: value, yref: 'paper', y0: 0, y1: 1, line }
         : { type: 'line', xref: 'paper', x0: 0, x1: 1, yref: axis, y0: value, y1: value, line };
     const position = horizontal ? { xref: 'x', x: value, yref: 'paper', y: 1 } : { xref: 'paper', x: 1, xanchor: 'right', yref: axis, y: value };
+    const annotation = { ...position, yanchor: 'bottom', showarrow: false, text: label ?? (locale === 'ko' ? '목표' : 'Target') + ' ' + joinUnit(value, unit) };
+    return { shape, annotation };
+}
+
+function addTarget(layout, target, horizontal, axis, style, unit, locale) {
+    const { shape, annotation } = targetParts(target, horizontal, axis, style, unit, locale);
     layout.shapes = [...(layout.shapes || []), shape];
-    layout.annotations = [...(layout.annotations || []), { ...position, yanchor: 'bottom', showarrow: false, text: label ?? (locale === 'ko' ? '목표' : 'Target') + ' ' + joinUnit(value, unit) }];
+    layout.annotations = [...(layout.annotations || []), annotation];
+}
+
+function sameTargetPart(actual, expected) {
+    return actual && Object.keys(actual).length === Object.keys(expected).length
+        && Object.entries(expected).every(([key, value]) => key === 'line' ? sameTargetPart(actual[key], value) : actual[key] === value);
+}
+
+export function findBuiltTarget(definition, rebuild, units) {
+    const layout = definition.layout;
+    if (!rebuild?.target || !Array.isArray(layout?.shapes) || !Array.isArray(layout?.annotations)) return null;
+    const shapeIndices = new Set(), annotations = new Map();
+    for (const [style, color] of [['report', undefined], ['print', PRINT_COLORS[0]], ['print', GRAYS[0]]]) {
+        const { shape } = targetParts(rebuild.target, rebuild.type === 'barh', 'y', style, '', 'en', color);
+        layout.shapes.forEach((part, i) => { if (sameTargetPart(part, shape)) shapeIndices.add(i); });
+    }
+    for (const unit of units) {
+        for (const locale of ['ko', 'en']) {
+            const { annotation } = targetParts(rebuild.target, rebuild.type === 'barh', 'y', 'report', unit, locale);
+            layout.annotations.forEach((part, i) => {
+                if (!annotations.has(i) && sameTargetPart(part, annotation)) annotations.set(i, unit);
+            });
+        }
+    }
+    if (shapeIndices.size !== 1 || annotations.size !== 1) return null;
+    const [[annotationIndex, unit]] = annotations;
+    return { shapeIndex: [...shapeIndices][0], annotationIndex, unit };
 }
 
 function addCaption(layout, caption) {
@@ -581,7 +613,7 @@ function printTraceColors(data) {
 }
 
 // Edit the parsed definition directly. No trace is reconstructed from builder arguments.
-export function restyleChart(definition, args, locale) {
+export function restyleChart(definition, args, locale, { replacement, unit = '', previousStyle } = {}) {
     const error = (ko, en) => fail(locale === 'ko' ? ko : en);
     const { data } = definition;
     const layout = { ...definition.layout };
@@ -616,7 +648,14 @@ export function restyleChart(definition, args, locale) {
             error('target의 값 또는 계열이 잘못되었습니다.', 'Invalid target value or series.');
         }
         const onX = horizontalBar(data[target.series ?? 0]);
-        addTarget(layout, target, onX, 'y', args.style, '', locale, GRAYS[0]);
+        const { shape, annotation } = targetParts(target, onX, 'y', args.style ?? previousStyle, unit, locale, GRAYS[0]);
+        if (replacement) {
+            layout.shapes = layout.shapes.map((part, i) => i === replacement.shapeIndex ? shape : part);
+            layout.annotations = layout.annotations.map((part, i) => i === replacement.annotationIndex ? annotation : part);
+        } else {
+            layout.shapes = [...(layout.shapes || []), shape];
+            layout.annotations = [...(layout.annotations || []), annotation];
+        }
     }
     if (args.caption !== undefined) {
         if (typeof args.caption !== 'string' || args.caption.length > 200 || /\p{Cc}/u.test(args.caption)) error('caption에는 200자 이하의 한 줄을 주세요.', 'caption must be one line of up to 200 characters.');

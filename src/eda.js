@@ -117,16 +117,30 @@ function indexOf(dataset, name, locale = 'en') {
     return index;
 }
 const summaryNames = new Set(['합계', '총계', '소계', '계', '합', '총합', 'total', 'subtotal', 'grand total', 'sum']);
-const summaryLabel = value => String(value).trim().replace(/^\*\*(.*?)\*\*$/, '$1').trim();
+const summaryLabel = value => String(value).trim().replace(/^(\*\*|__)(.*?)\1$/, '$2').trim();
 export const isSummary = value => typeof value === 'string' && summaryNames.has(summaryLabel(value).toLowerCase());
-const summaryNotes = (groups, column, locale) => groups.filter(g => isSummary(g.group)).slice(0, 3).map(g => locale === 'ko'
-    ? `그룹 '${g.group}'는 합계 행일 수 있습니다. 포함하면 다른 그룹과 함께 더해집니다. 빼려면 filter에 ${JSON.stringify({ column, op: 'ne', value: g.group })}를 더하세요.`
-    : `Group '${g.group}' may be a summary row. It is included with other groups. To exclude it, add ${JSON.stringify({ column, op: 'ne', value: g.group })} to filter.`);
+function summaryNotes(dataset, locale, included) {
+    const filters = new Set();
+    for (const row of included) {
+        for (let i = 0; i < row.length; i++) {
+            if (!isSummary(row[i])) continue;
+            const filter = { column: dataset.headers[i], op: 'ne', value: dataset.originalCells?.get(row)?.[i] ?? row[i] };
+            filters.add(JSON.stringify(filter));
+            if (filters.size === 3) break;
+        }
+        if (filters.size === 3) break;
+    }
+    return [...filters].map(filter => locale === 'ko'
+        ? `집계에 합계 행 후보가 포함되었습니다. 빼려면 filter에 ${filter}를 더하세요.`
+        : `A possible summary row was included. To exclude it, add ${filter} to filter.`);
+}
 export function profile(dataset, from = 0, limit = 10) {
-    const target = dataset.headers.findIndex((_, i) => dataset.rows.some(row => !missing(row[i]) && !parseCell(row[i])));
-    const candidates = target < 0 ? [] : dataset.rows.flatMap((row, i) => {
+    // Numeric cells cannot match the summary labels.
+    const candidates = dataset.rows.flatMap((row, i) => {
+        const target = row.findIndex(isSummary);
+        if (target < 0) return [];
         const label = summaryLabel(row[target]);
-        return isSummary(row[target]) ? [{ rowNumber: i + 1, column: dataset.headers[target], label, ...(dataset.lines ? { line: dataset.lines[i] } : {}) }] : [];
+        return [{ rowNumber: i + 1, column: dataset.headers[target], label, ...(dataset.lines ? { line: dataset.lines[i] } : {}) }];
     });
     return { rowCount: dataset.rows.length, columnCount: dataset.headers.length, ...(candidates.length ? { summaryRowCandidates: candidates.slice(0, 10), summaryRowCount: candidates.length } : {}), columns: dataset.headers.slice(from, from + limit).map((name, offset) => {
         const i = from + offset;
@@ -149,9 +163,9 @@ const edaError = (locale, ko, en) => new Error(locale === 'ko' ? ko : en);
  * Group rows by one column and reduce a numeric column per group. Rows with a blank group or a non-numeric value are
  * counted, not guessed. With sort label or original, each group also gets its change from the previous group.
  */
-function aggregate(dataset, spec, locale, forChart = false) {
+function aggregate(dataset, spec, locale, forChart, meanForPercent) {
     const cols = spec.columns;
-    const fn = spec.function ?? (cols.length === 2 ? 'sum' : 'count');
+    let fn = spec.function ?? (cols.length === 2 ? 'sum' : 'count');
     if (!AGGREGATE_FUNCTIONS.includes(fn)) throw edaError(locale,
         `analysis.function은 ${AGGREGATE_FUNCTIONS.join(', ')} 중 하나여야 합니다.`,
         `analysis.function must be one of ${AGGREGATE_FUNCTIONS.join(', ')}.`);
@@ -174,12 +188,16 @@ function aggregate(dataset, spec, locale, forChart = false) {
         `analysis.limit must be an integer from 1 to ${AGGREGATE_MAX_LIMIT}.`);
     const gi = indexOf(dataset, cols[0]), vi = cols.length === 2 ? indexOf(dataset, cols[1]) : -1;
     const facts = fn === 'count' ? null : checkedFacts(dataset.rows.filter(row => !missing(row[gi])), vi, cols[1], locale);
+    const meanNote = percentMeanNote(spec, facts?.units[0], locale, meanForPercent);
+    if (meanNote) fn = 'mean';
     const groups = new Map();
+    const included = [];
     let excluded = 0, missingGroup = 0;
     for (const row of dataset.rows) {
         if (missing(row[gi])) { missingGroup++; continue; }
         const value = vi < 0 ? null : number(row[vi]);
         if (vi >= 0 && value === null && fn !== 'count') { excluded++; continue; }
+        included.push(row);
         const key = row[gi].trim();
         let group = groups.get(key);
         if (!group) groups.set(key, group = { values: [], rows: 0 });
@@ -206,7 +224,8 @@ function aggregate(dataset, spec, locale, forChart = false) {
         }
         return result;
     });
-    const shown = list.slice(0, limit), notes = summaryNotes(list, cols[0], locale);
+    const shown = list.slice(0, limit), notes = summaryNotes(dataset, locale, included);
+    if (meanNote) notes.push(meanNote);
     return { type: 'aggregate', columns: cols, function: fn, sort, totalRows: dataset.rows.length, validRows: dataset.rows.length - excluded - missingGroup,
         excludedRows: excluded, missingGroupRows: missingGroup, groupCount: list.length, truncated: list.length > shown.length,
         ...(list.length > shown.length ? { returnedGroups: shown.length, limit, maxLimit: AGGREGATE_MAX_LIMIT,
@@ -282,10 +301,18 @@ function pivot(dataset, spec, locale, chartType = 'heatmap', path = 'analysis') 
     }) }));
     checkDuplicateLabels(labels, locale);
     checkDuplicateLabels(series.map(entry => entry.name), locale);
-    return { type: 'pivot', columns: spec.columns, function: fn, ...(unit ? { unit } : {}), excludedRows: dataset.rows.length - matched.length + (facts ? facts.invalidRows + facts.missingRows : 0), chart: { labels, series } };
+    const notes = summaryNotes(dataset, locale, matched.filter((_, i) => fn === 'count' || facts.parsed[i] !== null));
+    return { type: 'pivot', columns: spec.columns, function: fn, ...(unit ? { unit } : {}), excludedRows: dataset.rows.length - matched.length + (facts ? facts.invalidRows + facts.missingRows : 0), chart: { labels, series }, ...(notes.length ? { notes } : {}) };
 }
 
-function compare(dataset, spec, locale) {
+function percentMeanNote(spec, unit, locale, enabled) {
+    if (!enabled || spec.function !== undefined || !['%', '%p', 'pp'].includes(unit)) return undefined;
+    return locale === 'ko'
+        ? `단위가 ${unit}라서 합계 대신 단순 평균을 썼습니다. 합산할 수 있는 비중이면 function에 "sum"을 주세요. 전체 비율은 분자와 분모로 다시 계산해야 합니다.`
+        : `Used a simple mean because the unit is ${unit}. For shares that can be added, set function to "sum". An overall ratio needs its numerator and denominator.`;
+}
+
+function compare(dataset, spec, locale, meanForPercent) {
     const fail = (ko, en) => { throw new Error(locale === 'ko' ? ko : en); };
     const example = ' {"type":"compare","columns":["부서","실적"],"period":{"column":"연도","base":"2025","target":"2026"}} / {"type":"compare","columns":["부서","실적","목표"]}';
     const englishExample = ' {"type":"compare","columns":["group","value"],"period":{"column":"year","base":"2025","target":"2026"}} / {"type":"compare","columns":["group","value","plan"]}';
@@ -293,7 +320,8 @@ function compare(dataset, spec, locale) {
     if (!Array.isArray(cols) || cols.length !== (periodMode ? 2 : 3) || cols.some(c => typeof c !== 'string')) fail(`compare의 열 구성이 맞지 않습니다. 예:${example}`, `Invalid compare columns. Examples:${englishExample}`);
     const p = spec.period;
     if (periodMode && (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).some(k => !['column', 'base', 'target'].includes(k)) || ['column', 'base', 'target'].some(k => typeof p[k] !== 'string' || !p[k].trim()))) fail(`period에는 column, base, target 문자열이 필요합니다. 예:${example}`, `period requires column, base and target strings. Example:${englishExample}`);
-    const fn = spec.function ?? 'sum', sort = spec.sort ?? 'desc', limit = spec.limit ?? 60;
+    let fn = spec.function ?? 'sum';
+    const sort = spec.sort ?? 'desc', limit = spec.limit ?? 60;
     if (!['sum', 'mean'].includes(fn)) fail('compare function은 sum 또는 mean이어야 합니다. 예: {"function":"mean"}', 'compare function must be sum or mean. Example: {"function":"mean"}');
     if (!AGGREGATE_SORTS.includes(sort)) fail('compare sort는 desc, asc, label, original 중 하나여야 합니다. 예: {"sort":"desc"}', 'compare sort must be desc, asc, label or original. Example: {"sort":"desc"}');
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) fail('compare limit은 1~100 정수여야 합니다. 예: {"limit":60}', 'compare limit must be an integer from 1 to 100. Example: {"limit":60}');
@@ -313,6 +341,8 @@ function compare(dataset, spec, locale) {
     const selected = rows.filter(row => !missing(row[gi]));
     const vf = checkedFacts(selected, vi, cols[1], locale), rf = periodMode ? null : checkedFacts(selected, ri, cols[2], locale);
     const unit = vf.units[0] || '', refUnit = rf?.units[0] || '';
+    const meanNote = percentMeanNote(spec, unit, locale, meanForPercent);
+    if (meanNote) fn = 'mean';
     if (!periodMode && unit !== refUnit) fail(`값 열 ${cols[1]}(${unit || '단위 없음'})과 기준 열 ${cols[2]}(${refUnit || '단위 없음'})의 단위가 다릅니다. 같은 단위의 열을 쓰세요. 단위 환산은 하지 않습니다.`, `Value column ${cols[1]} (${unit || 'no unit'}) and reference column ${cols[2]} (${refUnit || 'no unit'}) have different units. Use columns with the same unit; units are not converted.`);
     const groups = new Map(); let excluded = 0, missingGroup = 0;
     for (const row of rows) {
@@ -320,8 +350,9 @@ function compare(dataset, spec, locale) {
         const value = number(row[vi]), reference = periodMode ? null : number(row[ri]);
         if (value === null || (!periodMode && reference === null)) { excluded++; continue; }
         const name = row[gi].trim();
-        if (!groups.has(name)) groups.set(name, { a: [], b: [] });
+        if (!groups.has(name)) groups.set(name, { a: [], b: [], rows: [] });
         const g = groups.get(name);
+        g.rows.push(row);
         if (periodMode) (periodKey(row[pi], { compact: true }) === baseKey ? g.a : g.b).push(value);
         else { g.a.push(value); g.b.push(reference); }
     }
@@ -337,13 +368,15 @@ function compare(dataset, spec, locale) {
         return { ...(periodMode ? { base: a, target: b } : { value: a, reference: b }), difference, [relative]: difference === null || !denominator ? null : finite(periodMode ? difference / Math.abs(denominator) : a / denominator) };
     };
     let list = common.map(g => ({ group: g.name, ...result(reduce(g.a), reduce(g.b)) }));
+    const zeroBaseCount = periodMode && rankedBy === 'rate' ? list.filter(group => group.base === 0).length : 0;
     if (sort === 'label') list.sort((a, b) => compareNatural(a.group, b.group));
     else if (sort !== 'original') list.sort((a, b) => a[rankedBy] === null ? (b[rankedBy] === null ? compareText(a.group, b.group) : 1) : b[rankedBy] === null ? -1 : (sort === 'desc' ? b[rankedBy] - a[rankedBy] : a[rankedBy] - b[rankedBy]) || compareText(a.group, b.group));
     const allA = common.flatMap(g => g.a), allB = common.flatMap(g => g.b);
     const overall = { ...result(allA.length ? reduce(allA) : null, allB.length ? reduce(allB) : null), method: fn === 'sum' ? 'sum of common groups' : 'mean of rows in common groups' };
-    const shown = list.slice(0, limit), notes = summaryNotes(list, cols[0], locale);
+    const shown = list.slice(0, limit), notes = summaryNotes(dataset, locale, common.flatMap(g => g.rows));
+    if (meanNote) notes.push(meanNote);
     const fields = periodMode ? ['base', 'target', 'difference', 'rate'] : ['value', 'reference', 'difference', 'ratio'];
-    return { type: 'compare', mode: periodMode ? 'period' : 'reference', columns: cols, function: fn, ...(periodMode ? { period: p, ...(!baseKey.startsWith('S:') ? { baseKey } : {}), ...(!targetKey.startsWith('S:') ? { targetKey } : {}) } : {}), ...(unit ? { unit, differenceUnit: unit === '%' ? '%p' : unit } : {}), sort, rankedBy, groups: shown, groupCount: list.length, truncated: list.length > shown.length, ...(list.length > shown.length ? { returnedGroups: shown.length, limit, maxLimit: 100, note: list.length <= 100 ? `Returned the first ${shown.length} of ${list.length} groups. To see all groups, set analysis.limit to ${list.length} (maximum 100).` : `Returned the first ${shown.length} of ${list.length} groups. The maximum analysis.limit is 100; use a smaller CSV to see the remaining groups.` } : {}), overall, ...(onlyA.length ? { onlyInBase: { count: onlyA.length, names: onlyA.slice(0, 20) } } : {}), ...(onlyB.length ? { onlyInTarget: { count: onlyB.length, names: onlyB.slice(0, 20) } } : {}), excludedRows: excluded, missingGroupRows: missingGroup, chart: { labels: shown.map(g => g.group), ...Object.fromEntries(fields.map(field => [field, shown.map(g => g[field])])) }, ...(notes.length ? { notes } : {}) };
+    return { type: 'compare', mode: periodMode ? 'period' : 'reference', columns: cols, function: fn, ...(periodMode ? { period: p, ...(!baseKey.startsWith('S:') ? { baseKey } : {}), ...(!targetKey.startsWith('S:') ? { targetKey } : {}) } : {}), ...(unit ? { unit, differenceUnit: unit === '%' ? '%p' : unit } : {}), sort, rankedBy, ...(zeroBaseCount ? { zeroBaseCount } : {}), groups: shown, groupCount: list.length, truncated: list.length > shown.length, ...(list.length > shown.length ? { returnedGroups: shown.length, limit, maxLimit: 100, note: list.length <= 100 ? `Returned the first ${shown.length} of ${list.length} groups. To see all groups, set analysis.limit to ${list.length} (maximum 100).` : `Returned the first ${shown.length} of ${list.length} groups. The maximum analysis.limit is 100; use a smaller CSV to see the remaining groups.` } : {}), overall, ...(onlyA.length ? { onlyInBase: { count: onlyA.length, names: onlyA.slice(0, 20) } } : {}), ...(onlyB.length ? { onlyInTarget: { count: onlyB.length, names: onlyB.slice(0, 20) } } : {}), excludedRows: excluded, missingGroupRows: missingGroup, chart: { labels: shown.map(g => g.group), ...Object.fromEntries(fields.map(field => [field, shown.map(g => g[field])])) }, ...(notes.length ? { notes } : {}) };
 }
 
 // Shared by analysis and CSV chart input. Never paginate or shorten cells here.
@@ -385,8 +418,10 @@ export function selectRows(dataset, filter, locale = 'en', filterName = 'analysi
             const a = number(cell), b = number(value);
             const left = a !== null && b !== null ? a : cell.trim();
             const right = a !== null && b !== null ? b : value.trim();
-            if (op === 'eq') return left === right;
-            if (op === 'ne') return left !== right;
+            if (op === 'eq' || op === 'ne') {
+                const equals = left === right || dataset.originalCells?.get(row)?.[index] === value.trim();
+                return op === 'eq' ? equals : !equals;
+            }
             if (op === 'gt') return left > right;
             if (op === 'gte') return left >= right;
             if (op === 'lt') return left < right;
@@ -396,11 +431,11 @@ export function selectRows(dataset, filter, locale = 'en', filterName = 'analysi
     return selected;
 }
 
-export function analyze(dataset, spec, locale = 'ko') {
-    return analyzeSource(dataset, spec, locale);
+export function analyze(dataset, spec, locale = 'ko', { meanForPercent = false } = {}) {
+    return analyzeSource(dataset, spec, locale, undefined, 'analysis', meanForPercent);
 }
 
-function analyzeSource(dataset, spec, locale, chartType, path = 'analysis') {
+function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', meanForPercent = false) {
     if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw edaError(locale,
         `${path}는 객체여야 합니다.`,
         `${path} must be an object.`);
@@ -476,7 +511,7 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis') {
     } else if (spec.type === 'pivot') {
         result = pivot({ ...dataset, rows: selected.map(item => item.row) }, spec, locale, chartType, path);
     } else {
-        result = analyzeSelected({ ...dataset, rows: selected.map(item => item.row) }, spec, locale, { selected, fullDataset: dataset, forChart: Boolean(chartType) });
+        result = analyzeSelected({ ...dataset, rows: selected.map(item => item.row) }, spec, locale, { selected, fullDataset: dataset, forChart: Boolean(chartType), meanForPercent });
     }
     const scope = {};
     if (['summary', 'aggregate', 'compare', 'rows'].includes(spec.type) && spec.filter !== undefined) scope.matched = matched;
@@ -1015,12 +1050,12 @@ function summaryExtremes(parsed, selected, headers, labelCandidates) {
     return { minAt: describe(minIdx, minCount), maxAt: describe(maxIdx, maxCount) };
 }
 
-function analyzeSelected(dataset, spec, locale, { selected, fullDataset = dataset, forChart = false } = {}) {
-    if (spec.type === 'compare') return compare(dataset, spec, locale);
+function analyzeSelected(dataset, spec, locale, { selected, fullDataset = dataset, forChart = false, meanForPercent = false } = {}) {
+    if (spec.type === 'compare') return compare(dataset, spec, locale, meanForPercent);
     if (spec.type === 'aggregate') {
         if (!Array.isArray(spec.columns) || spec.columns.length < 1 || spec.columns.length > 2 || spec.columns.some(c => typeof c !== 'string')) throw new Error('aggregate needs [group column, value column].');
         if (spec.method !== undefined || spec.bins !== undefined) throw new Error('method and bins do not apply to aggregate.');
-        return aggregate(dataset, spec, locale, forChart);
+        return aggregate(dataset, spec, locale, forChart, meanForPercent);
     }
     if ((spec.type !== 'summary' && spec.function !== undefined) || spec.sort !== undefined || spec.limit !== undefined) throw new Error('function, sort and limit apply only to aggregate.');
     const cols = spec.columns;
@@ -1051,7 +1086,8 @@ function analyzeSelected(dataset, spec, locale, { selected, fullDataset = datase
             return { column, sum, share: Number.isFinite(share) && share !== null ? share : null };
         });
         const units = Object.fromEntries(cols.flatMap((name, i) => facts[i].units[0] ? [[name, facts[i].units[0]]] : []));
-        return { type: 'summary', columns: cols, totalRows: dataset.rows.length, perColumn, sumTotal, shareOf: 'sum of the listed columns', shares, ...(Object.keys(units).length ? { units } : {}), ...(mismatch ? { unitMismatch: cols.map((name, i) => `${name}(${facts[i].units[0] || (locale === 'ko' ? '단위 없음' : 'no unit')})`) } : {}) };
+        const notes = summaryNotes(dataset, locale, dataset.rows.filter((_, i) => facts.some(column => column.parsed[i] !== null)));
+        return { type: 'summary', columns: cols, totalRows: dataset.rows.length, perColumn, sumTotal, shareOf: 'sum of the listed columns', shares, ...(Object.keys(units).length ? { units } : {}), ...(mismatch ? { unitMismatch: cols.map((name, i) => `${name}(${facts[i].units[0] || (locale === 'ko' ? '단위 없음' : 'no unit')})`) } : {}), ...(notes.length ? { notes } : {}) };
     }
     let excluded = 0;
     const pairs = [];
@@ -1065,7 +1101,8 @@ function analyzeSelected(dataset, spec, locale, { selected, fullDataset = datase
         const statistics = summary(values);
         if (values.length) { const sum = values.reduce((a, b) => a + b, 0); statistics.sum = Number.isFinite(sum) ? sum : null; }
         Object.assign(statistics, summaryExtremes(facts[0].parsed, rowItems, fullDataset.headers, summaryLabelCandidates(fullDataset, cols[0])));
-        return { type: 'summary', columns: cols, totalRows: dataset.rows.length, excludedRows: excluded, statistics, ...(facts[0].units[0] ? { unit: facts[0].units[0] } : {}) };
+        const notes = summaryNotes(dataset, locale, dataset.rows.filter((_, i) => facts[0].parsed[i] !== null));
+        return { type: 'summary', columns: cols, totalRows: dataset.rows.length, excludedRows: excluded, statistics, ...(facts[0].units[0] ? { unit: facts[0].units[0] } : {}), ...(notes.length ? { notes } : {}) };
     }
     if (spec.type === 'histogram') {
         const values = pairs.map(p => p[0]);

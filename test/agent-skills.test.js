@@ -59,6 +59,37 @@ test('generated agent assets are fresh against the agent-skills sources', () => 
     assert.deepEqual(Object.keys(files).sort(), ['data-insight-chart/en', 'data-insight-chart/ko']);
 });
 
+test('C7 full localized trigger lists route table analysis and respect the skill budgets', () => {
+    // Mirror Verbex's term matching so the test also runs in a standalone Chart Hands checkout.
+    const matches = (query, keywords) => keywords.some(keyword => keyword.split('&').every(term => {
+        term = term.trim();
+        const excluded = term.startsWith('!');
+        const hit = (excluded ? term.slice(1) : term).split('|').some(option => {
+            const word = option.trim().toLowerCase();
+            if (/^[\x00-\x7f]+$/.test(word) && /^\w(?:.*\w)?$/.test(word)) {
+                const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                return new RegExp(`\\b${escaped}\\b`).test(query.toLowerCase());
+            }
+            return query.toLowerCase().includes(word);
+        });
+        return excluded ? !hit : hit;
+    }));
+    const lists = Object.fromEntries(generated.assets.skills.map(skill => {
+        assert.ok(skill.bodyTokens <= 4000);
+        const keywords = skill.frontmatter.trigger_keywords;
+        assert.ok(keywords.length <= 32);
+        assert.ok(keywords.every(keyword => keyword.length <= 120));
+        return [skill.locale, keywords];
+    }));
+    for (const query of ['마크다운 표를 여러 각도에서 분석해 줘', '노트 표에서 이상한 점을 찾아 줘', '표 데이터 시각화']) assert.ok(matches(query, lists.ko), query);
+    assert.ok(matches('analyze this markdown table', lists.en));
+    const all = [...lists.ko, ...lists.en];
+    for (const query of ['투표 결과 분석 방법을 알려 줘', '보고서 표지 분석해 줘', '마크다운 표는 분석하지 말고 보여 줘', 'do not analyze this markdown table']) {
+        assert.ok(!matches(query, all), query);
+    }
+    assert.ok(matches('전년 대비는 분석하지 말고 보여 줘', lists.ko));
+});
+
 test('provider host members are own data properties holding functions', () => {
     const provider = makeProvider();
     for (const name of ['describeAssets', 'readAsset']) {

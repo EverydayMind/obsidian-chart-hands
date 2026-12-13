@@ -1624,6 +1624,8 @@
             "index": 1,
             "startLine": 1
           },
+          "rowIssueCount": 0,
+          "rowIssues": [],
           "from": 1,
           "to": 2,
           "complete": true
@@ -2357,17 +2359,15 @@
                   "month",
                   "value",
                   "other"
-                ]
+                ],
+                "function": "sum"
               }
             },
             "series": [
               {
                 "column": "ratio"
               }
-            ],
-            "target": {
-              "value": 100
-            }
+            ]
           }
         },
         "_meta": {
@@ -2564,9 +2564,9 @@
             ]
           },
           "notes": [
-            "그룹 '계'는 합계 행일 수 있습니다. 포함하면 다른 그룹과 함께 더해집니다. 빼려면 filter에 {\"column\":\"label\",\"op\":\"ne\",\"value\":\"계\"}를 더하세요.",
-            "그룹 '소계'는 합계 행일 수 있습니다. 포함하면 다른 그룹과 함께 더해집니다. 빼려면 filter에 {\"column\":\"label\",\"op\":\"ne\",\"value\":\"소계\"}를 더하세요.",
-            "그룹 '총계'는 합계 행일 수 있습니다. 포함하면 다른 그룹과 함께 더해집니다. 빼려면 filter에 {\"column\":\"label\",\"op\":\"ne\",\"value\":\"총계\"}를 더하세요."
+            "집계에 합계 행 후보가 포함되었습니다. 빼려면 filter에 {\"column\":\"label\",\"op\":\"ne\",\"value\":\"합계\"}를 더하세요.",
+            "집계에 합계 행 후보가 포함되었습니다. 빼려면 filter에 {\"column\":\"label\",\"op\":\"ne\",\"value\":\"총계\"}를 더하세요.",
+            "집계에 합계 행 후보가 포함되었습니다. 빼려면 filter에 {\"column\":\"label\",\"op\":\"ne\",\"value\":\"소계\"}를 더하세요."
           ],
           "table": {
             "index": 1,
@@ -2612,7 +2612,8 @@
                 "type": "aggregate",
                 "columns": [
                   "label"
-                ]
+                ],
+                "function": "count"
               }
             },
             "series": [
@@ -2698,7 +2699,7 @@
             ]
           },
           "notes": [
-            "그룹 'total'는 합계 행일 수 있습니다. 포함하면 다른 그룹과 함께 더해집니다. 빼려면 filter에 {\"column\":\"label\",\"op\":\"ne\",\"value\":\"total\"}를 더하세요."
+            "집계에 합계 행 후보가 포함되었습니다. 빼려면 filter에 {\"column\":\"label\",\"op\":\"ne\",\"value\":\"total\"}를 더하세요."
           ],
           "totalRows": 1,
           "table": {
@@ -2736,17 +2737,15 @@
                   "label",
                   "value",
                   "reference"
-                ]
+                ],
+                "function": "sum"
               }
             },
             "series": [
               {
                 "column": "ratio"
               }
-            ],
-            "target": {
-              "value": 100
-            }
+            ]
           }
         },
         "_meta": {
@@ -2856,7 +2855,8 @@
                 "type": "summary",
                 "columns": [
                   "value"
-                ]
+                ],
+                "function": "mean"
               }
             },
             "series": [
@@ -3283,7 +3283,8 @@
                 "columns": [
                   "month",
                   "value"
-                ]
+                ],
+                "function": "sum"
               }
             },
             "series": [
@@ -9730,7 +9731,8 @@
                   "column": "year",
                   "base": "2025",
                   "target": "2026"
-                }
+                },
+                "function": "sum"
               }
             },
             "series": [
@@ -11159,7 +11161,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 change · 후보: waterfall, barh\nwaterfall: 2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다.\nbarh: 항목별 증감 크기를 가로 막대로 비교합니다."
+            "text": "목적 change · 후보: waterfall, barh\nwaterfall: 2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다. 집계 함수는 합계입니다.\nbarh: 항목별 증감 크기를 가로 막대로 비교합니다."
           }
         ],
         "structuredContent": {
@@ -11179,7 +11181,7 @@
           "candidates": [
             {
               "type": "waterfall",
-              "why": "2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다.",
+              "why": "2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다. 집계 함수는 합계입니다.",
               "cautions": [],
               "build": {
                 "type": "waterfall",
@@ -11437,7 +11439,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 target · 후보: combo, bar\ncombo: value(막대)과 reference(선)을 같은 축에 비교합니다.\nbar: 기준 대비 비율(%)을 100% 목표선과 함께 보여줍니다."
+            "text": "목적 target · 후보: combo, bar\ncombo: value(막대)과 reference(선)을 같은 축에 비교합니다.\nbar: reference 대비 비율(%)을 보여줍니다."
           }
         ],
         "structuredContent": {
@@ -11489,7 +11491,7 @@
             },
             {
               "type": "bar",
-              "why": "기준 대비 비율(%)을 100% 목표선과 함께 보여줍니다.",
+              "why": "reference 대비 비율(%)을 보여줍니다.",
               "cautions": [
                 "합계 행 후보가 있습니다(total). 포함하면 다른 행과 함께 더해질 수 있습니다."
               ],
@@ -11511,9 +11513,6 @@
                     "column": "ratio"
                   }
                 ],
-                "target": {
-                  "value": 100
-                },
                 "style": "report"
               }
             }
@@ -12137,7 +12136,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 compare · 후보: bar, bar, barh\nbar: 2025·2026 두 기간을 범주별로 나란히 비교합니다.\nbar: 범주 1개를 집계(mean)해 세로 막대로 비교합니다.\nbarh: 값 내림차순 가로 막대로 비교합니다."
+            "text": "목적 compare · 후보: bar, bar, barh\nbar: 2025·2026 두 기간을 범주별로 나란히 비교합니다. 집계 함수는 평균입니다.\nbar: 범주 1개를 집계(mean)해 세로 막대로 비교합니다.\nbarh: 값 내림차순 가로 막대로 비교합니다."
           }
         ],
         "structuredContent": {
@@ -12157,7 +12156,7 @@
           "candidates": [
             {
               "type": "bar",
-              "why": "2025·2026 두 기간을 범주별로 나란히 비교합니다.",
+              "why": "2025·2026 두 기간을 범주별로 나란히 비교합니다. 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "bar",
@@ -12262,7 +12261,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 compare · 후보: bar, barh\nbar: 범주 1개를 집계(mean)해 세로 막대로 비교합니다.\nbarh: 값 내림차순 가로 막대로 비교합니다."
+            "text": "목적 compare · 후보: bar, barh\nbar: 범주 1개를 집계(mean)해 세로 막대로 비교합니다. 집계 함수는 평균입니다.\nbarh: 값 내림차순 가로 막대로 비교합니다."
           }
         ],
         "structuredContent": {
@@ -12282,7 +12281,7 @@
           "candidates": [
             {
               "type": "bar",
-              "why": "범주 1개를 집계(mean)해 세로 막대로 비교합니다.",
+              "why": "범주 1개를 집계(mean)해 세로 막대로 비교합니다. 집계 함수는 평균입니다.",
               "cautions": [
                 "기간 열 year이 있어 집계가 여러 기간을 합칩니다(mean). 기간별로 비교하려면 period를 주세요."
               ],
@@ -12684,7 +12683,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 trend · 후보: line, bar\nline: 기간 4개를 집계(mean)해 추이를 선으로 보여줍니다.\nbar: 기간별 집계 크기를 막대로 비교합니다."
+            "text": "목적 trend · 후보: line, bar\nline: 기간 4개를 집계(mean)해 추이를 선으로 보여줍니다. 집계 함수는 평균입니다.\nbar: 기간별 집계 크기를 막대로 비교합니다."
           }
         ],
         "structuredContent": {
@@ -12704,7 +12703,7 @@
           "candidates": [
             {
               "type": "line",
-              "why": "기간 4개를 집계(mean)해 추이를 선으로 보여줍니다.",
+              "why": "기간 4개를 집계(mean)해 추이를 선으로 보여줍니다. 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "line",
@@ -13164,7 +13163,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 compare · 후보: bar, barh\nbar: 범주 2개를 집계(mean)해 세로 막대로 비교합니다.\nbarh: 값 내림차순 가로 막대로 비교합니다."
+            "text": "목적 compare · 후보: bar, barh\nbar: 범주 2개를 집계(mean)해 세로 막대로 비교합니다. 집계 함수는 평균입니다.\nbarh: 값 내림차순 가로 막대로 비교합니다."
           }
         ],
         "structuredContent": {
@@ -13184,7 +13183,7 @@
           "candidates": [
             {
               "type": "bar",
-              "why": "범주 2개를 집계(mean)해 세로 막대로 비교합니다.",
+              "why": "범주 2개를 집계(mean)해 세로 막대로 비교합니다. 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "bar",
@@ -13294,7 +13293,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 compare · 후보: barh, bar\nbarh: 범주 2개(최대 16자)를 값 내림차순 가로 막대로 비교합니다.\nbar: 세로 막대로 비교합니다."
+            "text": "목적 compare · 후보: barh, bar\nbarh: 범주 2개(최대 16자)를 값 내림차순 가로 막대로 비교합니다. 집계 함수는 평균입니다.\nbar: 세로 막대로 비교합니다."
           }
         ],
         "structuredContent": {
@@ -13314,7 +13313,7 @@
           "candidates": [
             {
               "type": "barh",
-              "why": "범주 2개(최대 16자)를 값 내림차순 가로 막대로 비교합니다.",
+              "why": "범주 2개(최대 16자)를 값 내림차순 가로 막대로 비교합니다. 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "barh",
@@ -13548,7 +13547,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 rank · 후보: barh\nbarh: 상위 10개 순위를 집계(mean)해 가로 막대로 보여줍니다."
+            "text": "목적 rank · 후보: barh\nbarh: 상위 10개 순위를 집계(mean)해 가로 막대로 보여줍니다. 집계 함수는 평균입니다."
           }
         ],
         "structuredContent": {
@@ -13568,7 +13567,7 @@
           "candidates": [
             {
               "type": "barh",
-              "why": "상위 10개 순위를 집계(mean)해 가로 막대로 보여줍니다.",
+              "why": "상위 10개 순위를 집계(mean)해 가로 막대로 보여줍니다. 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "barh",
@@ -14220,7 +14219,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 target · 후보: combo, bar\ncombo: 집계된 실적(막대)과 기준(선)을 같은 축에 비교합니다.\nbar: 기준 대비 달성률(%)을 목표선 100%와 함께 보여줍니다."
+            "text": "목적 target · 후보: combo, bar\ncombo: 집계된 실적(막대)과 기준(선)을 같은 축에 비교합니다. 집계 함수는 합계입니다.\nbar: b 대비 비율(%)을 보여줍니다."
           }
         ],
         "structuredContent": {
@@ -14240,7 +14239,7 @@
           "candidates": [
             {
               "type": "combo",
-              "why": "집계된 실적(막대)과 기준(선)을 같은 축에 비교합니다.",
+              "why": "집계된 실적(막대)과 기준(선)을 같은 축에 비교합니다. 집계 함수는 합계입니다.",
               "cautions": [],
               "build": {
                 "type": "combo",
@@ -14270,7 +14269,7 @@
             },
             {
               "type": "bar",
-              "why": "기준 대비 달성률(%)을 목표선 100%와 함께 보여줍니다.",
+              "why": "b 대비 비율(%)을 보여줍니다.",
               "cautions": [],
               "build": {
                 "type": "bar",
@@ -14290,9 +14289,6 @@
                     "column": "ratio"
                   }
                 ],
-                "target": {
-                  "value": 100
-                },
                 "style": "report"
               }
             }
@@ -14319,7 +14315,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 target · 후보: bar · needs: target.value, reference\nbar: 목표값과 비교할 막대 차트입니다(target.value 필요)."
+            "text": "목적 target · 후보: bar · needs: target.value, reference\nbar: 목표값과 비교할 막대 차트입니다(target.value 필요). 집계 함수는 평균입니다."
           }
         ],
         "structuredContent": {
@@ -14339,7 +14335,7 @@
           "candidates": [
             {
               "type": "bar",
-              "why": "목표값과 비교할 막대 차트입니다(target.value 필요).",
+              "why": "목표값과 비교할 막대 차트입니다(target.value 필요). 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "bar",
@@ -14393,7 +14389,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 target · 후보: bar\nbar: 목표선 25 대비 값을 막대로 비교합니다."
+            "text": "목적 target · 후보: bar\nbar: 목표선 25 대비 값을 막대로 비교합니다. 집계 함수는 평균입니다."
           }
         ],
         "structuredContent": {
@@ -14413,7 +14409,7 @@
           "candidates": [
             {
               "type": "bar",
-              "why": "목표선 25 대비 값을 막대로 비교합니다.",
+              "why": "목표선 25 대비 값을 막대로 비교합니다. 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "bar",
@@ -14613,7 +14609,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 change · 후보: waterfall, barh\nwaterfall: 2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다.\nbarh: 항목별 증감 크기를 가로 막대로 비교합니다."
+            "text": "목적 change · 후보: waterfall, barh\nwaterfall: 2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다. 집계 함수는 합계입니다.\nbarh: 항목별 증감 크기를 가로 막대로 비교합니다."
           }
         ],
         "structuredContent": {
@@ -14633,7 +14629,7 @@
           "candidates": [
             {
               "type": "waterfall",
-              "why": "2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다.",
+              "why": "2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다. 집계 함수는 합계입니다.",
               "cautions": [],
               "build": {
                 "type": "waterfall",
@@ -14753,7 +14749,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 change · 후보: waterfall, barh\nwaterfall: 2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다.\nbarh: 항목별 증감 크기를 가로 막대로 비교합니다."
+            "text": "목적 change · 후보: waterfall, barh\nwaterfall: 2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다. 집계 함수는 합계입니다.\nbarh: 항목별 증감 크기를 가로 막대로 비교합니다."
           }
         ],
         "structuredContent": {
@@ -14773,7 +14769,7 @@
           "candidates": [
             {
               "type": "waterfall",
-              "why": "2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다.",
+              "why": "2025→2026 가산 증감(sum)을 폭포 차트로 보여줍니다. 집계 함수는 합계입니다.",
               "cautions": [],
               "build": {
                 "type": "waterfall",
@@ -14901,7 +14897,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 change · 후보: barh, waterfall\nbarh: 2025→2026 증감을 가로 막대로 보여주고 요청한 항목을 강조합니다.\nwaterfall: 강조 없이 전체 증감 합계를 폭포 차트로 보여줍니다."
+            "text": "목적 change · 후보: barh, waterfall\nbarh: 2025→2026 증감을 가로 막대로 보여주고 요청한 항목을 강조합니다. 집계 함수는 합계입니다.\nwaterfall: 강조 없이 전체 증감 합계를 폭포 차트로 보여줍니다."
           }
         ],
         "structuredContent": {
@@ -14921,7 +14917,7 @@
           "candidates": [
             {
               "type": "barh",
-              "why": "2025→2026 증감을 가로 막대로 보여주고 요청한 항목을 강조합니다.",
+              "why": "2025→2026 증감을 가로 막대로 보여주고 요청한 항목을 강조합니다. 집계 함수는 합계입니다.",
               "cautions": [],
               "build": {
                 "type": "barh",
@@ -15007,7 +15003,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 change · 후보: barh\nbarh: 2025→2026 증감을 가로 막대로 보여줍니다."
+            "text": "목적 change · 후보: barh\nbarh: 2025→2026 증감을 가로 막대로 보여줍니다. 집계 함수는 평균입니다."
           }
         ],
         "structuredContent": {
@@ -15028,7 +15024,7 @@
           "candidates": [
             {
               "type": "barh",
-              "why": "2025→2026 증감을 가로 막대로 보여줍니다.",
+              "why": "2025→2026 증감을 가로 막대로 보여줍니다. 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "barh",
@@ -15518,7 +15514,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 target · 후보: indicator\nindicator: value의 요약 지표를 게이지로 보여줍니다."
+            "text": "목적 target · 후보: indicator\nindicator: value의 요약 지표를 게이지로 보여줍니다. 집계 함수는 평균입니다."
           }
         ],
         "structuredContent": {
@@ -15538,7 +15534,7 @@
           "candidates": [
             {
               "type": "indicator",
-              "why": "value의 요약 지표를 게이지로 보여줍니다.",
+              "why": "value의 요약 지표를 게이지로 보여줍니다. 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "indicator",
@@ -15876,7 +15872,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 share · 후보: donut, barh\ndonut: 선택한 6개 열의 합계 비중을 donut 차트로 보여줍니다.\nbarh: 정확한 크기 비교는 가로 막대가 유리합니다."
+            "text": "목적 share · 후보: donut, barh\ndonut: 선택한 6개 열의 합계 비중을 donut 차트로 보여줍니다. 집계 함수는 합계입니다.\nbarh: 정확한 크기 비교는 가로 막대가 유리합니다."
           }
         ],
         "structuredContent": {
@@ -15911,7 +15907,7 @@
           "candidates": [
             {
               "type": "donut",
-              "why": "선택한 6개 열의 합계 비중을 donut 차트로 보여줍니다.",
+              "why": "선택한 6개 열의 합계 비중을 donut 차트로 보여줍니다. 집계 함수는 합계입니다.",
               "cautions": [
                 "항목이 6개로 많아 원형·도넛은 읽기 어려울 수 있습니다."
               ],
@@ -16111,7 +16107,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 matrix · 후보: heatmap\nheatmap: year×group 기준 value을 피벗 히트맵으로 보여줍니다."
+            "text": "목적 matrix · 후보: heatmap\nheatmap: year×group 기준 value을 피벗 히트맵으로 보여줍니다. 집계 함수는 평균입니다."
           }
         ],
         "structuredContent": {
@@ -16131,7 +16127,7 @@
           "candidates": [
             {
               "type": "heatmap",
-              "why": "year×group 기준 value을 피벗 히트맵으로 보여줍니다.",
+              "why": "year×group 기준 value을 피벗 히트맵으로 보여줍니다. 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "heatmap",
@@ -16260,7 +16256,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적을 몰라 자료 모양으로 고른 후보입니다. · 후보: bar, donut, scatter\nbar: 기간이 2개로 적어 막대가 읽기 쉽습니다.\ndonut: 선택한 2개 열의 합계 비중을 donut 차트로 보여줍니다.\nscatter: value과 other의 관계를 산점도로 보여줍니다."
+            "text": "목적을 몰라 자료 모양으로 고른 후보입니다. · 후보: bar, donut, scatter\nbar: 기간이 2개로 적어 막대가 읽기 쉽습니다.\ndonut: 선택한 2개 열의 합계 비중을 donut 차트로 보여줍니다. 집계 함수는 합계입니다.\nscatter: value과 other의 관계를 산점도로 보여줍니다."
           }
         ],
         "structuredContent": {
@@ -16299,7 +16295,7 @@
             },
             {
               "type": "donut",
-              "why": "선택한 2개 열의 합계 비중을 donut 차트로 보여줍니다.",
+              "why": "선택한 2개 열의 합계 비중을 donut 차트로 보여줍니다. 집계 함수는 합계입니다.",
               "cautions": [],
               "build": {
                 "type": "donut",
@@ -18398,7 +18394,7 @@
         "content": [
           {
             "type": "text",
-            "text": "차트 블록을 바꾸고 검사했습니다.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 빈 fit을 지우세요.\n  - 값 축 제목(단위)이 없습니다."
+            "text": "차트 블록을 바꾸고 검사했습니다.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 빈 fit을 지우세요.\n  - 값 축 제목(단위)이 없습니다.\n옛 목표선이 남아 있을 수 있습니다.\n차트 아래 사실 줄은 이전 목표 기준일 수 있습니다. factLines와 대조해 고치세요."
           }
         ],
         "structuredContent": {
@@ -19637,6 +19633,7 @@
                   "v6_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                   "v7_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
                 ],
+                "function": "mean",
                 "filter": [
                   {
                     "column": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",

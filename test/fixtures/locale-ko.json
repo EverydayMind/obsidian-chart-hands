@@ -1407,7 +1407,8 @@
                 "type": "summary",
                 "columns": [
                   "value"
-                ]
+                ],
+                "function": "mean"
               }
             },
             "series": [

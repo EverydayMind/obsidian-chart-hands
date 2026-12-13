@@ -22,6 +22,10 @@ const invalid = (result, pattern) => {
     assert.match(text(result), pattern);
 };
 const definition = result => parse(chartBlock(result).split('\n').slice(1, -1).join('\n'));
+const checkedDefinition = result => {
+    ok(result);
+    return definition(result);
+};
 
 function provider(files, { locale = 'en', plugins, validator } = {}) {
     const { exports } = loadHarness(code, locale, { parse, stringify });
@@ -36,6 +40,254 @@ function provider(files, { locale = 'en', plugins, validator } = {}) {
         ...(validator ? { ensureLibraries: async () => ({ validate: validator }) } : {})
     }, locale, { now: () => new Date(2026, 10, 28) });
 }
+
+test('C1 period rate requests chart rates, preserve percentage-point differences and order mixed requests', async () => {
+    const request = '2025년 대비 2026년 부서별 증감률을 보여 줘';
+    const p = provider({
+        [csv]: '연도,부서,실적\n2025,A,10\n2025,B,90\n2026,A,20\n2026,B,80',
+        'percent.csv': '연도,부서,집행률\n2025,A,10%\n2026,A,20%'
+    }, { locale: 'ko' });
+    const run = async (path, request) => ok(await p.callTool('suggest_chart', { path, request })).candidates;
+    const [rate] = await run(csv, request);
+    assert.equal(rate.type, 'barh');
+    assert.equal((await run(csv, request)).length, 1);
+    assert.match(rate.why, /합계/);
+    assert.equal(rate.build.source.analysis.rank_by, 'rate');
+    const out = checkedDefinition(await p.callTool('build_chart', rate.build)).data[0];
+    const values = Object.fromEntries(out.y.map((label, i) => [label, out.x[i]]));
+    assert.equal(values.A, 100);
+    assert.ok(Math.abs(values.B - (-100 / 9)) < 1e-10);
+    assert.deepEqual((await run(csv, request.replace('증감률', '증감액과 증감률'))).map(candidate => candidate.build.series[0].column), ['difference', 'rate']);
+    for (const phrase of ['증가율', '감소율', '성장률', '신장률']) {
+        assert.equal((await run(csv, request.replace('증감률', phrase)))[0].build.series[0].column, 'rate');
+    }
+    const [points] = await run('percent.csv', request.replace('실적', '집행률'));
+    assert.equal(points.build.series[0].column, 'difference');
+    assert.match(points.cautions.join(' '), /차이\(%p\).*상대 변화율\(%\)/);
+    assert.match(points.why, /평균/);
+    const en = provider({ [csv]: 'year,dept,actual\n2025,A,10\n2026,A,20' });
+    for (const phrase of ['percent change', 'percentage change', 'growth rate', 'rate of change']) {
+        const candidates = ok(await en.callTool('suggest_chart', { path: csv, request: `Show ${phrase} from 2025 to 2026` })).candidates;
+        assert.deepEqual(candidates.map(candidate => candidate.build.series[0].column), ['rate'], phrase);
+    }
+});
+
+test('C1 rate ranking and highlights include a small increase, and count zero baselines beyond the limit', async () => {
+    const rows = ['2025,Small,1', '2026,Small,4'];
+    for (let i = 0; i < 101; i++) rows.push(`2025,G${i},1000`, `2026,G${i},1100`);
+    for (const group of ['Zero', 'None']) rows.push(`2025,${group},0`, `2026,${group},1`);
+    const p = provider({ [csv]: '연도,부서,실적\n' + rows.join('\n') }, { locale: 'ko' });
+    const [candidate] = ok(await p.callTool('suggest_chart', {
+        path: csv, request: '2025년 대비 2026년 부서별 증감률을 보여 주고 증가가 가장 큰 1개를 강조해 줘'
+    })).candidates;
+    assert.deepEqual(candidate.build.highlight, { labels: ['Small'] });
+    assert.match(candidate.cautions.join(' '), /기준값이 0인 2개/);
+    const chart = checkedDefinition(await p.callTool('build_chart', candidate.build)).data[0];
+    assert.equal(chart.x[chart.y.indexOf('Small')], 300);
+    const analysis = candidate.build.source.analysis;
+    const result = ok(await p.callTool('eda_analyze', { path: csv, analysis: { ...analysis, rank_by: 'ratio' } }));
+    assert.equal(result.rankedBy, 'rate');
+    assert.equal(result.chartArgs.series[0].column, 'rate');
+    assert.equal(result.groups[0].group, 'Small');
+    const top = ok(await p.callTool('suggest_chart', {
+        path: csv, request: '2025년 대비 2026년 부서별 증감률 상위 1개만 보여 줘'
+    })).candidates[0].build;
+    assert.equal(top.source.analysis.limit, 1);
+    assert.deepEqual(checkedDefinition(await p.callTool('build_chart', top)).data[0].y, ['Small']);
+    const small = provider({ [csv]: '연도,부서,실적\n2025,A,0\n2026,A,20\n2025,B,1\n2026,B,2' });
+    const withNull = ok(await small.callTool('eda_analyze', { path: csv, analysis }));
+    assert.equal(withNull.groups.find(group => group.group === 'A').rate, null);
+    const trace = checkedDefinition(await small.callTool('build_chart', withNull.chartArgs)).data[0];
+    assert.equal(trace.y[trace.x.indexOf('A')], null);
+});
+
+test('C1 X 대비 Y selects distinct numeric reference and value columns or asks for values', async () => {
+    const paths = {
+        [csv]: '연도,부서,실적,계획\n2025,A,10,11\n2026,A,20,22\n2026,B,80,88',
+        'budget.csv': '부서,예산,집행액\nA,10,8\nB,20,19',
+        'previous.csv': '부서,전년,당해\nA,10,8\nB,20,19'
+    };
+    const p = provider(paths, { locale: 'ko' });
+    for (const [path, request, value, reference] of [
+        [csv, '계획 대비 실적을 보여 줘', '실적', '계획'],
+        ['budget.csv', '예산 대비 집행액', '집행액', '예산'],
+        ['previous.csv', '전년 대비 당해를 보여 줘', '당해', '전년']
+    ]) {
+        const result = ok(await p.callTool('suggest_chart', { path, request }));
+        const ratio = result.candidates.find(candidate => candidate.build?.series[0].column === 'ratio');
+        assert.deepEqual(ratio.build.source.analysis.columns, ['부서', value, reference]);
+    }
+    const ask = ok(await p.callTool('suggest_chart', { path: csv, request: '계획 대비 보여 줘' }));
+    assert.ok(ask.needs.includes('values'));
+    assert.ok(!ask.candidates.some(candidate => candidate.build));
+    const explicit = ok(await p.callTool('suggest_chart', { path: csv, request: '계획 대비 실적을 보여 줘', values: ['계획'], reference: '실적' }));
+    const ratio = explicit.candidates.find(candidate => candidate.build?.series[0].column === 'ratio');
+    assert.deepEqual(ratio.build.source.analysis.columns, ['부서', '계획', '실적']);
+});
+
+test('C2 only named targets get automatic target lines in reference comparisons', async () => {
+    for (const [reference, expected] of [['전년', false], ['계획', true], ['explanation', false], ['plant capacity', false], ['정원', false], ['annual planned value', true], ['annual_plan', true]]) {
+        const p = provider({ [csv]: `권역,당해,${reference}\nA,10,20\nB,20,10` }, { locale: 'ko' });
+        const analysis = { type: 'compare', columns: ['권역', '당해', reference], rank_by: 'rate' };
+        const analyzed = ok(await p.callTool('eda_analyze', { path: csv, analysis }));
+        const suggested = ok(await p.callTool('suggest_chart', { path: csv, goal: 'target', values: ['당해'], reference }));
+        const ratio = suggested.candidates.find(candidate => candidate.build?.series[0].column === 'ratio');
+        assert.equal(analyzed.rankedBy, 'ratio');
+        assert.equal(analyzed.chartArgs.series[0].column, 'ratio');
+        invalid(await p.callTool('build_chart', { ...analyzed.chartArgs, series: [{ column: 'rate' }] }), /ratio/);
+        for (const args of [analyzed.chartArgs, ratio.build]) {
+            assert.deepEqual(args.target, expected ? { value: 100 } : undefined, reference);
+            const result = ok(await p.callTool('build_chart', { ...args, title_from: 'facts' }));
+            if (expected) assert.match([result.titleDraft, ...result.factLines].join(' '), /목표 100/);
+            else assert.doesNotMatch([result.titleDraft, ...result.factLines].join(' '), /목표/);
+        }
+        if (!expected) assert.equal(ratio.why, `${reference} 대비 비율(%)을 보여줍니다.`);
+    }
+});
+
+test('C3 provider percentage means and summary functions round-trip to build_chart', async () => {
+    const p = provider({
+        [csv]: '부서,집행률\nA,20%\nA,20%\nB,50%',
+        'period.csv': '연도,부서,집행률,계획\n2025,A,20%,60%\n2025,A,40%,40%\n2025,B,80%,80%\n2026,A,30%,40%\n2026,B,50%,60%',
+        'summary.csv': '실적\n20\n40\n60\n80'
+    }, { locale: 'ko' });
+    const analysis = { type: 'aggregate', columns: ['부서', '집행률'] };
+    const analyze = async (path, analysis) => ok(await p.callTool('eda_analyze', { path, analysis }));
+    const build = async args => checkedDefinition(await p.callTool('build_chart', args)).data[0];
+    const mean = await analyze(csv, analysis);
+    assert.equal(mean.chartArgs.source.analysis.function, 'mean');
+    assert.deepEqual(mean.groups, [{ group: 'B', rows: 1, value: 50 }, { group: 'A', rows: 2, value: 20 }]);
+    assert.ok(mean.notes.includes('단위가 %라서 합계 대신 단순 평균을 썼습니다. 합산할 수 있는 비중이면 function에 "sum"을 주세요. 전체 비율은 분자와 분모로 다시 계산해야 합니다.'));
+    assert.deepEqual((await build(mean.chartArgs)).y, [50, 20]);
+    const sum = await analyze(csv, { ...analysis, function: 'sum' });
+    assert.deepEqual(sum.chart.values, [50, 40]);
+    assert.equal(sum.notes, undefined);
+    const direct = { ...mean.chartArgs, source: { path: csv, analysis } };
+    assert.deepEqual((await build(direct)).y, [50, 40]);
+    const periodSpec = { type: 'compare', columns: ['부서', '집행률'], period: { column: '연도', base: '2025', target: '2026' } };
+    const period = await analyze('period.csv', periodSpec);
+    assert.ok(Math.abs(period.overall.base - (20 + 40 + 80) / 3) < 1e-10);
+    assert.equal(period.overall.target, 40);
+    assert.equal(period.chartArgs.source.analysis.function, 'mean');
+    assert.deepEqual((await build(period.chartArgs)).y, period.chart.difference);
+    const ref = await analyze('period.csv', { type: 'compare', columns: ['부서', '집행률', '계획'] });
+    assert.equal(ref.overall.value, 44);
+    assert.equal(ref.overall.reference, 56);
+    assert.equal(ref.chartArgs.source.analysis.function, 'mean');
+    for (const [fn, value] of [[undefined, 50], ['sum', 200]]) {
+        const result = await analyze('summary.csv', { type: 'summary', columns: ['실적'], ...(fn ? { function: fn } : {}) });
+        assert.equal(result.chartArgs.source.analysis.function, fn ?? 'mean');
+        assert.equal((await build(result.chartArgs)).value, value);
+    }
+    const pivot = await analyze('period.csv', { type: 'pivot', columns: ['연도', '부서', '집행률'] });
+    assert.equal(pivot.chartArgs.source.analysis.function, 'mean');
+});
+
+test('C4 only nonempty overflow blocks calculation, even beyond ten row issues', async () => {
+    const head = '| 이름 | 값 |\n|---|---|\n';
+    const chart = plot({ type: 'bar', x: ['A'], y: [1] });
+    const p = provider({
+        [note]: head + '| A | 1 |\n| B | 10 | 80 |\n\n' + head + '| A | 1 | |\n' +
+            String.raw`| A\|B | 2 |` + '\n| `a|b` | 3 |\n| short |\n\n' + chart,
+        'later.md': head + '| short |\n'.repeat(10) + '| B | 10 | 80 |'
+    }, { locale: 'ko' });
+    const call = (tool, args) => p.callTool(tool, { path: note, ...args });
+    const profile = await call('eda_profile', {});
+    assert.equal(ok(profile).rowIssueCount, 1);
+    assert.deepEqual(ok(profile).rowIssues, [{ line: 4, expected: 2, actual: 3 }]);
+    assert.match(text(profile), /열 수가 맞지 않는 행 1개/);
+    const analysis = { type: 'aggregate', columns: ['이름', '값'] };
+    const error = /표 1의 4줄에 칸이 3개인데 머리글은 2열입니다.*\| 는 \\\| 로/;
+    invalid(await call('eda_analyze', { analysis }), error);
+    invalid(await call('suggest_chart', { goal: 'compare' }), error);
+    invalid(await p.callTool('build_chart', { type: 'bar', source: { path: note, analysis }, series: [{ column: 'value' }] }), error);
+    invalid(await call('read_charts', { chart: 1, compare: { path: note, labels: '이름', columns: ['값'] } }), error);
+    assert.equal(ok(await call('eda_analyze', { table: 2, analysis })).total, 6);
+    const second = ok(await call('eda_profile', { table: 2 }));
+    assert.equal(second.rowIssueCount, 1);
+    assert.deepEqual(second.rowIssues, [{ line: 11, expected: 2, actual: 1 }]);
+    const later = ok(await call('eda_profile', { path: 'later.md' }));
+    assert.equal(later.rowIssueCount, 11);
+    assert.equal(later.rowIssues.length, 10);
+    invalid(await call('eda_analyze', { path: 'later.md', analysis }), /13줄/);
+    assert.equal(ok(await call('read_charts', {})).charts, 1);
+    const edited = await p.callTool('build_chart', { from_chart: { path: note, chart: 1 }, style: 'print' });
+    assert.deepEqual(checkedDefinition(edited).data[0].y, [1]);
+});
+
+test('C5 subtotal filters use the original cell and only warn for included rows', async () => {
+    const markdown = '| 권역 | 부서 | 금액 |\n|---|---|---|\n| 동부 | A | 10 |\n| 동부 | **합계** | 10 |\n| 서부 | 소계 | 없음 |\n| 총계 | 소계 | 20 |';
+    const p = provider({ [note]: markdown, [csv]: '권역,부서,금액\n동부,A,10\n동부,합계,10' }, { locale: 'ko' });
+    const profile = ok(await p.callTool('eda_profile', { path: note }));
+    assert.equal(profile.summaryRowCount, 3);
+    assert.deepEqual(profile.summaryRowCandidates[0], { rowNumber: 2, column: '부서', label: '합계', line: 4 });
+    const analysis = { type: 'aggregate', columns: ['권역', '금액'] };
+    const result = ok(await p.callTool('eda_analyze', { path: note, analysis }));
+    const fromCell = result.notes.find(line => line.includes('**합계**'));
+    const filter = JSON.parse(fromCell.match(/\{.*\}/)[0]);
+    assert.deepEqual(filter, { column: '부서', op: 'ne', value: '**합계**' });
+    assert.equal(result.notes.length, 3);
+    assert.ok(!result.notes.some(line => line.includes('없음')));
+    const excluded = ok(await p.callTool('eda_analyze', { path: note, analysis: { ...analysis, filter: [filter] } }));
+    assert.equal(excluded.total, 30);
+    assert.ok(!excluded.notes.some(line => line.includes('**합계**')));
+    const plainTotal = ok(await p.callTool('eda_analyze', { path: csv, analysis }));
+    assert.match(plainTotal.notes[0], /"column":"부서","op":"ne","value":"합계"/);
+    for (const spec of [{ type: 'summary', columns: ['금액'] }, { type: 'pivot', columns: ['권역', '부서', '금액'] }]) {
+        const included = ok(await p.callTool('eda_analyze', { path: note, analysis: spec }));
+        assert.ok(included.notes.some(line => line.includes('**합계**')));
+        const without = ok(await p.callTool('eda_analyze', { path: note, analysis: { ...spec, filter: [filter] } }));
+        assert.ok(!without.notes.some(line => line.includes('**합계**')));
+    }
+});
+
+test('C6 changing a saved target replaces its exact pair and regenerates only a generated title', async () => {
+    const paths = { [csv]: '부서,실적\nA,72%\nB,105%', [note]: '' };
+    const p = provider(paths, { locale: 'ko' });
+    const built = await p.callTool('build_chart', {
+        type: 'bar', style: 'report', source: { path: csv, labels: '부서' }, series: [{ column: '실적' }],
+        target: { value: 100 }, title_from: 'facts'
+    });
+    assert.match(ok(built).titleDraft, /목표 100%/);
+    const body = chartBlock(built).split('\n').slice(1, -1);
+    const comments = body.filter(line => line.startsWith('#'));
+    const original = definition(built);
+    const personal = { type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y', y0: 77, y1: 77, line: { color: 'blue' } };
+    original.layout.shapes.push(personal);
+    const save = doc => { paths[note] = fence([...comments, stringify(doc)].join('\n')) + '\n\n- 기존 목표 100%'; };
+    const edit = args => p.callTool('build_chart', { from_chart: { path: note, chart: 1 }, ...args });
+    save(original);
+    const changed = await edit({ target: { value: 90 } });
+    const next = checkedDefinition(changed);
+    assert.deepEqual(next.layout.shapes.map(shape => shape.y0), [90, 77]);
+    assert.deepEqual(next.layout.shapes[1], personal);
+    assert.match(next.layout.title.text, /목표 90%/);
+    assert.doesNotMatch(next.layout.title.text, /100/);
+    assert.ok(next.layout.annotations.some(annotation => annotation.text === '목표 90%'));
+    assert.match(text(changed), /차트 아래 사실 줄은 이전 목표 기준일 수 있습니다\. factLines와 대조해 고치세요\./);
+    assert.ok(ok(changed).factLines.some(line => line.includes('목표 90%')));
+    assert.match(paths[note], /기존 목표 100%/);
+    original.layout.title.text = '사람이 직접 고친 제목';
+    save(original);
+    assert.equal(checkedDefinition(await edit({ target: { value: 90 } })).layout.title.text, original.layout.title.text);
+    const styled = await edit({ style: 'print' });
+    assert.deepEqual(checkedDefinition(styled).layout.shapes, original.layout.shapes);
+    assert.doesNotMatch(text(styled), /이전 목표/);
+    original.layout.shapes.push(original.layout.shapes[0]);
+    save(original);
+    const ambiguous = await edit({ target: { value: 90 } });
+    assert.deepEqual(checkedDefinition(ambiguous).layout.shapes.map(shape => shape.y0), [100, 77, 100, 90]);
+    assert.match(text(ambiguous), /옛 목표선이 남아 있을 수 있습니다\./);
+
+    const custom = await p.callTool('build_chart', {
+        type: 'barh', y_title: '부서', x_title: '집행률', source: { path: csv, labels: '부서' },
+        series: [{ column: '실적' }], target: { value: 100, label: '기존 기준' }, title_from: 'facts'
+    });
+    paths[note] = chartBlock(custom);
+    const customEdit = checkedDefinition(await edit({ target: { value: 90 } }));
+    assert.deepEqual(customEdit.layout.shapes.map(shape => shape.x0), [90]);
+    assert.match(customEdit.layout.title.text, /목표 90%/);
+});
 
 test('H5 compare selects one chart, matches period labels and reports mismatches and both missing directions', async () => {
     const p = provider({

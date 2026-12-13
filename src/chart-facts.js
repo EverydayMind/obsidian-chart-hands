@@ -71,6 +71,7 @@ export function defaultReduction(unit) {
     if (['', '%', '%p', 'pp'].includes(unit)) return 'mean';
     return null;
 }
+export const isTargetReference = name => /목표|계획|(?<![\p{L}\p{N}])(?:target|goal|plan|planned)(?![\p{L}\p{N}])/iu.test(name);
 const SINGLE = ['pie', 'donut', 'treemap', 'sunburst', 'waterfall', 'indicator'];
 const ADDITIVE_TYPES = ['bar', 'barh', 'line', 'area', 'combo', 'pie', 'donut', 'funnel'];
 const valid = Number.isFinite;

@@ -1,10 +1,10 @@
 import * as obsidian from 'obsidian';
-import { parseDataset, profile, analyze, pivotSizeError, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS } from './eda.js';
+import { parseCell, parseDataset, profile, analyze, pivotSizeError, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS } from './eda.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { GUIDE_TOPICS } from './chart-guide.js';
-import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, restyleChart, validateBuildArgs } from './chart-builder.js';
+import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, validateBuildArgs } from './chart-builder.js';
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
-import { analysisPresentation, chartFacts, defaultReduction, factLines, titleDraft } from './chart-facts.js';
+import { analysisPresentation, chartFacts, defaultReduction, factLines, isTargetReference, titleDraft } from './chart-facts.js';
 import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
@@ -1109,7 +1109,7 @@ const comparisonSummary = (traces, locale) => {
         ? `${traces.length}계열 · 비교 ${points}점 · 다른 값 ${differences}개${preview} · 차트에만 ${chartOnly}개 · 자료에만 ${dataOnly}개`
         : `${traces.length} trace(s) · ${points} compared · ${differences} different${preview} · ${chartOnly} chart-only · ${dataOnly} data-only`;
 };
-const factsFromDefinition = (definition, target) => definition.data.flatMap((trace, index) => {
+const factsFromDefinition = (definition, target, rebuild, targetUnit = '') => definition.data.flatMap((trace, index) => {
     const type = trace.type === 'bar' && trace.orientation === 'h' ? 'barh' : trace.type ?? 'scatter';
     let [labels, values] = tracePoints(trace);
     if (['histogram', 'box', 'violin'].includes(type)) values = trace.y ?? trace.x;
@@ -1125,9 +1125,23 @@ const factsFromDefinition = (definition, target) => definition.data.flatMap((tra
     const factType = type === 'scatter' && !points ? 'line' : type;
     if (!Array.isArray(labels) || labels.length !== values.length) labels = values.map((_, i) => String(i + 1));
     const args = { type: factType, labels, series: [{ values, name: trace.name, ...(points ? { x: trace.x } : {}) }] };
-    if (target && index === (target.series ?? 0)) args.target = { ...target, series: 0 };
-    return [{ trace: index + 1, ...chartFacts(args) }];
+    if (target && index === (target.series ?? 0)) {
+        args.target = { ...target, series: 0 };
+        if (targetUnit) args.unit = targetUnit;
+    }
+    const analysis = rebuild?.source.analysis;
+    const meta = rebuild ? {
+        labelColumn: rebuild.source.labels ?? analysis?.columns?.[0],
+        valueSorted: ['compare', 'aggregate', 'summary'].includes(analysis?.type) && !['label', 'original'].includes(analysis.sort)
+            || rebuild.source.sort?.column === rebuild.series[index]?.column
+    } : undefined;
+    return [{ trace: index + 1, ...chartFacts(args, meta) }];
 });
+const factTitle = draft => {
+    if (!draft) return undefined;
+    const title = draft.replace(/\p{Cc}/gu, ' ');
+    return title.length > 200 ? `${title.slice(0, 199)}…` : title;
+};
 const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Date() } = {}) => {
     const descriptor = {
         provider: {
@@ -1156,7 +1170,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
     const candidateText = (paths) => locale === 'ko'
         ? ` CSV 후보: ${paths.length ? paths.join(', ') : '(없음)'}. 후보의 path로 다시 호출하세요.`
         : ` CSV candidates: ${paths.length ? paths.join(', ') : '(none)'}. Call again with a candidate path.`;
-    const readDataset = async (rawPath, table) => {
+    const readDataset = async (rawPath, table, allowOverflow = false) => {
         let path = normalizeAgentPath(rawPath);
         const vault = plugin.app.vault;
         let file = vault.getAbstractFileByPath(path);
@@ -1176,7 +1190,14 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         try {
             const text = await plugin.app.vault.cachedRead(file);
             if (ext === 'md' && text.length > 5 * 1024 * 1024) throw new Error('Markdown must be at most 5 MiB.');
-            return { path, dataset: ext === 'csv' ? parseDataset(text) : tableDataset(text, table, locale) };
+            const dataset = ext === 'csv' ? parseDataset(text) : tableDataset(text, table, locale);
+            if (!allowOverflow && dataset.overflow) {
+                const { line, expected, actual } = dataset.overflow;
+                throw new Error(locale === 'ko'
+                    ? `표 ${dataset.table.index}의 ${line}줄에 칸이 ${actual}개인데 머리글은 ${expected}열입니다. 넘친 칸의 값이 빠지므로 계산하지 않았습니다. 칸 안의 | 는 \\| 로 적거나 열을 맞춘 뒤 다시 부르세요.`
+                    : `Line ${line} of table ${dataset.table.index} has ${actual} cells but the header has ${expected} columns. Nothing was calculated because the extra cells would be dropped. Escape | inside a cell as \\| or fix the columns, then call again.`);
+            }
+            return { path, dataset };
         }
         catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message + (ext === 'md' && /no pipe tables|파이프 표가 없습니다/.test(error.message) ? candidateText(csvCandidates(path, true)) : ''), true); }
     };
@@ -1223,10 +1244,45 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const found = await readNoteCharts(args.from_chart?.path);
         const block = chartAt(found, args.from_chart?.chart);
         let definition = closedChart(block);
-        try { definition = restyleChart(definition, args, locale); }
-        catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
         const provenance = extractProvenance(block.source);
         const { rebuild } = readRebuild(block.source, normalizeAgentPath, locale);
+        const notes = [];
+        let editedArgs = args, unit = '';
+        let replacement;
+        if (args.target !== undefined) {
+            const axis = rebuild?.type === 'barh' ? 'xaxis' : 'yaxis';
+            const axisTitle = definition.layout?.[axis]?.title;
+            const axisUnit = /\(([^()]+)\)$/.exec(typeof axisTitle === 'string' ? axisTitle : axisTitle?.text)?.[1];
+            const current = typeof definition.layout?.title === 'string' ? definition.layout.title : definition.layout?.title?.text;
+            const targetText = rebuild?.title_from === 'facts' && /(?:목표 (.+?) (?:대비|미달)|(?:below|vs) target (.+?) ·)/.exec(current);
+            const titleUnit = targetText ? parseCell(targetText[1] ?? targetText[2])?.unit : undefined;
+            const annotations = definition.layout?.annotations;
+            const units = new Set(rebuild?.unit !== undefined ? [rebuild.unit] : [axisUnit ?? titleUnit ?? '', '']);
+            if (rebuild?.unit === undefined && rebuild?.target && Array.isArray(annotations)) {
+                for (const annotation of annotations) {
+                    const value = /^(?:목표|Target) (.+)$/.exec(annotation?.text)?.[1];
+                    const cell = value ? parseCell(value) : null;
+                    if (cell && cell.value === rebuild.target.value) units.add(cell.unit);
+                }
+            }
+            replacement = findBuiltTarget(definition, rebuild, units);
+            unit = replacement?.unit ?? rebuild?.unit ?? axisUnit ?? titleUnit ?? '';
+            if (!replacement) notes.push(locale === 'ko' ? '옛 목표선이 남아 있을 수 있습니다.' : 'The old target line may still be present.');
+            if (args.title === undefined && rebuild?.title_from === 'facts' && rebuild.target && Number.isFinite(args.target?.value)) {
+                const oldFacts = factsFromDefinition(definition, rebuild.target, rebuild, unit).find(fact => fact.trace === (rebuild.target.series ?? 0) + 1);
+                if (oldFacts && ['ko', 'en'].some(lang => current === factTitle(titleDraft(oldFacts, lang)))) {
+                    const nextFacts = factsFromDefinition(definition, args.target, rebuild, unit).find(fact => fact.trace === (args.target.series ?? 0) + 1);
+                    const title = nextFacts && factTitle(titleDraft(nextFacts, locale));
+                    if (title) editedArgs = { ...args, title };
+                    else notes.push(locale === 'ko' ? '새 목표로 제목을 만들 수 없습니다. 제목을 확인하세요.' : 'Could not generate a title for the new target. Check the title.');
+                }
+            }
+            notes.push(locale === 'ko'
+                ? '차트 아래 사실 줄은 이전 목표 기준일 수 있습니다. factLines와 대조해 고치세요.'
+                : 'The fact lines below the chart may still use the previous target. Check them against factLines and update them.');
+        }
+        try { definition = restyleChart(definition, editedArgs, locale, { replacement, unit, previousStyle: rebuild?.style }); }
+        catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
         let recipe = '';
         if (rebuild) {
             let updated = { ...rebuild };
@@ -1241,13 +1297,13 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         }
         const body = [provenance && `${PROVENANCE_PREFIX} ${provenance}`, recipe, obsidian.stringifyYaml(definition).trimEnd()].filter(Boolean).join('\n');
         const chart = analyzeChart(body, locale, await chartValidator());
-        const facts = factsFromDefinition(definition, args.target);
+        const facts = factsFromDefinition(definition, args.target, args.target === undefined ? undefined : rebuild, unit);
         const ignoredArgs = Object.keys(args).filter(key => !['from_chart', 'style', 'target', 'title', 'caption'].includes(key));
         const text = [
             chart.problems.length
                 ? `${chart.problems.length} problem(s) found in the built chart:`
                 : locale === 'ko' ? '차트 블록을 바꾸고 검사했습니다.' : 'Edited and checked the chart block.',
-            ...problemLines(chart.problems), ...hintLines(chart, locale), ...adviceLines(chart.advice, locale)
+            ...problemLines(chart.problems), ...hintLines(chart, locale), ...adviceLines(chart.advice, locale), ...notes
         ].join('\n');
         const result = {
             content: [{ type: 'text', text }],
@@ -1267,23 +1323,33 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
     };
     const handlers = {
         eda_profile: async (args) => {
-            const { path, dataset } = await readDataset(args.path, args.table);
+            const { path, dataset } = await readDataset(args.path, args.table, true);
             const from = args.from === undefined ? 1 : args.from;
             if (!Number.isInteger(from) || from < 1 || from > dataset.headers.length) throw new AgentToolError('INVALID_ARGUMENT', 'from must identify a column, starting at 1.', true);
             const result = profile(dataset, from - 1);
-            if (dataset.table) result.table = dataset.table;
+            if (dataset.table) {
+                result.table = dataset.table;
+                result.rowIssueCount = dataset.irregularRows;
+                result.rowIssues = dataset.rowIssues;
+            }
             result.from = from;
             result.to = from + result.columns.length - 1;
             result.complete = result.to === result.columnCount;
             if (!result.complete) result.nextFrom = result.to + 1;
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
-            const text = locale === 'ko' ? `${prefix}: ${result.rowCount}행, ${result.columnCount}열. 열 ${result.from}~${result.to}을 반환했습니다.` : `${prefix}: ${result.rowCount} rows, ${result.columnCount} columns. Returned columns ${result.from}–${result.to}.`;
+            let text = locale === 'ko' ? `${prefix}: ${result.rowCount}행, ${result.columnCount}열. 열 ${result.from}~${result.to}을 반환했습니다.` : `${prefix}: ${result.rowCount} rows, ${result.columnCount} columns. Returned columns ${result.from}–${result.to}.`;
+            if (result.rowIssueCount) {
+                const details = result.rowIssues.map(({ line, expected, actual }) => locale === 'ko'
+                    ? `${line}줄 ${actual}칸(예상 ${expected}칸)`
+                    : `line ${line} has ${actual} cells (expected ${expected})`).join(', ');
+                text += locale === 'ko' ? `\n열 수가 맞지 않는 행 ${result.rowIssueCount}개. ${details}.` : `\n${result.rowIssueCount} rows have a different number of cells. ${details}.`;
+            }
             return { content: [{ type: 'text', text }], structuredContent: result, _meta: { 'dev.agentinterop/resource': { path } } };
         },
         eda_analyze: async (args) => {
             const { path, dataset } = await readDataset(args.path, args.table);
             let result;
-            try { result = analyze(dataset, args.analysis, locale); }
+            try { result = analyze(dataset, args.analysis, locale, { meanForPercent: true }); }
             catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
             if (dataset.table) result.table = dataset.table;
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
@@ -1294,14 +1360,14 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 if (result.groups.length) {
                     const isCompare = result.type === 'compare';
                     const isRef = isCompare && result.mode === 'reference';
-                    const field = !isCompare ? 'value' : isRef ? 'ratio' : 'difference';
+                    const field = !isCompare ? 'value' : isRef ? 'ratio' : result.rankedBy === 'rate' ? 'rate' : 'difference';
                     const chartType = isRef ? 'bar' : result.groups.length <= 7 ? 'bar' : 'barh';
                     result.chartArgs = {
                         type: chartType,
                         style: 'report',
-                        source: { path, ...(dataset.table ? { table: dataset.table.index } : {}), analysis: args.analysis },
+                        source: { path, ...(dataset.table ? { table: dataset.table.index } : {}), analysis: { ...args.analysis, function: result.function } },
                         series: [{ column: field }],
-                        ...(isRef ? { target: { value: 100 } } : {})
+                        ...(isRef && isTargetReference(result.columns[2]) ? { target: { value: 100 } } : {})
                     };
                     content[0].text += `\n${locale === 'ko' ? '이 결과를 차트로 그리려면 chartArgs를 그대로 build_chart에 주세요.' : 'To chart this result, pass chartArgs to build_chart as it is.'}`;
                 }
@@ -1317,18 +1383,18 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     }
                 }
             }
-            let chartableSummary = false;
+            let chartableSummary = false, summaryFunction;
             if (result.type === 'summary' && !result.unitMismatch) {
                 const unit = result.unit ?? result.units?.[result.columns[0]] ?? '';
-                const fn = args.analysis.function ?? defaultReduction(unit);
-                chartableSummary = (result.perColumn?.map(entry => entry.statistics) ?? [result.statistics]).some(stats => Number.isFinite(stats[fn]));
+                summaryFunction = args.analysis.function ?? defaultReduction(unit);
+                chartableSummary = (result.perColumn?.map(entry => entry.statistics) ?? [result.statistics]).some(stats => Number.isFinite(stats[summaryFunction]));
             }
             if (chartableSummary || (result.type === 'pivot' && result.chart.labels.length)) {
                 const spec = args.analysis;
                 const type = result.type === 'pivot' ? 'heatmap' : result.columns.length === 1 ? 'indicator' : 'bar';
                 result.chartArgs = {
                     type, style: 'report',
-                    source: { path, ...(dataset.table ? { table: dataset.table.index } : {}), analysis: { type: spec.type, columns: spec.columns, ...(spec.function !== undefined || result.type === 'pivot' ? { function: spec.function ?? result.function } : {}), ...(spec.filter !== undefined ? { filter: spec.filter } : {}) } },
+                    source: { path, ...(dataset.table ? { table: dataset.table.index } : {}), analysis: { type: spec.type, columns: spec.columns, function: result.function ?? summaryFunction, ...(spec.filter !== undefined ? { filter: spec.filter } : {}) } },
                     series: [{ column: 'value' }]
                 };
             }
@@ -1452,8 +1518,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const lines = factLines(facts, locale);
             if (titleFrom === 'facts' && !ignoreTitleFrom) {
                 if (!draft) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'facts로 만들 제목이 없습니다: 유효한 값이 없습니다. title을 주세요.' : 'No title template is available from facts. Supply a title.', true);
-                const title = draft.replace(/\p{Cc}/gu, ' ');
-                args.title = title.length > 200 ? `${title.slice(0, 199)}…` : title;
+                args.title = factTitle(draft);
                 definition = buildChartDefinition(args, { locale });
             }
             // Compact JSON keeps large raw bar arrays within the same result budget without dropping data points.

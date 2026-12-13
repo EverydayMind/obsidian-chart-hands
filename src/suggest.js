@@ -1,6 +1,7 @@
 import { analyze, compareNatural, compareText, parseCell, profile, selectRows } from './eda.js';
 import { periodKey } from './period.js';
 import { inspectColumn, periodHeader } from './column-roles.js';
+import { isTargetReference } from './chart-facts.js';
 
 export const SUGGEST_GOALS = ['trend', 'compare', 'rank', 'share', 'distribution', 'relationship', 'target', 'change', 'matrix'];
 
@@ -14,7 +15,10 @@ const ADDITIVE_UNITS = new Set([
 const KOREAN_NUMERALS = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
 const ENGLISH_NUMERALS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const NEGATION_RE = /(?:말|빼고|제외|않|없이)|\b(?:except|excluding|exclude|without|other\s+than|apart\s+from|not|omit|leave\s+out|skip)\b|n't\b/i;
-const METRIC_MASK_RE = /(?:집행률|달성률|비율|증가율|감소율)/g;
+const METRIC_MASK_RE = /(?:집행률|달성률|비율)/g;
+const CHANGE_RATE_RE = /증감률|증가율|감소율|성장률|신장률|\b(?:percent(?:age)?\s+change|growth\s+rate|rate\s+of\s+change)\b/i;
+const CHANGE_AMOUNT_RE = /증감액|증가액|감소액|증감\s*폭/;
+const PERCENT_UNITS = ['%', '%p', 'pp'];
 const DIRECTION_WORD_RE = /(?:기준|대비|비해|보다|앞|뒤|이전|이후|전년|작년|올해|금년)|\b(?:compared|against|relative|than|since|baseline|base|previous|prior|earlier|later|before|after|last\s+year|this\s+year)\b|\bfrom\b(?=[^,.;!?]*\bto\b)/i;
 const PRIOR_PERIOD_COMPARE_RE = /(?:전년\s*동기\s*대비|전년\s*대비|작년\s*대비|전월\s*대비|전기\s*대비)|\b(?:year[\s-]+over[\s-]+year|yoy|y\/y|month[\s-]+over[\s-]+month|mom|quarter[\s-]+over[\s-]+quarter|qoq|(?:from|over|versus|vs\.?|compared\s+(?:with|to)|against)\s+the\s+(?:previous|prior|last)\s+(?:year|month|quarter|period))\b/gi;
 const RELATIVE_PERIOD_RE = /(?:전년|작년|올해|금년)|\b(?:last\s+year|this\s+year|previous\s+year|prior\s+year)\b/i;
@@ -30,8 +34,8 @@ const POINT_LABEL_RE = /(?:점마다|점\s*이름|점\s*라벨|각\s*점에|이�
 const COUNT_REQUEST_RE = /(?:(?:^|[\s·/])(?:수|개수|갯수|건수)|(?:개수|갯수|건수))(?=$|[\s.,;:!?()[\]{}·/]|을|를|은|는|이|가|의|에|로|으로|와|과|및)|\b(?:count|counts|number\s+of|how\s+many)\b/i;
 
 const GOAL_KEYWORDS = [
-    ['target', [/계획 대비/, /예산 대비/, /목표/, /(?<![A-Za-z])target(?![A-Za-z])/i, /(?<![A-Za-z])plan(?![A-Za-z])/i]],
-    ['change', [/전년 대비/, /전년 동기/, /(?<![A-Za-z])year over year(?![A-Za-z])/i, /변화량/, /늘어난/, /줄어든/, /증감/, /증가/, /감소/, /(?<![A-Za-z])(?:change|increases?|decreases?|declines?|growth|drops?|rises?|gains?|falls?)(?![A-Za-z])/i]],
+    ['target', [/계획\s*대비/, /예산\s*대비/, /목표/, /(?<![A-Za-z])target(?![A-Za-z])/i, /(?<![A-Za-z])plan(?![A-Za-z])/i]],
+    ['change', [CHANGE_RATE_RE, /전년 대비/, /전년 동기/, /(?<![A-Za-z])year over year(?![A-Za-z])/i, /변화량/, /늘어난/, /줄어든/, /증감/, /증가/, /감소/, /(?<![A-Za-z])(?:change|increases?|decreases?|declines?|growth|drops?|rises?|gains?|falls?)(?![A-Za-z])/i]],
     ['rank', [/순위/, /랭킹/, /(?<![A-Za-z])(?:rank|ranking|ranked)(?![A-Za-z])/i]],
     ['share', [/구성비/, /비중/, /점유/, /차지/, /(?<![A-Za-z])(?:composition|share|proportion|breakdown)(?![A-Za-z])/i]],
     ['trend', [/(?<![A-Za-z])over time(?![A-Za-z])/i, /분기별/, /연도별/, /월별/, /주차별/, /주별/, /추이/, /추세/, /흐름/, /(?<![A-Za-z])(?:trend|monthly|quarterly|yearly|annual|weekly)(?![A-Za-z])/i]],
@@ -235,6 +239,21 @@ function matchGoalKeywords(request, cols = []) {
         if (matched.length) hits.set(goal, matched);
     }
     return hits;
+}
+
+function contrastColumns(request, cols) {
+    const marker = /대비/.exec(request);
+    if (!marker || /대비/.test(request.slice(marker.index + marker[0].length))) return null;
+    const before = request.slice(0, marker.index);
+    const after = request.slice(marker.index + marker[0].length);
+    const numeric = cols.filter(col => col.role === 'numeric');
+    const matching = (text, adjacent) => buildColumnSearchForms(numeric).filter(({ forms }) =>
+        forms.some(({ re }) => [...text.matchAll(re)].some(match => adjacent(text.slice(match.index + match[0].length)))));
+    const references = matching(before, suffix => /^[\s"'’”`]*$/.test(suffix));
+    if (references.length !== 1) return null;
+    const values = matching(after, () => true);
+    const reference = references[0].col.name;
+    return { reference, value: values.length === 1 && values[0].col.name !== reference ? values[0].col.name : null };
 }
 
 function buildColumnSearchForms(cols) {
@@ -756,6 +775,8 @@ export function parseRequest(request, cols, args, locale = 'ko') {
     // 3. H10: Shape, style, options, columns, and count inference.
     const { shape: shapeHint = null, unsupported: unsupportedShape = null } = parseShapeHint(request, cols);
     const mentionedCols = findMentionedColumns(request, cols);
+    const contrast = args.values === undefined && args.reference === undefined ? contrastColumns(request, cols) : null;
+    const changeRate = CHANGE_RATE_RE.test(maskLongerColumnHeads(request, cols));
     const mentionedNumeric = mentionedCols.filter(m => m.col.role === 'numeric');
     const mentionedCategory = mentionedCols.filter(m => m.col.role === 'category');
     const inferredStyle = PRINT_STYLE_RE.test(request) ? 'print' : SLIDES_STYLE_RE.test(request) ? 'slides' : 'report';
@@ -767,6 +788,10 @@ export function parseRequest(request, cols, args, locale = 'ko') {
     // 4. Goal parsing (S4 + S4' + R3 + H10 column masking + H10 shape/order fallback).
     if (!overridden.goal && !unsupportedShape) {
         const hits = matchGoalKeywords(request, cols);
+        if (contrast && !args.period && entries.period.status === 'unmatched') {
+            hits.delete('change');
+            hits.set('target', hits.get('target') ?? ['대비']);
+        }
         if (rankOverride) {
             if (!hits.has('rank')) hits.set('rank', [rankOverride.matched]);
             else hits.get('rank').push(rankOverride.matched);
@@ -795,6 +820,8 @@ export function parseRequest(request, cols, args, locale = 'ko') {
             const labelCol = args.label ? cols.find(c => c.name === args.label) : periodCols[0];
             let resolved = null;
             if (set.size === 2 && set.has('change') && set.has('compare') && hasTwoPeriods) resolved = 'change';
+            else if (changeRate && set.has('change') && set.has('rank') && goals.every(item => ['change', 'rank', 'compare'].includes(item))) resolved = 'change';
+            else if (set.size === 2 && set.has('target') && set.has('compare') && contrast) resolved = 'target';
             else if (set.size === 2 && set.has('rank') && set.has('compare')) resolved = 'rank';
             else if (set.size === 2 && set.has('trend') && set.has('compare') && labelCol?.role === 'period') resolved = 'trend';
             else if (set.size === 2 && set.has('matrix') && (set.has('trend') || set.has('compare'))) resolved = 'matrix';
@@ -887,6 +914,9 @@ export function parseRequest(request, cols, args, locale = 'ko') {
         shapeHint,
         unsupportedShape,
         mentionedCols,
+        contrast,
+        changeRate,
+        changeAmount: CHANGE_AMOUNT_RE.test(request),
         inferredFilter,
         countRequest,
         inferredStyle,
@@ -1144,6 +1174,9 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
 
         if (args.values) {
             valueCols = args.values.map(name => colByName.get(name));
+        } else if (g === 'target' && parsed.contrast) {
+            const value = colByName.get(parsed.contrast.value);
+            if (value) valueCols = [value];
         } else if (useShape && hint?.comboSeries?.length) {
             valueCols = hint.comboSeries.map(s => colByName.get(s.column)).filter(Boolean);
         } else if (useShape && mentionedNumericCols.length) {
@@ -1198,6 +1231,11 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
         }
 
         const addCandidate = (type, why, build, extra = {}) => {
+            const analysis = build?.source?.analysis;
+            const fn = analysis?.function ?? (analysis?.type === 'compare' || analysis?.type === 'aggregate' && analysis.columns.length === 2 ? 'sum' : undefined);
+            if (!localCandidates.length && ['sum', 'mean'].includes(fn)) {
+                why += fn === 'sum' ? t(locale, ' 집계 함수는 합계입니다.', ' Uses sum.') : t(locale, ' 집계 함수는 평균입니다.', ' Uses mean.');
+            }
             localCandidates.push({
                 type,
                 why,
@@ -1715,7 +1753,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
             else if (!valueCols.length) localNeeds.push('values');
             else {
                 const vc = valueCols[0];
-                const refCol = args.reference ? colByName.get(args.reference) : null;
+                const refCol = colByName.get(args.reference ?? parsed.contrast?.reference);
                 if (refCol) {
                     if (vc.unit !== refCol.unit) {
                         if (maybeFail(
@@ -1731,6 +1769,8 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
                         columns: [labelCol.name, vc.name, refCol.name],
                         ...(labelCol.distinct > 60 ? { limit: labelCol.distinct } : {})
                     };
+                    const ratioTarget = isTargetReference(refCol.name) ? { target: { value: 100 } } : {};
+                    const ratioWhy = t(locale, `${refCol.name} 대비 비율(%)을 보여줍니다.`, `Shows the ratio to ${refCol.name} (%).`);
                     if (hasDuplicates) {
                         if (labelCol.distinct > 100) {
                             localCautions.push(t(locale, `고유 범주가 ${labelCol.distinct}개라 analysis.limit 한도(100)를 넘습니다.`, `${labelCol.distinct} distinct categories exceed analysis.limit (100).`));
@@ -1741,13 +1781,13 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
                                 series: [{ column: 'value', kind: 'bar' }, { column: 'reference', kind: 'line' }],
                                 style
                             }, 'combo', 2, { includeTarget: false }));
-                            addCandidate('bar', t(locale, '기준 대비 달성률(%)을 목표선 100%와 함께 보여줍니다.', 'Shows achievement ratio (%) with a 100% target line.'), attachExtras({
+                            addCandidate('bar', ratioTarget.target ? t(locale, '기준 대비 달성률(%)을 목표선 100%와 함께 보여줍니다.', 'Shows achievement ratio (%) with a 100% target line.') : ratioWhy, attachExtras({
                                 type: 'bar',
                                 source: analysisSource(compareSpec),
                                 series: [{ column: 'ratio' }],
-                                target: { value: 100 },
+                                ...ratioTarget,
                                 style
-                            }, 'bar', 1, { includeTarget: false }));
+                            }, 'bar', 1));
                         }
                     } else if (rowCount > 200) {
                         localCautions.push(t(locale,
@@ -1762,13 +1802,13 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
                             style
                         }, 'combo', 2, { includeTarget: false }));
                         if (labelCol.distinct <= 100) {
-                            addCandidate('bar', t(locale, '기준 대비 비율(%)을 100% 목표선과 함께 보여줍니다.', 'Shows ratio to reference (%) with a 100% target line.'), attachExtras({
+                            addCandidate('bar', ratioTarget.target ? t(locale, '기준 대비 비율(%)을 100% 목표선과 함께 보여줍니다.', 'Shows ratio to reference (%) with a 100% target line.') : ratioWhy, attachExtras({
                                 type: 'bar',
                                 source: analysisSource(compareSpec),
                                 series: [{ column: 'ratio' }],
-                                target: { value: 100 },
+                                ...ratioTarget,
                                 style
-                            }, 'bar', 1, { includeTarget: false }));
+                            }, 'bar', 1));
                         }
                     }
                 } else {
@@ -1825,6 +1865,15 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
             else if (!valueCols.length) localNeeds.push('values');
             else {
                 const vc = valueCols[0];
+                const percentUnit = PERCENT_UNITS.includes(vc.unit);
+                const fields = parsed.changeRate && !percentUnit
+                    ? (parsed.changeAmount ? ['difference', 'rate'] : ['rate']) : ['difference'];
+                const fn = percentUnit ? 'mean' : 'sum';
+                if (parsed.changeRate && percentUnit) {
+                    localCautions.push(t(locale,
+                        '비율 값의 차이(%p)는 상대 변화율(%)과 다른 값입니다.',
+                        'Differences between percentages (percentage points) differ from relative changes (%).'));
+                }
                 const explicitPeriod = args.period;
                 const parsedPeriod = parsed.entries.period.status === 'applied' ? parsed.entries.period.value : null;
                 const pColName = explicitPeriod?.column ?? parsedPeriod?.column ?? (periodCols.length === 1 ? periodCols[0].name : null);
@@ -1855,27 +1904,32 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
                         localNotes.push(t(locale,
                             `비교할 두 기간을 지정하세요. 열 ${pCol.name} 고유값: ${periodValues.join(', ')}`,
                             `Specify two periods to compare. Distinct values in ${pCol.name}: ${periodValues.join(', ')}`));
-                        const fn = ['%', '%p', 'pp'].includes(vc.unit) ? 'mean' : 'sum';
-                        const preferred = (reqHighlight || fn !== 'sum' || ['%', '%p', 'pp'].includes(vc.unit)) ? 'barh' : 'waterfall';
+                        const preferred = reqHighlight || percentUnit || parsed.changeRate ? 'barh' : 'waterfall';
                         addCandidate(preferred, t(locale,
                             `두 기간(${pCol.name})의 증감을 ${preferred}로 비교합니다(base·target 필요).`,
                             `Compares period-over-period change on ${pCol.name} as ${preferred} (needs base and target).`), null, { needs: ['period.base', 'period.target'] });
                     } else {
-                        const fn = ['%', '%p', 'pp'].includes(vc.unit) ? 'mean' : 'sum';
-                        const probeSpec = {
+                        for (const field of fields) {
+                            addChangeCandidate(field, base, target);
+                        }
+                    }
+
+                    function addChangeCandidate(field, base, target) {
+                        const sort = parsed.changeRate ? parsed.rankOverride?.order ?? parsed.rankOrder?.order : undefined;
+                        const limit = parsed.changeRate ? parsed.rankOverride?.top : undefined;
+                        const spec = {
                             type: 'compare',
                             columns: [labelCol.name, vc.name],
                             period: { column: pCol.name, base, target },
                             function: fn,
-                            limit: 100
+                            ...(sort ? { sort } : {}),
+                            ...(field === 'rate' ? { rank_by: 'rate' } : {})
                         };
-                        const comp = analyze(filteredDataset, probeSpec, locale);
+                        const comp = analyze(filteredDataset, { ...spec, limit: 100 }, locale);
                         const compareSpec = {
-                            type: 'compare',
-                            columns: [labelCol.name, vc.name],
-                            period: { column: pCol.name, base, target },
-                            function: fn,
-                            ...(comp.groupCount > 60 && comp.groupCount <= 100 ? { limit: comp.groupCount } : {})
+                            ...spec,
+                            ...(limit !== undefined ? { limit }
+                                : comp.groupCount > 60 && comp.groupCount <= 100 ? { limit: comp.groupCount } : {})
                         };
 
                         // Resolve conditional decrease/increase highlight on final displayed set (S4').
@@ -1884,27 +1938,28 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
                             const shownLimit = compareSpec.limit ?? 60;
                             const displayed = comp.groups.slice(0, shownLimit);
                             const filtered = reqHighlight.kind === 'decrease'
-                                ? displayed.filter(gr => gr.difference !== null && gr.difference < 0).sort((a, b) => a.difference - b.difference || compareText(a.group, b.group))
-                                : displayed.filter(gr => gr.difference !== null && gr.difference > 0).sort((a, b) => b.difference - a.difference || compareText(a.group, b.group));
+                                ? displayed.filter(gr => gr[field] !== null && gr[field] < 0).sort((a, b) => a[field] - b[field] || compareText(a.group, b.group))
+                                : displayed.filter(gr => gr[field] !== null && gr[field] > 0).sort((a, b) => b[field] - a[field] || compareText(a.group, b.group));
                             const picked = filtered.slice(0, reqHighlight.count).map(gr => gr.group);
-                            parsed.entries.highlight.selected = picked.length;
+                            const first = field === fields[0];
+                            if (first) parsed.entries.highlight.selected = picked.length;
                             if (picked.length > 0) {
                                 resolvedHighlight = { labels: picked };
-                                parsed.entries.highlight.value = { labels: picked };
+                                if (first) parsed.entries.highlight.value = { labels: picked };
                             } else {
                                 resolvedHighlight = undefined;
-                                parsed.entries.highlight.value = { labels: [] };
-                                localNotes.push(t(locale,
+                                if (first) parsed.entries.highlight.value = { labels: [] };
+                                if (first) localNotes.push(t(locale,
                                     `${reqHighlight.kind === 'decrease' ? '감소' : '증가'}한 항목이 없어 강조를 넣지 않았습니다(selected: 0).`,
                                     `No ${reqHighlight.kind === 'decrease' ? 'decreasing' : 'increasing'} items found; highlight omitted (selected: 0).`));
                             }
                         }
 
-                        const canWaterfall = fn === 'sum' && !['%', '%p', 'pp'].includes(vc.unit) && !comp.truncated;
+                        const canWaterfall = fn === 'sum' && !parsed.changeRate && !comp.truncated;
                         const barhBuild = attachExtras({
                             type: 'barh',
                             source: analysisSource(compareSpec),
-                            series: [{ column: 'difference' }],
+                            series: [{ column: field }],
                             style
                         }, 'barh', 1, { highlight: resolvedHighlight });
                         const waterfallBuild = canWaterfall ? {
@@ -1914,7 +1969,13 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
                             style
                         } : null;
 
-                        if (resolvedHighlight) {
+                        if (field === 'rate') {
+                            const n = comp.zeroBaseCount ?? 0;
+                            const cautions = n ? [t(locale,
+                                `전체 공통 묶음 중 기준값이 0인 ${n}개의 증감률은 null입니다.`,
+                                `Change rates are null for ${n} common groups with a zero baseline.`)] : [];
+                            addCandidate('barh', t(locale, `${base}→${target} 증감률을 가로 막대로 보여줍니다.`, `Shows ${base}→${target} change rates as horizontal bars.`), barhBuild, { cautions });
+                        } else if (resolvedHighlight) {
                             addCandidate('barh', t(locale, `${base}→${target} 증감을 가로 막대로 보여주고 요청한 항목을 강조합니다.`, `Shows ${base}→${target} change as horizontal bars with highlight.`), barhBuild);
                             if (waterfallBuild) addCandidate('waterfall', t(locale, '강조 없이 전체 증감 합계를 폭포 차트로 보여줍니다.', 'Shows additive period change as a waterfall without highlight.'), waterfallBuild);
                         } else if (waterfallBuild) {

@@ -76,6 +76,42 @@ test('every authored Korean source literal is exercised by the Korean output fix
         getAbstractFileByPath: p => ({ path: p, extension: 'base' })
     } } }, 'ko');
     collect(await provider.callTool('eda_profile', { path: 'data.base' }));
+    const files = {
+        'ragged.md': '| name | value |\n|---|---|\n| A | 1 | 2 |',
+        'percent.csv': 'year,group,value\n2025,A,10%\n2026,A,20%',
+        'rates.csv': 'year,group,value\n2025,A,0\n2025,B,10\n2026,A,20\n2026,B,30',
+        'plan.csv': 'group,value,plan\nA,8,12\nB,20,10',
+        'plan-duplicate.csv': 'group,value,plan\nA,8,12\nA,10,12\nB,20,10',
+        'edit.md': ''
+    };
+    const localized = h.exports.createAgentProvider({ manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' }, app: { vault: {
+        getAbstractFileByPath: path => ({ path, extension: path.split('.').at(-1) }),
+        cachedRead: async file => files[file.path]
+    } } }, 'ko');
+    const call = async (name, args) => {
+        const result = await localized.callTool(name, args);
+        collect(result);
+        return result;
+    };
+    await call('eda_profile', { path: 'ragged.md' });
+    await call('eda_analyze', { path: 'ragged.md', analysis: { type: 'aggregate', columns: ['name', 'value'] } });
+    await call('eda_analyze', { path: 'percent.csv', analysis: { type: 'aggregate', columns: ['group', 'value'] } });
+    for (const path of ['percent.csv', 'rates.csv']) {
+        await call('suggest_chart', { path, request: '2025년 대비 2026년 증감률을 보여 줘' });
+    }
+    for (const path of ['plan.csv', 'plan-duplicate.csv']) {
+        await call('suggest_chart', { path, goal: 'target', values: ['value'], reference: 'plan' });
+    }
+    const original = await call('build_chart', {
+        type: 'combo', source: { path: 'plan.csv', labels: 'group' },
+        series: [{ column: 'value' }, { column: 'plan', kind: 'line' }], title_from: 'facts', target: { value: 100 }
+    });
+    const block = require('./helpers/chart-block').chartBlock(original).split('\n').slice(1, -1);
+    const chart = JSON.parse(block.filter(line => !line.startsWith('#')).join('\n'));
+    chart.data[1].y = [null, null];
+    files['edit.md'] = ['```plotly', ...block.filter(line => line.startsWith('#')), JSON.stringify(chart), '```'].join('\n');
+    const edited = await call('build_chart', { from_chart: { path: 'edit.md', chart: 1 }, target: { value: 90, series: 1 } });
+    assert.match(edited.content[0].text, /새 목표로 제목을 만들 수 없습니다/);
     const { parseDataset, resolveChartSource } = await import('../src/eda.js');
     try {
         resolveChartSource(parseDataset('name,x,y\nA,1,2\nB,2,3'), {

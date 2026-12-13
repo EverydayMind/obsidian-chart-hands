@@ -32,7 +32,7 @@ test('summarizes multiple columns independently and preserves the single-column 
     assert.equal(result.perColumn[1].statistics.sum, 2);
     const single = await call({ type: 'summary', columns: ['중국'], filter });
     const chartArgsFor = (type, columns, extra = {}) => ({ type, style: 'report',
-        source: { path: 'data.csv', analysis: { type: 'summary', columns, filter, ...extra } }, series: [{ column: 'value' }] });
+        source: { path: 'data.csv', analysis: { type: 'summary', columns, filter, function: 'mean', ...extra } }, series: [{ column: 'value' }] });
     assert.deepEqual(result.chartArgs, chartArgsFor('bar', columns));
     assert.deepEqual(single, { type: 'summary', columns: ['중국'], totalRows: 3, excludedRows: 0,
         matched: { 기간: { first: '2025', last: '2025', rows: 2 } }, shareOf: 'sum of the listed columns', unlistedNumericColumns: ['대만', '베트남', '미국', '일본', '기타', '기간'],
@@ -112,7 +112,7 @@ test('aggregate groups rows, reports shares, exclusions and changes, and reads g
         groups: [{ group: '서울', rows: 2, value: 2700, share: 0.9 }, { group: '부산', rows: 1, value: 300, share: 0.1 }],
         chart: { labels: ['서울', '부산'], values: [2700, 300] }, display: { value: ['2,700', '300'], share: ['90%', '10%'] },
         factLines: ['유효한 값이 없어 제외한 행: 2행 · 표시 2항목 중 유효 2항목', '최댓값: 서울 2,700 · 표시 2항목 중 유효 2항목', '최솟값: 부산 300 · 표시 2항목 중 유효 2항목'],
-        chartArgs: { type: 'bar', style: 'report', source: { path: 'data.csv', analysis: { type: 'aggregate', columns: ['region', 'amount'] } }, series: [{ column: 'value' }] } });
+        chartArgs: { type: 'bar', style: 'report', source: { path: 'data.csv', analysis: { type: 'aggregate', columns: ['region', 'amount'], function: 'sum' } }, series: [{ column: 'value' }] } });
     const trend = await provider(csv).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'aggregate', columns: ['quarter', 'amount'], function: 'sum', sort: 'label', limit: 1 } });
     assert.deepEqual(trend.structuredContent.groups, [{ group: 'Q1', rows: 2, value: 1500, share: 1500 / 3010, change: null, changeRate: null }]);
     assert.equal(trend.structuredContent.truncated, true);
@@ -293,7 +293,7 @@ test('F4: eda_analyze aggregate and compare return runnable chartArgs for build_
         assert.equal(chartArgs.type, expectedType, label);
         assert.equal(chartArgs.style, 'report', label);
         assert.deepEqual(chartArgs.series, [{ column: expectedCol }], label);
-        assert.deepEqual(chartArgs.source.analysis, analysis, label);
+        assert.deepEqual(chartArgs.source.analysis, { ...analysis, function: 'sum' }, label);
         if (table) assert.equal(chartArgs.source.table, table, label);
         if (expectedTarget) assert.deepEqual(chartArgs.target, expectedTarget, label);
         const built = await pKo.callTool('build_chart', chartArgs);

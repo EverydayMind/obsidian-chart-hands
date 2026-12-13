@@ -272,7 +272,7 @@ test('E1-E5 & E7-E8: 22 English request examples from §15.4', async () => {
         assert.equal(sc.candidates.length, 3);
         const first = sc.candidates[0];
         assert.equal(first.type, 'bar');
-        assert.equal(first.why, 'Compares 2025 and 2026 side by side for each category.');
+        assert.equal(first.why, 'Compares 2025 and 2026 side by side for each category. Uses mean.');
         assert.deepEqual(first.build.source.analysis, {
             type: 'compare',
             columns: ['department', 'amount'],
@@ -349,7 +349,7 @@ test('E7 & E8 edge cases: month-name period role, compare without period caution
         goal: 'compare',
         period: { column: 'year', base: '2025', target: '2026' }
     })).structuredContent;
-    assert.equal(koRes.candidates[0].why, '2025·2026 두 기간을 범주별로 나란히 비교합니다.');
+    assert.equal(koRes.candidates[0].why, '2025·2026 두 기간을 범주별로 나란히 비교합니다. 집계 함수는 평균입니다.');
 
     // Number-first English rank quantity + pp mean aggregation
     const ppCsv = 'department,year,margin\nSales,2025,10 pp\nSales,2026,12 pp\nOps,2025,8 pp\nOps,2026,9 pp';
