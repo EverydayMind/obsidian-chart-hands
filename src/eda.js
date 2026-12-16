@@ -186,7 +186,7 @@ function aggregate(dataset, spec, locale, forChart, meanForPercent) {
     if (!Number.isInteger(limit) || limit < 1 || limit > AGGREGATE_MAX_LIMIT) throw edaError(locale,
         `analysis.limit은 1~${AGGREGATE_MAX_LIMIT}의 정수여야 합니다.`,
         `analysis.limit must be an integer from 1 to ${AGGREGATE_MAX_LIMIT}.`);
-    const gi = indexOf(dataset, cols[0]), vi = cols.length === 2 ? indexOf(dataset, cols[1]) : -1;
+    const gi = indexOf(dataset, cols[0], locale), vi = cols.length === 2 ? indexOf(dataset, cols[1], locale) : -1;
     const facts = fn === 'count' ? null : checkedFacts(dataset.rows.filter(row => !missing(row[gi])), vi, cols[1], locale);
     const meanNote = percentMeanNote(spec, facts?.units[0], locale, meanForPercent);
     if (meanNote) fn = 'mean';
@@ -398,7 +398,7 @@ export function selectRows(dataset, filter, locale = 'en', filterName = 'analysi
             }
             if (!ops.includes(condition.op)) throw new Error(`${where} has unknown op: ${condition.op}; allowed: ${ops.join(', ')}.`);
             if (typeof condition.value !== 'string') throw new Error(`${where} value must be a string.`);
-            return { ...condition, index: indexOf(dataset, condition.column) };
+            return { ...condition, index: indexOf(dataset, condition.column, locale) };
         });
         conditions.forEach(({ index, op, value }, i) => {
             const target = parseCell(value);
@@ -469,7 +469,7 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', mean
     });
     const selected = selectRows(dataset, spec.filter, locale, `${path}.filter`);
     const matched = Object.fromEntries((spec.filter ?? []).map(({ column }) => {
-        const i = indexOf(dataset, column);
+        const i = indexOf(dataset, column, locale);
         return [column, selected.length ? { first: selected[0].row[i], last: selected.at(-1).row[i], rows: selected.length } : { rows: 0 }];
     }));
     let result;
@@ -695,6 +695,8 @@ function rawSourceShapeError(dataset, args, locale, role, { points, needsLabels 
 export function validateChartSource(args, locale = 'ko') {
     checkSeriesInputs(args.series, locale);
     const fail = (ko, en) => { throw new Error(locale === 'ko' ? ko : en); };
+    const errors = [];
+    const collect = (ko, en) => errors.push(locale === 'ko' ? ko : en);
     const source = args.source;
     const hasAnalysis = Boolean(source && typeof source === 'object' && !Array.isArray(source) && Object.hasOwn(source, 'analysis'));
     if (!source || typeof source !== 'object' || Array.isArray(source) || typeof source.path !== 'string' || !source.path.trim() || Object.keys(source).some(k => !['path', 'table', 'labels', 'x', 'filter', 'sort', 'limit', 'analysis'].includes(k))) {
@@ -708,24 +710,25 @@ export function validateChartSource(args, locale = 'ko') {
         const forbidden = ['labels', 'x', 'sort', 'limit', 'filter'].filter(k => Object.hasOwn(source, k));
         if (forbidden.length) {
             const example = analysisSourceExample(args, locale).text;
-            if (['summary', 'pivot'].includes(source.analysis?.type)) fail(
+            if (['summary', 'pivot'].includes(source.analysis?.type)) collect(
                 `source.${forbidden.join(', source.')}: source.analysis를 쓸 때는 source.analysis.filter에 조건을 주세요. 예: ${example}`,
                 `source.${forbidden.join(', source.')}: with source.analysis, put the filter in source.analysis.filter. Example: ${example}`);
-            fail(
+            else collect(
                 `source.analysis와 함께 쓸 수 없는 source 키: ${forbidden.join(', ')}. 범주는 분석 결과의 그룹에서 오고, filter·sort·limit은 analysis 안에 씁니다. 예: ${example}`,
                 `source keys cannot be combined with source.analysis: ${forbidden.join(', ')}. Categories come from the analysis groups; put filter, sort and limit inside analysis. Example: ${example}`
             );
         }
     }
-    if (source.sort !== undefined && (!source.sort || typeof source.sort !== 'object' || Array.isArray(source.sort) || typeof source.sort.column !== 'string' || !source.sort.column || Object.keys(source.sort).some(k => !['column', 'order'].includes(k)) || (source.sort.order !== undefined && !['desc', 'asc'].includes(source.sort.order)))) fail('source.sort는 column과 선택적 order(desc 또는 asc)가 필요합니다.', 'source.sort requires column and an optional order (desc or asc).');
-    if (source.limit !== undefined && (!Number.isInteger(source.limit) || source.limit < 1 || source.limit > 200)) fail('source.limit은 1~200의 정수여야 합니다.', 'source.limit must be an integer from 1 to 200.');
+    if (source.sort !== undefined && (!source.sort || typeof source.sort !== 'object' || Array.isArray(source.sort) || typeof source.sort.column !== 'string' || !source.sort.column || Object.keys(source.sort).some(k => !['column', 'order'].includes(k)) || (source.sort.order !== undefined && !['desc', 'asc'].includes(source.sort.order)))) collect('source.sort는 column과 선택적 order(desc 또는 asc)가 필요합니다.', 'source.sort requires column and an optional order (desc or asc).');
+    if (source.limit !== undefined && (!Number.isInteger(source.limit) || source.limit < 1 || source.limit > 200)) collect('source.limit은 1~200의 정수여야 합니다.', 'source.limit must be an integer from 1 to 200.');
     if (hasAnalysis && (Object.hasOwn(args, 'labels') || !Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || typeof s !== 'object' || ['values', 'x', 'size'].some(k => Object.hasOwn(s, k))))) {
         const { fields, text } = analysisSourceExample(args, locale);
-        fail(
+        collect(
             `범주는 분석 결과에서 오므로 labels를 주지 말고 series[].column에 분석 결과 필드(${fields.join(', ')})를 주세요. 예: ${text}`,
             `Categories come from the analysis result; omit labels and provide an analysis result field (${fields.join(', ')}) in series[].column. Example: ${text}`
         );
     }
+    if (errors.length) throw new Error(errors.slice(0, 10).join('\n'));
     return source;
 }
 
@@ -1066,7 +1069,7 @@ function analyzeSelected(dataset, spec, locale, { selected, fullDataset = datase
     if (spec.bins !== undefined && (spec.type !== 'histogram' || !Number.isInteger(spec.bins) || spec.bins < 1 || spec.bins > 50)) throw edaError(locale,
         'histogram bins는 1~50의 정수여야 합니다.',
         'Histogram bins must be an integer from 1 to 50.');
-    const indexes = cols.map(c => indexOf(dataset, c));
+    const indexes = cols.map(c => indexOf(dataset, c, locale));
     const facts = indexes.map((index, i) => checkedFacts(dataset.rows, index, cols[i], locale));
     if (spec.type === 'summary' && cols.length > 1) {
         const rowItems = selected ?? dataset.rows.map((row, i) => ({ row, rowNumber: i + 1, ...(dataset.lines ? { line: dataset.lines[i] } : {}) }));

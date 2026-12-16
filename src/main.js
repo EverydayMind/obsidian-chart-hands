@@ -1355,6 +1355,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
             const text = locale === 'ko' ? `${prefix}: ${result.type} 분석, 전체 ${result.totalRows}행 중 ${result.filteredRows ?? result.totalRows}행을 선택했습니다.` : `${prefix}: ${result.type} analysis selected ${result.filteredRows ?? result.totalRows} of ${result.totalRows} rows.`;
             const content = [{ type: 'text', text }];
+            if (result.type === 'compare' && args.analysis.rank_by && args.analysis.rank_by !== result.rankedBy) {
+                content[0].text += locale === 'ko' ? `\nrank_by 요청 ${args.analysis.rank_by} → 적용 ${result.rankedBy} (${result.mode === 'period' ? '기간 비교' : '기준값 비교'}).` : `\nrank_by requested ${args.analysis.rank_by} → applied ${result.rankedBy} (${result.mode} comparison).`;
+            }
             if (['aggregate', 'compare'].includes(result.type)) {
                 Object.assign(result, analysisPresentation(result, locale));
                 if (result.groups.length) {
@@ -1400,10 +1403,13 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             if (result.type === 'summary' && resultLength(content, result) > DATA_RESULT_CHARS) {
                 const statsList = result.perColumn ? result.perColumn.map(entry => entry.statistics) : [result.statistics];
+                let droppedLabels = false;
                 for (const stats of statsList) {
+                    if (stats?.minAt?.label || stats?.maxAt?.label) droppedLabels = true;
                     if (stats?.minAt && Object.hasOwn(stats.minAt, 'label')) delete stats.minAt.label;
                     if (stats?.maxAt && Object.hasOwn(stats.maxAt, 'label')) delete stats.maxAt.label;
                 }
+                if (droppedLabels) content[0].text += locale === 'ko' ? '\n결과 크기 한도로 minAt·maxAt의 label을 생략했습니다.' : '\nOmitted minAt and maxAt labels due to the result size limit.';
                 if (resultLength(content, result) > DATA_RESULT_CHARS) {
                     let droppedExtremes = false;
                     for (const stats of statsList) {
@@ -1411,6 +1417,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                         if (stats && Object.hasOwn(stats, 'maxAt')) { delete stats.maxAt; droppedExtremes = true; }
                     }
                     if (droppedExtremes) {
+                        if (droppedLabels) content[0].text = content[0].text.slice(0, content[0].text.lastIndexOf('\n'));
+                        content[0].text += locale === 'ko' ? '\n결과 크기 한도로 minAt·maxAt을 생략했습니다.' : '\nOmitted minAt and maxAt due to the result size limit.';
                         const omitNote = locale === 'ko'
                             ? '결과 크기 한도로 minAt·maxAt을 생략했습니다.'
                             : 'Omitted minAt and maxAt to stay within the result size limit.';
@@ -1451,6 +1459,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             let factsMeta;
             let normalizedArgs;
             let resolvedBasename;
+            let rankNote;
             let limitArg = 'labels·series';
             const validationArgs = args.source && Array.isArray(args.series)
                 ? { ...args, series: args.series.map(s => isRecord(s) ? { ...s, sizeColumn: undefined } : s) }
@@ -1475,6 +1484,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     throw toolError;
                 }
                 normalizedArgs = args.normalizedArgs;
+                const requestedRank = requestedSource.analysis?.rank_by;
+                if (args.analysisResult?.type === 'compare' && requestedRank && requestedRank !== args.analysisResult.rankedBy) {
+                    const applied = args.analysisResult.rankedBy;
+                    rankNote = locale === 'ko' ? `rank_by 요청 ${requestedRank} → 적용 ${applied} (${args.analysisResult.mode === 'period' ? '기간 비교' : '기준값 비교'}).` : `rank_by requested ${requestedRank} → applied ${applied} (${args.analysisResult.mode} comparison).`;
+                }
                 const matrix = ['summary', 'pivot'].includes(args.analysisResult?.type);
                 limitArg = args.analysisResult ? matrix ? 'source.analysis.filter' : 'source.analysis.limit' : 'source.limit';
                 factsMeta = {
@@ -1558,6 +1572,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 ...problemLines(chart.problems),
                 ...adviceLines(chart.advice, locale),
                 ...notes,
+                ...(rankNote ? [rankNote] : []),
+                ...(normalizedArgs?.includes('source.x → source.labels') ? [locale === 'ko' ? 'source.x 요청 → source.labels 적용 (범주 열 별칭).' : 'source.x requested → source.labels applied (category column alias).'] : []),
                 ...(ignoredArgs.length ? [`${locale === 'ko' ? '쓰이지 않아 무시한 인자' : 'Ignored unused arguments'}: ${ignoredArgs.join(', ')}`] : []),
                 ...(staticBlock
                     ? [locale === 'ko'
@@ -1569,8 +1585,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 ...lines,
                 // G4 (0.11.2): an explicit next action; without it small models showed the chart in the reply and stopped.
                 locale === 'ko'
-                    ? '다음 단계: 노트에 넣으라는 요청이면 편집 도구로 reportSnippet(또는 block)을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다.'
-                    : 'Next: if the user asked for the chart in a note, insert reportSnippet (or block) into that note with an edit tool; a chart shown only in the reply is not saved.'
+                    ? '다음 단계: 노트에 넣으라는 요청이면 편집 도구로 reportSnippet을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다.'
+                    : 'Next: if the user asked for the chart in a note, insert reportSnippet into that note with an edit tool; a chart shown only in the reply is not saved.'
             ].join('\n');
             let block = `\`\`\`plotly\n${yaml}\n\`\`\``;
             const sourcePrefix = locale === 'ko' ? '자료: ' : 'Source: ';
@@ -1589,6 +1605,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             if (resultLength(result.content, result.structuredContent) > DATA_RESULT_CHARS) {
                 if (source?.analysis?.type === 'pivot') throw new AgentToolError('RESULT_TOO_LARGE', pivotSizeError('source.analysis.filter', locale), true);
+                result.content[0].text = result.content[0].text.replace('reportSnippet을 그 노트에', 'block을 그 노트에').replace('insert reportSnippet into that note', 'insert block into that note');
                 delete result.structuredContent.reportSnippet;
                 Object.assign(result.structuredContent, { block, snippetOmitted: 'too_long' });
                 result.content[0].text += `\n${block}`;

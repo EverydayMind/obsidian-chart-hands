@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import { periodKey } from '../src/period.js';
 import { analyze, parseDataset } from '../src/eda.js';
 
+test('column errors follow the requested locale without changing valid analysis', () => {
+    const ds = parseDataset('group,value\nA,2\nB,3');
+    const valid = { type: 'aggregate', columns: ['group', 'value'] };
+    assert.deepEqual(analyze(ds, valid, 'ko').groups, analyze(ds, valid, 'en').groups);
+    for (const type of ['aggregate', 'summary']) {
+        const columns = type === 'aggregate' ? ['group', 'missing'] : ['missing'];
+        assert.throws(() => analyze(ds, { type, columns }, 'ko'), /모르는 열/);
+        assert.throws(() => analyze(ds, { type, columns }, 'en'), /Unknown column/);
+    }
+});
+
 test('period keys normalize valid calendar forms', () => {
     for (const [key, values] of Object.entries({ Y2026: ['2026'], 'M2026-01': ['2026-01', '2026-1', '2026.1', '2026.01', '2026/01', '2026년 1월', '2026년1월'], 'D2026-01-05': ['2026-01-05', '2026.1.5', '2026/01/05', '2026년 1월 5일'], 'Q2026-1': ['2026 Q1', '2026-Q1', '2026Q1', '2026년 1분기', 'Q1 2026'], 'Q?-1': ['Q1', '1분기'], 'M?-01': ['1월'], 'H2026-1': ['2026 상반기', '2026년 상반기'], 'H?-2': ['하반기'] })) for (const value of values) assert.equal(periodKey(value), key);
     assert.notEqual(periodKey('2026.1'), periodKey('2026.10'));
@@ -41,4 +52,10 @@ test('reference comparison excludes incomplete pairs and checks units', () => {
     assert.equal(r.rankedBy, 'ratio'); assert.equal(r.differenceUnit, '%p'); assert.equal(r.excludedRows, 2); assert.equal(r.groups.at(-1).ratio, null); assert.ok(r.notes.length);
     assert.throws(() => analyze(parseDataset('g,v,r\nA,1원,2명'), spec, 'en'), /different units/);
     assert.ok(analyze(ds, { type: 'aggregate', columns: ['g', 'v'] }, 'en').notes.length);
+});
+
+test('compare keeps the same calculations when relative ranking is normalized', () => {
+    const ds = parseDataset('group,value,reference\nA,2,4\nB,6,3');
+    const base = { type: 'compare', columns: ['group', 'value', 'reference'] };
+    assert.deepEqual(analyze(ds, { ...base, rank_by: 'rate' }, 'en'), analyze(ds, { ...base, rank_by: 'ratio' }, 'en'));
 });

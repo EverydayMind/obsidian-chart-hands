@@ -479,6 +479,9 @@ test('WP-3: summary reports minAt and maxAt with rowNumber, line, label priority
     assert.equal(step1Res.structuredContent.perColumn[0].statistics.minAt.rowNumber, 1);
     assert.equal(step1Res.structuredContent.perColumn[0].statistics.minAt.label, undefined);
     assert.equal(step1Res.structuredContent.note, undefined);
+    assert.match(step1Res.content[0].text, /label/);
+    assert.ok(sizeOf(step1Res) - ('\n'+step1Res.content[0].text.split('\n').at(-1)).length > 8000);
+    assert.ok(step1Res.content[0].text.split('\n').at(-1).length <= 80);
 
     // Step 2: still over 15,000 without labels, drops minAt/maxAt and adds note (preserving existing note if function was passed)
     const step2 = makeWideCsv(91, 95, 100);
@@ -486,6 +489,10 @@ test('WP-3: summary reports minAt and maxAt with rowNumber, line, label priority
     for (const locale of ['ko', 'en']) {
         const step2Res = await provider(step2.csv, locale).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: step2.valCols, filter: step2Filter, function: 'sum' } });
         assert.equal(step2Res.isError, undefined);
+        assert.match(step2Res.content[0].text, /minAt/);
+        assert.doesNotMatch(step2Res.content[0].text, /labels|label/);
+        assert.ok(sizeOf(step2Res) - ('\n'+step2Res.content[0].text.split('\n').at(-1)).length > 8000);
+        assert.ok(step2Res.content[0].text.split('\n').at(-1).length <= 80);
         assert.equal(step2Res.structuredContent.perColumn[0].statistics.minAt, undefined);
         assert.equal(step2Res.structuredContent.perColumn[0].statistics.maxAt, undefined);
         assert.match(step2Res.structuredContent.note, locale === 'ko'
@@ -494,5 +501,14 @@ test('WP-3: summary reports minAt and maxAt with rowNumber, line, label priority
         assert.match(step2Res.structuredContent.note, locale === 'ko'
             ? /function을 생략할 수 있습니다\./
             : /function is not needed\./);
+    }
+});
+
+test('CHT-08 collects independent source conflicts without changing valid calls', async () => {
+    const { validateChartSource } = await import('../src/eda.js');
+    for (const locale of ['ko', 'en']) {
+        const valid = { type: 'bar', source: { path: 'data.csv', analysis: { type: 'summary', columns: ['x'] } }, series: [{ column: 'value' }] };
+        assert.deepEqual(validateChartSource(valid, locale), valid.source);
+        assert.throws(() => validateChartSource({ ...valid, source: { ...valid.source, filter: [], limit: 201, sort: {} }, labels: ['x'] }, locale), e => /source\.filter/.test(e.message) && /source\.limit/.test(e.message) && /source\.sort/.test(e.message) && /series\[\]\.column/.test(e.message));
     }
 });

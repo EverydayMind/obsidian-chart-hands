@@ -61,8 +61,19 @@ export function dropIgnoredKinds(args, ignored) {
 export function validateBuildArgs(args, locale = 'ko') {
     const { type } = args;
     const series = Array.isArray(args.series) ? args.series : [];
-    const error = (ko, en) => fail(locale === 'ko' ? ko : en);
-    const reject = (key, allowed) => error(`${key}은 ${allowed}에만 쓸 수 있습니다. 해당 유형으로 바꾸거나 인자를 빼세요.`, `${key} is only supported for ${allowed}; change the type or omit it.`);
+    const text = (ko, en) => (locale === 'ko' ? ko : en);
+    const domainErrors = [];
+    // Collected rejections come first, so the first reported problem stays the one reported before they were collected.
+    const joined = (messages) => {
+        const shown = messages.slice(0, 10);
+        const message = shown.join('\n');
+        return messages.length > shown.length || message.length > 1950
+            ? `${message.slice(0, 1900)}\n${text(`문제 ${messages.length}개 중 일부`, `Some of ${messages.length} problems`)}`
+            : message;
+    };
+    const stop = (message) => fail(joined([...domainErrors, message]));
+    const error = (ko, en) => stop(text(ko, en));
+    const reject = (key, allowed) => { domainErrors.push(text(`${key}은 ${allowed}에만 쓸 수 있습니다. 해당 유형으로 바꾸거나 인자를 빼세요.`, `${key} is only supported for ${allowed}; change the type or omit it.`)); };
     checkSeriesInputs(series, locale);
     if (PER_LABEL.includes(type) && Array.isArray(args.labels)) checkDuplicateLabels(args.labels, locale);
     if (args.style !== undefined && !['clean', 'plain', 'report', 'print', 'slides'].includes(args.style)) reject('style', 'clean, plain, report, print, slides');
@@ -97,9 +108,9 @@ export function validateBuildArgs(args, locale = 'ko') {
         if (!['line', 'area', 'bar', 'barh', 'combo', 'indicator'].includes(type)) reject('target', 'line, area, bar, barh, combo, indicator');
         const t = args.target;
         if (!t || typeof t !== 'object' || Array.isArray(t) || Object.keys(t).some(k => !['value', 'label', 'series'].includes(k)) || !Number.isFinite(t.value) || t.label !== undefined && (typeof t.label !== 'string' || t.label.length > 100 || /\p{Cc}/u.test(t.label)) || t.series !== undefined && (!Number.isInteger(t.series) || t.series < 0 || t.series >= series.length) || series.some(s => s?.secondary) && t.series === undefined) error('target의 값 또는 계열이 잘못되었습니다. 보조축이 있으면 target.series를 지정하세요.', 'Invalid target value or series; specify target.series when a secondary axis is present.');
-        if (type === 'indicator' && (t.series ?? 0) !== 0) fail('target.series must be 0 for indicator.');
+        if (type === 'indicator' && (t.series ?? 0) !== 0) stop('target.series must be 0 for indicator.');
         const reference = series[0]?.values?.[1];
-        if (type === 'indicator' && reference != null && reference !== t.value) fail('target.value and series[0].values[1] must agree. Supply one reference value.');
+        if (type === 'indicator' && reference != null && reference !== t.value) stop('target.value and series[0].values[1] must agree. Supply one reference value.');
     }
     if (args.highlight !== undefined && !expandsSeries) {
         const h = args.highlight, keys = h && typeof h === 'object' && !Array.isArray(h) ? Object.keys(h) : [];
@@ -117,6 +128,7 @@ export function validateBuildArgs(args, locale = 'ko') {
         }
         if (['below_target', 'above_target'].includes(k) && (args.target.series ?? 0) !== bar) error('목표를 단 계열과 강조할 막대 계열이 다릅니다.', 'The target series differs from the highlighted bar series.');
     }
+    if (domainErrors.length) fail(joined(domainErrors));
     return ignored;
 }
 export function checkDuplicateLabels(labels, locale = 'ko') {

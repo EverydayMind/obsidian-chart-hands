@@ -239,6 +239,7 @@ test('K10 puts the provenance block only in the report snippet when it fits', as
     const result = await provider('group,value\nA,2억원\nB,1억원').callTool('build_chart', { ...raw('group'), style: 'report' });
     const { reportSnippet, block, factLines } = result.structuredContent;
     assert.equal(block, undefined);
+    assert.match(result.content[0].text, /reportSnippet/);
     assert.doesNotMatch(result.content[0].text, /```/);
     assert.match(reportSnippet, /^```plotly\n# chart-hands source:/);
     assert.ok(reportSnippet.endsWith('\n\n자료: data.csv · 2행'));
@@ -254,6 +255,8 @@ test('K10 uses block fallback when the snippet exceeds the host merge budget', a
     const { block, snippetOmitted, reportSnippet, ...fields } = result.structuredContent;
     assert.equal(snippetOmitted, 'too_long');
     assert.equal(reportSnippet, undefined);
+    assert.match(result.content[0].text, /block/);
+    assert.doesNotMatch(result.content[0].text, /reportSnippet/);
     assert.ok(result.content[0].text.endsWith(`\n${block}`));
     assert.ok(mergedLength(result) <= DATA_RESULT_CHARS);
     const caption = `자료: data.csv · 2행 · compare group value sum ${base}→${target}`;
@@ -287,7 +290,7 @@ test('K10 rejects both oversized forms with the applicable limit and true merged
         'Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.',
         'HWPX·PPTX로 내보낼 때만 정적 블록이 필요합니다: JSON이 2,000자를 넘습니다. labels·series 값 개수를 줄이세요.',
         ...lines,
-        '다음 단계: 노트에 넣으라는 요청이면 편집 도구로 reportSnippet(또는 block)을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다.',
+        '다음 단계: 노트에 넣으라는 요청이면 편집 도구로 block을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다.',
         block
     ].join('\n') }];
     const structuredContent = { valid: true, problems: 0, staticBlockMissing: 'too_long', facts, titleDraft: titleDraft(facts), factLines: lines, block, snippetOmitted: 'too_long' };
@@ -349,4 +352,33 @@ test('EDA size policy rejects an oversized group table with analysis.limit guida
     assert.equal(result.isError, true);
     assert.equal(result.structuredContent.code, 'RESULT_TOO_LARGE');
     assert.match(result.content[0].text, /analysis\.limit/);
+});
+
+test('CHT-03 reports both compare substitutions and preserves calculations', async () => {
+    const csv = 'group,value,reference,year\nA,10,8,2025\nA,20,9,2026\nB,30,10,2025\nB,40,20,2026';
+    for (const locale of ['ko', 'en']) {
+        const p = provider(csv, locale);
+        for (const [analysis, requested, applied] of [
+            [{ ...period }, 'ratio', 'rate'],
+            [{ type: 'compare', columns: ['group', 'value', 'reference'] }, 'rate', 'ratio']
+        ]) {
+            const changed = { ...analysis, rank_by: requested };
+            const normal = { ...analysis, rank_by: applied };
+            const actual = await p.callTool('eda_analyze', { path: 'data.csv', analysis: changed });
+            const expected = await p.callTool('eda_analyze', { path: 'data.csv', analysis: normal });
+            assert.deepEqual(plain(actual.structuredContent.groups), plain(expected.structuredContent.groups));
+            assert.deepEqual(plain(actual.structuredContent.chart), plain(expected.structuredContent.chart));
+            assert.match(actual.content[0].text, new RegExp(`rank_by.*${requested}.*${applied}`));
+            assert.doesNotMatch(expected.content[0].text, /rank_by/);
+            const chart = await p.callTool('build_chart', analysisChart(changed, applied));
+            assert.match(chart.content[0].text, new RegExp(`rank_by.*${requested}.*${applied}`));
+            assert.ok(mergedLength(actual) < 8000);
+            assert.ok(mergedLength(chart) < 8000);
+        }
+        const aliasProvider = provider('group,value\nA,1\nB,2', locale);
+        const alias = await aliasProvider.callTool('build_chart', { type: 'bar', source: { path: 'data.csv', x: 'group' }, series: [{ column: 'value' }] });
+        assert.match(alias.content[0].text, /source\.x.*source\.labels/);
+        const explicit = await aliasProvider.callTool('build_chart', raw('group'));
+        assert.doesNotMatch(explicit.content[0].text, /source\.x.*source\.labels/);
+    }
 });

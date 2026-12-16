@@ -277,3 +277,14 @@ test('WP-8: same-type kind is ignored for line/bar/area, stripped from rebuild a
     assert.equal(combo.structuredContent.ignoredArgs, undefined);
     assert.deepEqual(blockData(combo).data.map(t => t.type), ['bar', 'scatter', 'scatter']);
 });
+
+test('CHT-08 collects type conflicts and retains late rejection decisions', () => {
+    for (const locale of ['ko', 'en']) {
+        assert.deepEqual(validateBuildArgs({ type: 'bar', labels: ['A'], series: [{ values: [1] }] }, locale), []);
+        assert.throws(() => validateBuildArgs({ type: 'line', parents: [], bins: 2, series: [{ values: [1] }] }, locale), e => /parents/.test(e.message) && /bins/.test(e.message));
+        assert.throws(() => validateBuildArgs({ type: 'bar', unit: 'x'.repeat(13), series: [{ values: [1] }] }, locale), /unit/);
+        // A later check that still stops at once reports after the collected ones, so the first problem is unchanged.
+        assert.throws(() => validateBuildArgs({ type: 'line', parents: [], highlight: { top: 1, bottom: 1 }, series: [{ values: [1] }] }, locale),
+            e => e.message.split('\n')[0].startsWith('parents') && /highlight/.test(e.message));
+    }
+});

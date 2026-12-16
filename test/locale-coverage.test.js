@@ -94,6 +94,25 @@ test('every authored Korean source literal is exercised by the Korean output fix
         collect(result);
         return result;
     };
+    for (const analysis of [
+        { type: 'compare', columns: ['group', 'value'], period: { column: 'year', base: '2025', target: '2026' }, rank_by: 'ratio' },
+        { type: 'compare', columns: ['group', 'value', 'plan'], rank_by: 'rate' }
+    ]) {
+        const sourcePath = analysis.period ? 'percent.csv' : 'plan.csv';
+        await call('eda_analyze', { path: sourcePath, analysis });
+        await call('build_chart', { type: 'bar', source: { path: sourcePath, analysis }, series: [{ column: analysis.period ? 'rate' : 'ratio' }] });
+    }
+    const longPeriod = 'x'.repeat(1000);
+    files['long.csv'] = `group,value,year\nA,1,${longPeriod}a\nA,2,${longPeriod}b`;
+    await call('build_chart', { type: 'bar', source: { path: 'long.csv', analysis: { type: 'compare', columns: ['group', 'value'], period: { column: 'year', base: `${longPeriod}a`, target: `${longPeriod}b` } } }, series: [{ column: 'difference' }] });
+    await call('build_chart', { type: 'bar', labels: ['A'], series: Array.from({ length: 12 }, () => ({ values: [1], size: [1] })) });
+    for (let count = 30; count <= 100; count += 2) {
+        const columns = Array.from({ length: 8 }, (_, i) => `v${i}_${'a'.repeat(97)}`);
+        const extra = Array.from({ length: count }, (_, i) => `u${i}_${'b'.repeat(96)}`);
+        const label = 'L'.repeat(95);
+        files['summary-label.csv'] = [[label, ...columns, ...extra].join(','), ['X'.repeat(95), ...columns.map(() => '1'), ...extra.map(() => '1')].join(','), ['Y'.repeat(95), ...columns.map(() => '2'), ...extra.map(() => '2')].join(',')].join('\n');
+        await call('eda_analyze', { path: 'summary-label.csv', analysis: { type: 'summary', columns, filter: [{ column: label, op: 'ne', value: 'Z'.repeat(300) }] } });
+    }
     const filter = { column: 'value', op: 'gte', value: '20' };
     for (const conditions of [[filter], Array(4).fill(filter)]) {
         const result = await call('suggest_chart', { path: 'inferred.csv', request: '2026-01~2026-01', filter: conditions });
