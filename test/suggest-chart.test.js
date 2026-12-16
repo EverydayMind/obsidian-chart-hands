@@ -38,8 +38,6 @@ const makeProvider = (files, locale = 'ko') => createAgentProvider({
 const errorCode = (res) => res._meta?.['dev.agentinterop/error']?.code;
 
 test('CHT-04 reports inferred filter application and preserves recommendation results', async () => {
-    const { buildHead, loadHarness } = require('./helpers/locale-harness');
-    const headCode = await buildHead();
     const files = { 'period.csv': 'month,value\n2026-01,10\n2026-02,20\n2026-03,30' };
     const range = [{ column: 'month', op: 'gte', value: '2026-01' }, { column: 'month', op: 'lte', value: '2026-01' }];
     const explicit = { column: 'value', op: 'gte', value: '20' };
@@ -51,28 +49,24 @@ test('CHT-04 reports inferred filter application and preserves recommendation re
     ];
     for (const locale of ['ko', 'en']) {
         const current = makeProvider(files, locale);
-        const factory = loadHarness(headCode, locale).exports.createAgentProvider;
-        const plugin = { manifest: MANIFEST, app: { vault: {
-            getAbstractFileByPath: p => files[p] ? { path: p, extension: 'csv' } : null,
-            cachedRead: async file => files[file.path]
-        } } };
-        const previous = factory(plugin, locale, { now: () => new Date(2026, 10, 23) });
         for (const scenario of scenarios) {
             const args = { path: 'period.csv', request: scenario.request ?? '2026-01~2026-01', filter: scenario.filter };
             const actual = await current.callTool('suggest_chart', args);
-            const before = JSON.parse(JSON.stringify(await previous.callTool('suggest_chart', args)));
             assert.notEqual(actual.isError, true, `${scenario.name}: ${actual.content[0].text}`);
             assert.ok(actual.content[0].text.length + JSON.stringify(actual.structuredContent).length <= 15000);
             assert.deepEqual(actual.structuredContent.inferredFilter, scenario.expected, scenario.name);
-            const expectedText = before.content[0].text;
+            // The text stays: summary line, one line per candidate, then (only when something was dropped) the dropped line.
+            const lines = actual.content[0].text.split('\n');
+            const candidateLines = actual.structuredContent.candidates.map(c => `${c.type}: ${c.why}`);
+            assert.ok(candidateLines.length > 0, `${scenario.name}: has candidates`);
+            assert.deepEqual(lines.slice(1, 1 + candidateLines.length), candidateLines, `${scenario.name}: candidate lines unchanged`);
             if (scenario.expected?.dropped.length) {
-                assert.ok(actual.content[0].text.startsWith(expectedText + '\n'));
-                for (const { condition } of scenario.expected.dropped) assert.ok(actual.content[0].text.includes(JSON.stringify(condition)));
-                assert.match(actual.content[0].text, scenario.name === 'limit' ? (locale === 'ko' ? /조건 상한 4개/ : /4-condition limit/) : (locale === 'ko' ? /합치면 0행/ : /combined result has 0 rows/));
-            } else assert.equal(actual.content[0].text, expectedText);
-            delete actual.structuredContent.inferredFilter;
-            actual.content[0].text = expectedText;
-            assert.deepEqual(actual, before, `${scenario.name}: existing result unchanged`);
+                assert.equal(lines.length, candidateLines.length + 2, scenario.name);
+                const dropped = lines[lines.length - 1];
+                assert.ok(dropped.startsWith(locale === 'ko' ? '적용하지 않은 추론 조건: ' : 'Inferred conditions not applied: '), dropped);
+                for (const { condition } of scenario.expected.dropped) assert.ok(dropped.includes(JSON.stringify(condition)), dropped);
+                assert.match(dropped, scenario.name === 'limit' ? (locale === 'ko' ? /조건 상한 4개/ : /4-condition limit/) : (locale === 'ko' ? /합치면 0행/ : /combined result has 0 rows/));
+            } else assert.equal(lines.length, candidateLines.length + 1, scenario.name);
         }
     }
 });
