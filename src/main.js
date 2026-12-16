@@ -1750,7 +1750,10 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 : locale === 'ko'
                     ? `목적 ${result.goal ?? '미정'} · 후보: ${types}${extra.length ? ` · ${extra.join(' · ')}` : ''}`
                     : `Goal ${result.goal ?? 'unset'} · candidates: ${types}${extra.length ? ` · ${extra.join(' · ')}` : ''}`;
-            const text = [summaryLine, ...result.candidates.map(c => `${c.type}: ${c.why}`)].join('\n');
+            const dropped = result.inferredFilter?.dropped ?? [];
+            const droppedLine = dropped.length ? (locale === 'ko' ? '적용하지 않은 추론 조건: ' : 'Inferred conditions not applied: ') + dropped.map(({ condition, reason }) =>
+                `${JSON.stringify(condition)} (${reason === 'limit' ? (locale === 'ko' ? '조건 상한 4개' : '4-condition limit') : (locale === 'ko' ? '합치면 0행' : 'combined result has 0 rows')})`).join('; ') : null;
+            const text = [summaryLine, ...result.candidates.map(c => `${c.type}: ${c.why}`), ...(droppedLine ? [droppedLine] : [])].join('\n');
             const content = [{ type: 'text', text }];
             while (resultLength(content, result) > DATA_RESULT_CHARS) {
                 let index = -1;

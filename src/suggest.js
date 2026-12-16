@@ -1072,9 +1072,19 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
     // Apply inferred filters (from value mention or period range) when valid and within the 4-condition limit.
     let effectiveFilter = args.filter ? [...args.filter] : undefined;
     let filteredDataset = baseFilteredDataset;
+    let inferredFilter;
     if (parsed.inferredFilter.length && !parsed.confirm.length) {
         const combined = [...(args.filter ?? []), ...parsed.inferredFilter].slice(0, 4);
+        const included = parsed.inferredFilter.slice(0, Math.max(0, 4 - (args.filter?.length ?? 0)));
+        const excluded = parsed.inferredFilter.slice(included.length);
         const reselected = selectRows(dataset, combined, locale, 'filter');
+        inferredFilter = {
+            applied: reselected.length ? included : [],
+            dropped: [
+                ...(!reselected.length ? included.map(condition => ({ condition, reason: 'no_rows' })) : []),
+                ...excluded.map(condition => ({ condition, reason: 'limit' }))
+            ]
+        };
         if (reselected.length > 0) {
             effectiveFilter = combined;
             filteredDataset = {
@@ -2134,6 +2144,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
         dataShape,
         candidates: limited,
         readFromRequest: parsed.readFromRequest,
+        ...(inferredFilter ? { inferredFilter } : {}),
         ...(parsed.confirm.length ? { confirm: parsed.confirm } : {}),
         ...(topNeeds.length ? { needs: topNeeds } : {}),
         ...(referenceCandidates.length ? { referenceCandidates } : {}),

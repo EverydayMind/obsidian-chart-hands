@@ -82,6 +82,7 @@ test('every authored Korean source literal is exercised by the Korean output fix
         'rates.csv': 'year,group,value\n2025,A,0\n2025,B,10\n2026,A,20\n2026,B,30',
         'plan.csv': 'group,value,plan\nA,8,12\nB,20,10',
         'plan-duplicate.csv': 'group,value,plan\nA,8,12\nA,10,12\nB,20,10',
+        'inferred.csv': 'month,value\n2026-01,10\n2026-02,20\n2026-03,30',
         'edit.md': ''
     };
     const localized = h.exports.createAgentProvider({ manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' }, app: { vault: {
@@ -93,6 +94,11 @@ test('every authored Korean source literal is exercised by the Korean output fix
         collect(result);
         return result;
     };
+    const filter = { column: 'value', op: 'gte', value: '20' };
+    for (const conditions of [[filter], Array(4).fill(filter)]) {
+        const result = await call('suggest_chart', { path: 'inferred.csv', request: '2026-01~2026-01', filter: conditions });
+        assert.ok(result.structuredContent.inferredFilter.dropped.length);
+    }
     await call('eda_profile', { path: 'ragged.md' });
     await call('eda_analyze', { path: 'ragged.md', analysis: { type: 'aggregate', columns: ['name', 'value'] } });
     await call('eda_analyze', { path: 'percent.csv', analysis: { type: 'aggregate', columns: ['group', 'value'] } });
