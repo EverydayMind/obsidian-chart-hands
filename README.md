@@ -124,13 +124,13 @@ Verbex inserts this snippet below the table, and the agent can add its interpret
 - **Charts are checked before they reach your note.** `build_chart` validates each block against Plotly's schema, and `check_chart` checks any block the agent writes or edits itself. Optional `advice` points out presentation issues, such as a bar axis that doesn't start at zero.
 - **Charts already in your notes stay right.** `read_charts` can compare a chart with its source data, return the recipe to rebuild it from updated data, and `build_chart` can restyle an existing chart without changing its numbers.
 - **Nothing changes without you.** Chart Hands tools only read. Verbex writes to a note only through its change review, with a checkpoint you can roll back.
-- **Small models make fewer wasted calls.** Verbex shows the Chart Hands tools only when a request is about charts or data. Results carry ready-to-run arguments (`build` in `suggest_chart`, `chartArgs` in `eda_analyze`), and errors name the offending argument and show a corrected example.
+- **Tools appear when a request needs them.** Verbex shows the Chart Hands tools only when a request is about charts or data. Results carry ready-to-run arguments (`build` in `suggest_chart`, `chartArgs` in `eda_analyze`), and errors name the offending argument and show a corrected example.
 - **Charts can go into documents too.** `build_chart` also returns a `staticBlock` that a compatible HWPX Exporter renders into an HWPX document.
 
 ### Tips
 
 - After installing or updating Chart Hands, approve its tools in Verbex under **Settings › Tool management › Tool approval**. Verbex offers the tools to the model only after that.
-- Small models sometimes show the chart in the reply but don't insert it into the note. If that happens, press **NEXT**: it sends "Go ahead" and the model continues. If the reply already says the change was applied, don't press NEXT, or the chart may be inserted a second time.
+- The model sometimes shows the chart in the reply but doesn't insert it into the note. If that happens, press **NEXT**: it sends "Go ahead" and the model continues. If the reply already says the change was applied, don't press NEXT, or the chart may be inserted a second time.
 - Say what the chart is for ("for a report", "for slides", "for black-and-white printing"), so the agent can choose the `report`, `slides` or `print` style.
 - For a note you will export to HWPX, say so ("for the HWPX report"). The agent then inserts the `staticBlock` version of the chart. With HWPX Exporter's render capture on, a `plotly` block in the same note can stop the agent export.
 
@@ -885,7 +885,7 @@ What this gives you:
 - **No coupling between plugins.** The provider is a plain object on the plugin instance. This plugin does not import or depend on any agent plugin, and it works the same when none is installed.
 - **Everything stays local.** A tool call is an in-process function call inside Obsidian. There is no server to start, no port to open and no network request.
 - **You stay in control.** A host shows a plugin's tools to the model only after you approve them. Each tool declares its effect (`pure` or `read` here), so the host knows that nothing in this plugin changes a file.
-- **A short tool list for the model.** Keywords and groups let a host offer a tool only when the request is about it, which matters for small models.
+- **A short tool list for the model.** Keywords and groups let a host offer a tool only when the request is about it.
 
 **Verbex** is currently the only agent host that implements agentinterop v1: [EverydayMind/obsidian-verbex](https://github.com/EverydayMind/obsidian-verbex).
 

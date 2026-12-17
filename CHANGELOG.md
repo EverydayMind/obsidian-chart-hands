@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.5
+
+- `suggest_chart`: inferred filter conditions past the 4-condition limit, or whose combination matches no rows, are returned in `inferredFilter` (`applied`, `dropped[{condition, reason}]`) and named in the text. Results that drop nothing are unchanged.
+- Comparison analysis and `build_chart` state `rank_by` requested → applied (with the mode) and the `source.x` → `source.labels` alias.
+- The next step names the key the final result has (`reportSnippet`, or `block` when the snippet is omitted) and counts toward the size check; a pivot still too large stays `RESULT_TOO_LARGE`.
+- Summary results tell omitted `minAt`/`maxAt` labels apart from omitted extremes. `nextFrom`/`nextOffset` are unchanged.
+- Chart source and build-argument conflicts are collected into one result; the first problem keeps its message.
+- `describe()` tool names and arguments are unchanged.
+
 ## 0.12.4
 
 - `suggest_chart`: a change-rate request (`증감률`, `growth rate`, `rate of change` and similar) suggests a horizontal bar of `rate` and ranks the analysis by rate; waterfall is left out. With an amount word as well, `difference` comes first. A `%` value column keeps `difference` (%p) and notes it in `cautions`. Items whose base is 0 get `null`. "X 대비 Y" takes Y as the value and X as the reference only when each matches one numeric column; explicit `values`/`reference` are not changed. A period comparison ranked by rate (`result.rankedBy`) puts `rate` in `chartArgs.series`.
