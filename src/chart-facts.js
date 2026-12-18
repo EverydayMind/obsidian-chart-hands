@@ -120,7 +120,7 @@ export function chartDisplay(args) {
             return args.type === 'indicator' ? entry.values.slice(0, 1) : entry.values;
         });
         const target = members.includes(targetIndex) ? args.target?.value : undefined;
-        const formatted = groupedDisplay(values, target, rawValues);
+        const formatted = groupedDisplay(values, target, rawValues, args.averaged);
         let offset = 0;
         for (const i of members) {
             const { quantity = 'value', values } = series[i];
@@ -293,7 +293,7 @@ export function chartFacts(args, meta = {}) {
 function compareFacts(analysis) {
     const { overall, mode, period, groupCount, unit } = analysis;
     const valueKeys = mode === 'period' ? ['base', 'target'] : ['value', 'reference'];
-    const displays = displayValues(valueKeys.map(key => overall[key]), unit);
+    const displays = displayValues(valueKeys.map(key => overall[key]), unit, 'value', [], ['mean', 'median'].includes(analysis.function));
     const relative = mode === 'period' ? 'rate' : 'ratio';
     const percent = overall[relative] * 100;
     const relativeDisplay = valid(overall[relative]) && valid(percent)

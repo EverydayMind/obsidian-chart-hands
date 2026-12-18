@@ -1,9 +1,10 @@
 import { buildChartDefinition, CHART_TYPES } from './chart-builder.js';
 import { captionIndices, placeCaptions } from './caption-placement.js';
+import { titlePlacer } from './title-placement.js';
 
 // A distinct internal API for frozen report inputs, not the Markdown renderer.
 export const STATIC_CHART_API = Symbol.for('dev.chart-hands.static-chart-v1');
-const TOP_KEYS = new Set(['type', 'title', 'labels', 'parents', 'measure', 'series', 'x_title', 'y_title', 'y2_title', 'stacked', 'bins', 'range_slider', 'style', 'target', 'highlight', 'unit', 'caption']);
+const TOP_KEYS = new Set(['type', 'title', 'labels', 'parents', 'measure', 'series', 'x_title', 'y_title', 'y2_title', 'stacked', 'bins', 'range_slider', 'style', 'target', 'highlight', 'unit', 'caption', 'averaged']);
 const SERIES_KEYS = new Set(['name', 'values', 'x', 'size', 'text', 'kind', 'secondary', 'quantity']);
 const text = (value, max) => typeof value === 'string' && value.length <= max
     && !Array.from(value).some(char => char.codePointAt(0) < 32 || char.codePointAt(0) === 127);
@@ -32,7 +33,7 @@ export function parseStaticChart(source) {
     }
     if (args.measure && args.measure.some(item => !['relative', 'total', 'absolute'].includes(item))) return invalid();
     if (args.style !== undefined && !['clean', 'plain', 'report', 'print', 'slides'].includes(args.style)) return invalid();
-    for (const key of ['stacked', 'range_slider']) if (args[key] !== undefined && typeof args[key] !== 'boolean') return invalid();
+    for (const key of ['stacked', 'range_slider', 'averaged']) if (args[key] !== undefined && typeof args[key] !== 'boolean') return invalid();
     if (args.bins !== undefined && (!Number.isInteger(args.bins) || args.bins < 1 || args.bins > 200)) return invalid();
     if (!Array.isArray(args.series) || args.series.length < 1 || args.series.length > 12) return invalid();
     let total = 0;
@@ -78,6 +79,7 @@ function waitFor(promise, signal, deadline, timers) {
 /** Produces PNG bytes in memory only; caller is responsible for source binding and approval. */
 export async function renderStaticChart(source, { document, loadPlotly, signal, timeoutMs = 30000 }) {
     const definition = parseStaticChart(source);
+    const placeTitle = titlePlacer(definition.layout);
     if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error('Invalid static chart timeout.');
     const deadline = Date.now() + timeoutMs;
     const timers = document.defaultView;
@@ -108,12 +110,14 @@ export async function renderStaticChart(source, { document, loadPlotly, signal, 
         await waitForStage(plotly.newPlot(container, definition.data, { ...definition.layout, width: 1000, height: 600 }, { staticPlot: true, responsive: false, displayModeBar: false, showSendToCloud: false }));
         assertLive();
         const indices = captionIndices(definition.layout);
-        if (indices.length && typeof plotly.relayout === 'function' && container._fullLayout && typeof container.querySelector === 'function') {
+        if (typeof plotly.relayout === 'function' && container._fullLayout && typeof container.querySelector === 'function') {
             try {
-                await waitForStage(placeCaptions(plotly, container, indices, () => {
+                const isLive = () => {
                     assertLive();
                     return true;
-                }));
+                };
+                await waitForStage(placeTitle(plotly, container, isLive));
+                await waitForStage(placeCaptions(plotly, container, indices, isLive));
             }
             catch (error) {
                 assertLive();

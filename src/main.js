@@ -1,5 +1,5 @@
 import * as obsidian from 'obsidian';
-import { parseCell, parseDataset, profile, analyze, pivotSizeError, rankOrder, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS } from './eda.js';
+import { parseCell, parseDataset, profile, analyze, defaultAnalysisSeries, pivotSharePercent, pivotSizeError, rankOrder, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS } from './eda.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { GUIDE_TOPICS } from './chart-guide.js';
 import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, validateBuildArgs } from './chart-builder.js';
@@ -9,6 +9,7 @@ import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
 import { captionIndices, captionPlacer, placeCaptions } from './caption-placement.js';
+import { titlePlacer } from './title-placement.js';
 import { getLocale, initLocale } from './locale.js';
 import { describeAgentAssets, hostSkillStatusLine, readAgentAsset } from './agent-skills.js';
 
@@ -215,7 +216,13 @@ class PlotlyChart {
         this.stopWatchingWindow = null;
         this.syncPrintBox = this.syncPrintBox.bind(this);
         this.afterPlot = this.afterPlot.bind(this);
-        this.captions = captionPlacer(() => placeCaptions(Plotly, this.gd, this.captionIndices, () => !this.destroyed));
+        const placeTitle = titlePlacer(this.layout);
+        const isLive = () => !this.destroyed;
+        this.captions = captionPlacer(async () => {
+            const titlePlaced = await placeTitle(Plotly, this.gd, isLive);
+            const captionsPlaced = await placeCaptions(Plotly, this.gd, this.captionIndices, isLive);
+            return titlePlaced && captionsPlaced;
+        });
         this.ref = new WeakRef(this);
         liveCharts.add(this.ref);
         this.observe();
@@ -280,7 +287,7 @@ class PlotlyChart {
         }
         const gd = this.gd;
         const width = gd.clientWidth;
-        // A chart drawn before it was laid out (live preview draws some blocks detached) could not place its caption.
+        // Live Preview can draw a detached block before its title and caption can be measured.
         if (width && gd._fullLayout && this.captions.pending) {
             void this.placeCaptions().then(() => { if (!this.destroyed) this.syncPrintBox(); });
         }
@@ -811,7 +818,28 @@ return tools;
 };
 const AGENT_INSTRUCTIONS = 'For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. These tools never edit data. A chart is a plotly fenced block of YAML or JSON with only data (list of traces), layout, config and fit as top-level keys. Quote colours ("#2563EB") and date-like strings; use no functions or variables. Write titles as objects: title: {text: "..."}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly\'s advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots) when the data has that shape; call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host\'s note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the plotly blocks already in a note. The check verifies the definition against Plotly\'s rules, not its appearance on screen.';
 const DATA_RESULT_CHARS = 15000;
+const PROFILE_RESULT_CHARS = 9000;
 const resultLength = (content, structuredContent) => [...content.map(item => item.text), JSON.stringify(structuredContent)].join('\n').length;
+
+function countPivotLines(result, locale) {
+    const ko = locale === 'ko';
+    const { labels, series } = result.chart;
+    const lines = series.slice(0, 8).map(({ name, values, ranks, shares, total }) => {
+        const ordered = rankOrder(ranks).filter(i => values[i] > 0);
+        const shown = ordered.filter(i => ranks[i] <= 3).slice(0, 5);
+        const lastRank = ranks[shown.at(-1)];
+        const omittedTies = ordered.slice(shown.length).filter(i => ranks[i] === lastRank).length;
+        const items = shown.map((i, j) => {
+            const separator = j === 0 ? '' : ranks[i] === ranks[shown[j - 1]] ? ' · ' : ', ';
+            const percent = pivotSharePercent(shares[i]);
+            return separator + (ko ? `${ranks[i]}위 ${labels[i]} ${values[i]}건(${percent}%)` : `#${ranks[i]} ${labels[i]} ${values[i]} (${percent}%)`);
+        }).join('');
+        return (ko ? `${name}(${total}행): ` : `${name} (${total} rows): `) + items + (omittedTies
+            ? ko ? ` 외 공동 ${omittedTies}개` : ` and ${omittedTies} more tied` : '');
+    });
+    if (series.length > 8) lines[7] += ko ? ` · 나머지 ${series.length - 8}개 집단은 chart.series에 있습니다.` : ` · The other ${series.length - 8} groups are in chart.series.`;
+    return lines;
+}
 
 class AgentToolError extends Error {
     constructor(code, message, retryable) {
@@ -1398,25 +1426,36 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const { path, dataset } = await readDataset(args.path, args.table, true);
             const from = args.from === undefined ? 1 : args.from;
             if (!Number.isInteger(from) || from < 1 || from > dataset.headers.length) throw new AgentToolError('INVALID_ARGUMENT', 'from must identify a column, starting at 1.', true);
-            const result = profile(dataset, from - 1);
+            const result = profile(dataset, from - 1, 40);
             if (dataset.table) {
                 result.table = dataset.table;
                 result.rowIssueCount = dataset.irregularRows;
                 result.rowIssues = dataset.rowIssues;
             }
             result.from = from;
-            result.to = from + result.columns.length - 1;
-            result.complete = result.to === result.columnCount;
-            if (!result.complete) result.nextFrom = result.to + 1;
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
-            let text = locale === 'ko' ? `${prefix}: ${result.rowCount}행, ${result.columnCount}열. 열 ${result.from}~${result.to}을 반환했습니다.` : `${prefix}: ${result.rowCount} rows, ${result.columnCount} columns. Returned columns ${result.from}–${result.to}.`;
+            let diagnostics = '';
             if (result.rowIssueCount) {
                 const details = result.rowIssues.map(({ line, expected, actual }) => locale === 'ko'
                     ? `${line}줄 ${actual}칸(예상 ${expected}칸)`
                     : `line ${line} has ${actual} cells (expected ${expected})`).join(', ');
-                text += locale === 'ko' ? `\n열 수가 맞지 않는 행 ${result.rowIssueCount}개. ${details}.` : `\n${result.rowIssueCount} rows have a different number of cells. ${details}.`;
+                diagnostics = locale === 'ko' ? `\n열 수가 맞지 않는 행 ${result.rowIssueCount}개. ${details}.` : `\n${result.rowIssueCount} rows have a different number of cells. ${details}.`;
             }
-            return { content: [{ type: 'text', text }], structuredContent: result, _meta: { 'dev.agentinterop/resource': { path } } };
+            for (;;) {
+                result.to = from + result.columns.length - 1;
+                result.complete = result.to === result.columnCount;
+                if (!result.complete) result.nextFrom = result.to + 1;
+                const text = locale === 'ko' ? `${prefix}: ${result.rowCount}행, ${result.columnCount}열. 열 ${from}~${result.to}을 반환했습니다.` : `${prefix}: ${result.rowCount} rows, ${result.columnCount} columns. Returned columns ${from}–${result.to}.`;
+                const content = [{ type: 'text', text: text + diagnostics }];
+                if (resultLength(content, result) <= PROFILE_RESULT_CHARS) return { content, structuredContent: result, _meta: { 'dev.agentinterop/resource': { path } } };
+                const first = result.columns[0];
+                if (result.columns.length > 1) result.columns.pop();
+                else if (first.top?.length) {
+                    first.top.pop();
+                    first.topOmitted = 'too_long';
+                } else throw new AgentToolError('RESULT_TOO_LARGE', locale === 'ko'
+                    ? '열 하나의 프로필이 결과 크기 한도를 넘습니다.' : 'The profile for one column exceeds the result size limit.', true);
+            }
         },
         eda_analyze: async (args) => {
             const { path, dataset } = await readDataset(args.path, args.table);
@@ -1471,7 +1510,28 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 const oneLine = value => String(value).replace(/\s+/gu, ' ').trim();
                 const groups = result.groups;
                 const lines = [];
-                if (groups.length === 1) lines.push(ko ? `${groups[0].group}의 1위: ${topText(groups[0])}` : `Top in ${groups[0].group}: ${topText(groups[0])}`);
+                if (result.columns.length === 1 && groups.length > 1) {
+                    // One measure: rank the groups by it (largest first, competition ranks, blanks last).
+                    const column = result.columns[0];
+                    // Ties at 12 significant digits, the rule grouped ranks use (rankColumns).
+                    const value = g => g.values[0] === null ? null : Number(g.values[0].toPrecision(12));
+                    const order = groups.map((g, i) => i).filter(i => value(groups[i]) !== null)
+                        .sort((a, b) => value(groups[b]) - value(groups[a]) || a - b);
+                    const rankOf = new Map();
+                    order.forEach((i, k) => rankOf.set(i, k > 0 && value(groups[i]) === value(groups[order[k - 1]]) ? rankOf.get(order[k - 1]) : k + 1));
+                    const items = order.slice(0, 8).map((i, k) => {
+                        const separator = k === 0 ? '' : rankOf.get(i) === rankOf.get(order[k - 1]) ? ' · ' : ', ';
+                        return separator + (ko ? `${rankOf.get(i)}위 ${groups[i].group} ${topDisplays(groups[i])}` : `#${rankOf.get(i)} ${groups[i].group} ${topDisplays(groups[i])}`);
+                    }).join('');
+                    const rest = Math.max(0, order.length - 8);
+                    const blank = groups.filter(g => value(g) === null).map(g => g.group);
+                    lines.push((ko ? `집단별 ${column} 순위(큰 값부터): ` : `Groups ranked by ${column} (largest first): `) + (items || none)
+                        + (rest ? ko ? ` · 나머지 ${rest}개 집단은 groups에 있습니다.` : ` · The other ${rest} groups are in groups.` : '')
+                        + (blank.length ? ko ? ` · 값 없음: ${blank.slice(0, 5).join(', ')}${blank.length > 5 ? ` 외 ${blank.length - 5}개` : ''}` : ` · No values: ${blank.slice(0, 5).join(', ')}${blank.length > 5 ? ` and ${blank.length - 5} more` : ''}` : ''));
+                    lines.push(ko ? `전체(${result.overall.rows}행): ${column} ${topDisplays(result.overall)}` : `Overall (${result.overall.rows} rows): ${column} ${topDisplays(result.overall)}`);
+                    const sizes = groups.slice(0, 8).map(g => ko ? `${g.group} ${g.rows}행` : `${g.group} ${g.rows} rows`).join(', ');
+                    lines.push((ko ? '집단 크기: ' : 'Group sizes: ') + sizes);
+                } else if (groups.length === 1) lines.push(ko ? `${groups[0].group}의 1위: ${topText(groups[0])}` : `Top in ${groups[0].group}: ${topText(groups[0])}`);
                 else if (result.sameTop) {
                     const names = placed(groups[0]).filter(e => e.rank === 1).map(e => e.name).join(' · ') || none;
                     const values = groups.map(g => `${g.group} ${topDisplays(g)}`).join(', ');
@@ -1480,12 +1540,14 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     const tops = groups.map(g => `${g.group} ${topText(g)}`).join(', ');
                     lines.push(ko ? `집단별 1위가 다릅니다: ${tops}` : `Top differs by group: ${tops}`);
                 }
-                lines.push(ko ? `전체(${result.overall.rows}행): ${ranked(result.overall)}` : `Overall (${result.overall.rows} rows): ${ranked(result.overall)}`);
-                for (const g of groups.slice(0, 6)) lines.push(ko ? `${g.group}(${g.rows}행): ${ranked(g)}` : `${g.group} (${g.rows} rows): ${ranked(g)}`);
-                if (groups.length > 6) lines[lines.length - 1] += ko ? ` · 나머지 ${groups.length - 6}개 그룹은 groups에 있습니다.` : ` · The other ${groups.length - 6} groups are in groups.`;
+                if (result.columns.length > 1 || groups.length === 1) {
+                    lines.push(ko ? `전체(${result.overall.rows}행): ${ranked(result.overall)}` : `Overall (${result.overall.rows} rows): ${ranked(result.overall)}`);
+                    for (const g of groups.slice(0, 6)) lines.push(ko ? `${g.group}(${g.rows}행): ${ranked(g)}` : `${g.group} (${g.rows} rows): ${ranked(g)}`);
+                    if (groups.length > 6) lines[lines.length - 1] += ko ? ` · 나머지 ${groups.length - 6}개 그룹은 groups에 있습니다.` : ` · The other ${groups.length - 6} groups are in groups.`;
+                }
                 if (result.missingGroupRows) content[0].text += ko ? ` by 열(${oneLine(result.by)})이 빈 ${result.missingGroupRows}행은 뺐습니다.` : ` Excluded ${result.missingGroupRows} rows with a blank ${oneLine(result.by)}.`;
                 result.chartArgs = {
-                    type: result.columns.length <= 7 ? 'bar' : 'barh', style: 'report',
+                    type: (result.columns.length === 1 ? groups.length : result.columns.length) <= 7 ? 'bar' : 'barh', style: 'report',
                     source: { path, ...(dataset.table ? { table: dataset.table.index } : {}), analysis: { type: 'summary', columns: spec.columns, by: spec.by, function: result.function, ...(spec.filter !== undefined ? { filter: spec.filter } : {}) } },
                     series: [{ column: 'value' }]
                 };
@@ -1515,12 +1577,28 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             if (chartableSummary || (result.type === 'pivot' && result.chart.labels.length)) {
                 const spec = args.analysis;
-                const type = result.type === 'pivot' ? 'heatmap' : result.columns.length === 1 ? 'indicator' : 'bar';
+                const share = result.type === 'pivot' && result.function === 'count'
+                    && result.chart.series.length <= 12 && result.chart.labels.length <= 200;
+                const type = share ? (result.chart.labels.length <= 7 ? 'bar' : 'barh')
+                    : result.type === 'pivot' ? 'heatmap' : result.columns.length === 1 ? 'indicator' : 'bar';
                 result.chartArgs = {
                     type, style: 'report',
                     source: { path, ...(dataset.table ? { table: dataset.table.index } : {}), analysis: { type: spec.type, columns: spec.columns, function: result.function ?? summaryFunction, ...(spec.filter !== undefined ? { filter: spec.filter } : {}) } },
-                    series: [{ column: 'value' }]
+                    series: [{ column: share ? 'share' : 'value' }]
                 };
+            }
+            if (result.type === 'pivot' && result.function === 'count') {
+                const ko = locale === 'ko';
+                if (result.excludedRows) content[0].text += ko
+                    ? ` 응답 또는 집단이 빈 ${result.excludedRows}행을 뺐습니다(빈 응답 ${result.missingAnswerRows}행, 빈 집단 ${result.missingGroupRows}행, 둘 다 빈 행 ${result.missingBothRows}개).`
+                    : ` Excluded ${result.excludedRows} rows with a blank response or group (${result.missingAnswerRows} blank responses, ${result.missingGroupRows} blank groups, ${result.missingBothRows} blank in both).`;
+                const lines = countPivotLines(result, locale);
+                if (lines.length) content[0].text += `\n${lines.join('\n')}`;
+                for (const field of ['ranking', 'shares', 'ranks']) {
+                    if (resultLength(content, result) <= DATA_RESULT_CHARS) break;
+                    for (const entry of result.chart.series) delete entry[field];
+                    (result.chart.omittedSeriesFields ??= []).push(field);
+                }
             }
             if (result.type === 'summary' && !grouped && resultLength(content, result) > DATA_RESULT_CHARS) {
                 const statsList = result.perColumn ? result.perColumn.map(entry => entry.statistics) : [result.statistics];
@@ -1570,6 +1648,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (titleFrom !== undefined && titleFrom !== 'facts') {
                 throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'title_from은 facts만 받습니다.' : 'title_from only accepts facts.', true);
             }
+            const defaultSeries = defaultAnalysisSeries(args);
+            if (defaultSeries) args.series = defaultSeries;
             const ignoreTitleFrom = titleFrom === 'facts' && args.title !== undefined;
             // labels names the categories outright, so it wins over rank selectors given beside it.
             const h = args.highlight;
@@ -1699,6 +1779,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             };
             const staticUse = snippet => `renders in notes too; put it in place of ${snippet} in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX`;
             const textLines = [
+                ...(defaultSeries ? [locale === 'ko' ? 'series를 [{column:"value"}]로 채웠습니다.' : 'Filled series with [{column:"value"}].'] : []),
                 ...(resolvedBasename ? [`${locale === 'ko' ? '자료' : 'Source'}: ${source.path}`] : []),
                 chart.problems.length
                     ? `${chart.problems.length} problem(s) found in the built chart:`

@@ -3929,87 +3929,21 @@
         }
       },
       "result": {
+        "isError": true,
         "content": [
           {
             "type": "text",
-            "text": "CSV unit-mismatch.csv: summary 분석, 전체 2행 중 1행을 선택했습니다."
+            "text": "analysis.columns: label 열은 숫자가 아닌 응답(범주) 열이라 summary로 셀 수 없습니다(숫자 값 0개, 응답 1개). summary의 columns에서 이 응답 열을 빼세요. 응답별 건수와 비율을 구하려면 aggregate에 [응답 열]과 function count를 주세요. 예: {\"type\":\"aggregate\",\"columns\":[\"label\"],\"function\":\"count\",\"filter\":[{\"column\":\"label\",\"op\":\"eq\",\"value\":\"b\"}]}"
           }
         ],
         "structuredContent": {
-          "type": "summary",
-          "columns": [
-            "label",
-            "value"
-          ],
-          "totalRows": 2,
-          "perColumn": [
-            {
-              "column": "label",
-              "excludedRows": 1,
-              "statistics": {
-                "count": 0
-              }
-            },
-            {
-              "column": "value",
-              "excludedRows": 0,
-              "statistics": {
-                "count": 1,
-                "min": 2,
-                "q1": 2,
-                "median": 2,
-                "q3": 2,
-                "max": 2,
-                "mean": 2,
-                "stddevSample": null,
-                "sum": 2,
-                "minAt": {
-                  "rowNumber": 2,
-                  "label": {
-                    "column": "label",
-                    "value": "b"
-                  }
-                },
-                "maxAt": {
-                  "rowNumber": 2,
-                  "label": {
-                    "column": "label",
-                    "value": "b"
-                  }
-                }
-              }
-            }
-          ],
-          "sumTotal": null,
-          "shareOf": "sum of the listed columns",
-          "shares": null,
-          "units": {
-            "value": "$"
-          },
-          "unitMismatch": [
-            "label(단위 없음)",
-            "value($)"
-          ],
-          "matched": {
-            "label": {
-              "first": "b",
-              "last": "b",
-              "rows": 1
-            }
-          },
-          "unlistedNumericColumns": [],
-          "filter": [
-            {
-              "column": "label",
-              "op": "eq",
-              "value": "b"
-            }
-          ],
-          "filteredRows": 1
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
         },
         "_meta": {
-          "dev.agentinterop/resource": {
-            "path": "unit-mismatch.csv"
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
           }
         }
       }
@@ -17404,7 +17338,7 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
-          "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"quantity\":\"share\",\"values\":[41.66666666666667,58.333333333333336]}],\"labels\":[\"a\",\"b\"],\"unit\":\"%\"}\n```",
+          "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"quantity\":\"share\",\"values\":[41.66666666666667,58.333333333333336]}],\"labels\":[\"a\",\"b\"],\"averaged\":true,\"unit\":\"%\"}\n```",
           "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
           "source": {
             "path": "matrix-dup.csv",
@@ -18494,7 +18428,7 @@
             "최댓값: 2025-02 5 · 표시 2항목 중 유효 2항목",
             "최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목"
           ],
-          "block": "```plotly\n{\n  \"data\": [\n    {\n      \"type\": \"bar\",\n      \"x\": [\n        \"2025-01\",\n        \"2025-02\"\n      ],\n      \"y\": [\n        2,\n        5\n      ]\n    }\n  ],\n  \"fit\": {},\n  \"layout\": {\n    \"title\": {\n      \"text\": \"Edited title\",\n      \"font\": {\n        \"color\": \"#0F172A\",\n        \"size\": 26\n      },\n      \"x\": 0,\n      \"xanchor\": \"left\"\n    },\n    \"xaxis\": {\n      \"automargin\": true,\n      \"showgrid\": false,\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"yaxis\": {\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"t\": 90,\n      \"b\": 50,\n      \"autoexpand\": true\n    },\n    \"font\": {\n      \"color\": \"#334155\",\n      \"family\": \"\\\"Malgun Gothic\\\", \\\"Apple SD Gothic Neo\\\", \\\"Noto Sans KR\\\", sans-serif\",\n      \"size\": 16\n    },\n    \"shapes\": [\n      {\n        \"type\": \"line\",\n        \"xref\": \"paper\",\n        \"x0\": 0,\n        \"x1\": 1,\n        \"yref\": \"y\",\n        \"y0\": 3,\n        \"y1\": 3,\n        \"line\": {\n          \"dash\": \"dot\",\n          \"color\": \"#C2410C\"\n        }\n      }\n    ],\n    \"annotations\": [\n      {\n        \"xref\": \"paper\",\n        \"x\": 1,\n        \"xanchor\": \"right\",\n        \"yref\": \"y\",\n        \"y\": 3,\n        \"yanchor\": \"bottom\",\n        \"showarrow\": false,\n        \"text\": \"목표 3\"\n      }\n    ]\n  }\n}\n```"
+          "block": "```plotly\n{\n  \"data\": [\n    {\n      \"type\": \"bar\",\n      \"x\": [\n        \"2025-01\",\n        \"2025-02\"\n      ],\n      \"y\": [\n        2,\n        5\n      ]\n    }\n  ],\n  \"fit\": {},\n  \"layout\": {\n    \"title\": {\n      \"text\": \"Edited title\",\n      \"font\": {\n        \"color\": \"#0F172A\",\n        \"size\": 26\n      },\n      \"x\": 0,\n      \"xanchor\": \"left\",\n      \"pad\": {\n        \"l\": 8\n      }\n    },\n    \"xaxis\": {\n      \"automargin\": true,\n      \"showgrid\": false,\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"yaxis\": {\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"t\": 90,\n      \"b\": 50,\n      \"autoexpand\": true\n    },\n    \"font\": {\n      \"color\": \"#334155\",\n      \"family\": \"\\\"Malgun Gothic\\\", \\\"Apple SD Gothic Neo\\\", \\\"Noto Sans KR\\\", sans-serif\",\n      \"size\": 16\n    },\n    \"shapes\": [\n      {\n        \"type\": \"line\",\n        \"xref\": \"paper\",\n        \"x0\": 0,\n        \"x1\": 1,\n        \"yref\": \"y\",\n        \"y0\": 3,\n        \"y1\": 3,\n        \"line\": {\n          \"dash\": \"dot\",\n          \"color\": \"#C2410C\"\n        }\n      }\n    ],\n    \"annotations\": [\n      {\n        \"xref\": \"paper\",\n        \"x\": 1,\n        \"xanchor\": \"right\",\n        \"yref\": \"y\",\n        \"y\": 3,\n        \"yanchor\": \"bottom\",\n        \"showarrow\": false,\n        \"text\": \"목표 3\"\n      }\n    ]\n  }\n}\n```"
         },
         "_meta": {
           "dev.agentinterop/resource": {
@@ -18857,7 +18791,7 @@
         "content": [
           {
             "type": "text",
-            "text": "범주는 분석 결과에서 오므로 labels를 주지 말고 series[].column에 분석 결과 필드(value, share)를 주세요. 예: source:{\"path\":\"data.csv\",\"analysis\":{\"type\":\"aggregate\",\"columns\":[\"month\",\"value\"]}},series:[{\"column\":\"value\"}]"
+            "text": "series[].column에 분석 결과 필드(value, share)를 주세요. 예: source:{\"path\":\"data.csv\",\"analysis\":{\"type\":\"aggregate\",\"columns\":[\"month\",\"value\"]}},series:[{\"column\":\"value\"}]"
           }
         ],
         "structuredContent": {

@@ -254,8 +254,9 @@ test('WP-1: analysis source rejection examples round-trip through build_chart wi
         // 501 wording check for analysis path
         const missingSeries = await p.callTool('build_chart', { type: 'bar', source: { path: 'sales.csv', analysis: aggregate }, series: [] });
         assert.match(missingSeries.content[0].text, locale === 'ko'
-            ? /범주는 분석 결과에서 오므로 labels를 주지 말고 series\[\]\.column에 분석 결과 필드\(value, share\)를 주세요\./
-            : /Categories come from the analysis result; omit labels and provide an analysis result field \(value, share\) in series\[\]\.column\./);
+            ? /series\[\]\.column에 분석 결과 필드\(value, share\)를 주세요\./
+            : /Provide an analysis result field \(value, share\) in series\[\]\.column\./);
+        assert.doesNotMatch(missingSeries.content[0].text, /\blabels\b/);
 
         // Filter overflow (>4 combined): do not merge, append guidance
         const f = { column: '연도', op: 'ne', value: '2000' };

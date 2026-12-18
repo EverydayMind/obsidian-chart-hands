@@ -132,6 +132,22 @@ test('every authored Korean source literal is exercised by the Korean output fix
     await call('eda_analyze', { path: 'grouped.csv', analysis: { type: 'aggregate', columns: ['구분', 'A', 'B'], function: 'mean' } });
     await call('eda_analyze', { path: 'grouped-many.csv', analysis: { type: 'summary', columns: ['A', 'B'], by: 'g' } });
     await call('eda_analyze', { path: 'grouped-many.csv', analysis: { type: 'summary', columns: ['A', 'B'], by: 'g', filter: [{ column: 'g', op: 'ne', value: '그룹13' }] } });
+    files['pivot-count.csv'] = ['answer,group', ...Array.from({ length: 8 }, (_, i) => `a${i},A`),
+        ...Array.from({ length: 8 }, (_, i) => `a0,g${i}`), 'a1,', ',g0', ','].join('\n');
+    const countPivot = { type: 'pivot', columns: ['answer', 'group'], function: 'count' };
+    const counted = await call('eda_analyze', { path: 'pivot-count.csv', analysis: countPivot });
+    await call('build_chart', counted.structuredContent.chartArgs);
+    await call('build_chart', { ...counted.structuredContent.chartArgs, labels: ['A'] });
+    await call('eda_analyze', { path: 'pivot-count.csv', analysis: { type: 'summary', columns: ['answer'], by: 'group' } });
+    await call('build_chart', { type: 'bar', source: { path: 'grouped-many.csv', analysis: {
+        type: 'summary', columns: ['A'], by: 'g', filter: [{ column: 'g', op: 'ne', value: '그룹13' }]
+    } } });
+    files['grouped-one.csv'] = ['g,A', ...Array.from({ length: 10 }, (_, i) => `그룹${i + 1},${i % 4}`), '빈그룹,'].join('\n');
+    await call('eda_analyze', { path: 'grouped-one.csv', analysis: { type: 'summary', columns: ['A'], by: 'g' } });
+    // Force the defensive profile limit with a synthetic vault path that exceeds any ordinary note path.
+    const oversizedPath = `${'x'.repeat(9000)}.csv`;
+    files[oversizedPath] = 'name\nexample';
+    await call('eda_profile', { path: oversizedPath });
     const wideNames = Array.from({ length: 20 }, (_, i) => `c${String(i).padStart(2, '0')}_${'x'.repeat(22)}`);
     files['grouped-wide.csv'] = [['grp', ...wideNames].join(','), ...Array.from({ length: 36 }, (_, r) => [`g${Math.floor(r / 3)}`, ...wideNames.map((_, i) => String(1 + ((Math.floor(r / 3) * 7 + i * 3 + r % 3) % 5)))].join(','))].join('\n');
     await call('eda_analyze', { path: 'grouped-wide.csv', analysis: { type: 'summary', columns: wideNames, by: 'grp', function: 'mean' } });

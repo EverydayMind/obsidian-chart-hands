@@ -93,7 +93,9 @@ test('rejects malformed CSV, invalid paths and unknown columns and pages profile
     }
     const p = provider('a,b,c,d,e,f,g,h,i,j,k\n1,2,3,4,5,6,7,8,9,10,11');
     const first = await p.callTool('eda_profile', { path: 'data.csv' });
-    assert.equal(first.structuredContent.nextFrom, 11);
+    assert.equal(first.structuredContent.to, 11);
+    assert.equal(first.structuredContent.complete, true);
+    assert.equal(first.structuredContent.nextFrom, undefined);
     const last = await p.callTool('eda_profile', { path: 'data.csv', from: 11 });
     assert.equal(last.structuredContent.columns[0].name, 'k'); assert.equal(last.structuredContent.complete, true);
     assert.equal((await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['z'] } })).structuredContent.code, 'INVALID_ARGUMENT');
@@ -382,13 +384,9 @@ test('WP-2: eda_analyze rejections follow locale and single-column aggregate pro
 test('WP-3: summary label candidates exclude only the described column, not other summary columns', async () => {
     const csv = '연월,A,B\n2024-01,5,100\n2024-02,90,1\n2024-03,7,50';
     const p = provider(csv, 'ko');
-    const one = (await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['연월', 'A'] } })).structuredContent;
-    const period = one.perColumn[0].statistics;
-    assert.equal(period.count, 0);
-    assert.equal(period.minAt, undefined);
-    assert.equal(period.maxAt, undefined);
-    assert.deepEqual(one.perColumn[1].statistics.maxAt, { rowNumber: 2, label: { column: '연월', value: '2024-02' } });
-    assert.deepEqual(one.perColumn[1].statistics.minAt, { rowNumber: 1, label: { column: '연월', value: '2024-01' } });
+    const one = (await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['A'] } })).structuredContent;
+    assert.deepEqual(one.statistics.maxAt, { rowNumber: 2, label: { column: '연월', value: '2024-02' } });
+    assert.deepEqual(one.statistics.minAt, { rowNumber: 1, label: { column: '연월', value: '2024-01' } });
     const two = (await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['A', 'B'] } })).structuredContent;
     assert.deepEqual(two.perColumn[0].statistics.maxAt, { rowNumber: 2, label: { column: '연월', value: '2024-02' } });
     assert.deepEqual(two.perColumn[1].statistics.maxAt, { rowNumber: 1, label: { column: '연월', value: '2024-01' } });
@@ -455,11 +453,11 @@ test('WP-3: summary reports minAt and maxAt with rowNumber, line, label priority
     assert.deepEqual(idRes.statistics.minAt, { rowNumber: 1, label: { column: '품목', value: '키보드' } });
     assert.deepEqual(idRes.statistics.maxAt, { rowNumber: 2, label: { column: '순번', value: '2' } });
 
-    // 5. No period or category columns omits label; non-numeric column omits minAt/maxAt
+    // 5. No period or category columns omits label; a blank column has no statistics beyond count.
     const numOnly = (await provider('a,b\n1,10\n2,20', 'ko').callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['a'] } })).structuredContent;
     assert.deepEqual(numOnly.statistics.minAt, { rowNumber: 1 });
     assert.deepEqual(numOnly.statistics.maxAt, { rowNumber: 2 });
-    const noNums = (await provider('연월,값\n2025-01,bad\n2025-02,', 'ko').callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['값'] } })).structuredContent;
+    const noNums = (await provider('연월,값\n2025-01,\n2025-02,', 'ko').callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['값'] } })).structuredContent;
     assert.deepEqual(noNums.statistics, { count: 0 });
 
     // 6. Result size shrinkage near 15,000 chars: first drop label, then drop minAt/maxAt with note

@@ -432,8 +432,12 @@ const buildIndicator = (args, entry, clean) => {
     if (entry.name) {
         trace.title = { text: entry.name };
     }
+    if (args.averaged) {
+        const { decimals } = displayGroup([value], { target: reference, averaged: true, rawValues: [] });
+        trace.number = { valueformat: `,.${decimals}f` };
+    }
     if (clean) {
-        trace.number = { valueformat: ',', font: { color: PALETTE.title } };
+        trace.number = { valueformat: ',', ...trace.number, font: { color: PALETTE.title } };
     }
     return trace;
 };
@@ -533,7 +537,8 @@ const REPORT_STYLES = ['report', 'print', 'slides'];
 function applyReportStyle(layout, style, colors = PRINT_COLORS) {
     layout.font = { ...layout.font, family: '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif', size: style === 'slides' ? 16 : 13 };
     if (layout.title && typeof layout.title === 'object') {
-        Object.assign(layout.title, { x: 0, xanchor: 'left', font: { ...layout.title.font, color: PALETTE.title, size: style === 'slides' ? 26 : 20 } });
+        // A left-anchored title gets a small pad so it does not touch the figure edge (static PNGs show the edge).
+        Object.assign(layout.title, { x: 0, xanchor: 'left', pad: { ...layout.title.pad, l: 8 }, font: { ...layout.title.font, color: PALETTE.title, size: style === 'slides' ? 26 : 20 } });
     }
     if (style === 'print') {
         layout.colorway = colors;
@@ -732,6 +737,13 @@ export const buildChartDefinition = (args, { mode = 'strict', locale = 'ko' } = 
             if (trace.type === 'funnel') trace.texttemplate = `${format('%{value:,.12~g}')}<br>%{percentInitial}`;
             const scaled = /^([₩$€£¥])(.+)$/.exec(args.unit);
             if (trace.type === 'indicator') trace.number = { ...trace.number, ...(scaled ? { prefix: scaled[1], suffix: scaled[2] } : { [prefix ? 'prefix' : 'suffix']: prefix ? args.unit : suffix }) };
+        });
+    }
+    if (args.averaged && (type === 'funnel' || type === 'treemap' && clean)) {
+        const displays = chartDisplay(args);
+        data.forEach((trace, i) => {
+            trace.text = displays[i].strings;
+            trace.texttemplate = type === 'funnel' ? '%{text}<br>%{percentInitial}' : '%{label}<br>%{text}<br>%{percentParent}';
         });
     }
     if (args.target && type !== 'indicator') {
