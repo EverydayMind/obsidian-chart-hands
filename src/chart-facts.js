@@ -23,9 +23,9 @@ export function formatNumber(value, decimals) {
     return value < 0 && rounded !== 0 ? `−${formatted}` : formatted;
 }
 
-function baseDecimals(values, rawValues = []) {
+function baseDecimals(values, rawValues = [], averaged = false) {
     const maxAbs = Math.max(0, ...values.map(Math.abs));
-    const rule = values.every(Number.isInteger) || maxAbs >= 100 ? 0 : maxAbs >= 1 ? 1 : 3;
+    const rule = values.every(Number.isInteger) || maxAbs >= 100 ? 0 : maxAbs >= 1 ? (averaged && maxAbs < 10 ? 2 : 1) : 3;
     const precision = rawValues.reduce((max, value) => {
         if (!Number.isFinite(value)) return max;
         const [coefficient, exponent = '0'] = Number(value.toPrecision(12)).toString().split('e');
@@ -34,9 +34,10 @@ function baseDecimals(values, rawValues = []) {
     return Math.max(rule, Math.min(2, precision));
 }
 
-export function displayGroup(values, { unit = '', quantity = 'value', target, rawValues = quantity === 'value' ? values : [] } = {}) {
-    const all = [...values, ...(Number.isFinite(target) ? [target] : [])].filter(Number.isFinite);
-    const base = baseDecimals(all, rawValues);
+export function displayGroup(values, { unit = '', quantity = 'value', target, rawValues = quantity === 'value' ? values : [], averaged = false, minDecimals = 0, maxDecimals = Infinity } = {}) {
+    const canonical = value => rawValues.length || !Number.isFinite(value) ? value : Number(value.toPrecision(12));
+    const all = [...values, ...(Number.isFinite(target) ? [target] : [])].filter(Number.isFinite).map(canonical);
+    const base = Math.max(baseDecimals(all, rawValues, averaged), minDecimals);
     let decimals = base;
     const collisions = d => {
         const found = new Set();
@@ -47,11 +48,12 @@ export function displayGroup(values, { unit = '', quantity = 'value', target, ra
         }
         return found;
     };
-    while (decimals < base + 3 && collisions(decimals).size) decimals++;
+    while (decimals < Math.min(base + 3, maxDecimals) && collisions(decimals).size) decimals++;
     const fallback = collisions(decimals);
     const displayUnit = quantity === 'difference' && unit === '%' ? '%p' : unit;
     const render = value => {
         if (!Number.isFinite(value)) return null;
+        value = canonical(value);
         let number = fallback.has(value) ? String(value).replace(/^-/, '−') : formatNumber(value, decimals);
         if (quantity === 'difference' && value > 0 && Number(number.replace(/,/g, '')) !== 0) number = `+${number}`;
         return joinUnit(number, displayUnit);
@@ -138,15 +140,16 @@ function withUnit(string, value, unit = '', quantity) {
     return joinUnit(number, quantity === 'difference' && unit === '%' ? '%p' : unit);
 }
 
-function groupedDisplay(values, target, rawValues = []) {
-    const unique = [...new Set([...values, target].filter(valid))];
+function groupedDisplay(values, target, rawValues = [], averaged = false) {
+    const canonical = value => rawValues.length || !Number.isFinite(value) ? value : Number(value.toPrecision(12));
+    const unique = [...new Set([...values, target].filter(valid).map(canonical))];
     // For a large axis, find equal displays by lookup to avoid formatting every pair.
     if (unique.length <= 24) {
-        const result = displayGroup(unique, { target, rawValues });
+        const result = displayGroup(unique, { target, rawValues, averaged });
         const byValue = new Map(unique.map((value, i) => [value, result.strings[i]]));
-        return { strings: values.map(value => byValue.get(value) ?? null), targetString: result.targetString };
+        return { strings: values.map(value => byValue.get(canonical(value)) ?? null), targetString: result.targetString };
     }
-    const base = baseDecimals(unique, rawValues);
+    const base = baseDecimals(unique, rawValues, averaged);
     let strings, collisions;
     for (let decimals = base; decimals <= base + 3; decimals++) {
         strings = new Map(unique.map(value => [value, formatNumber(value, decimals)]));
@@ -159,11 +162,11 @@ function groupedDisplay(values, target, rawValues = []) {
         if (!collisions.size) break;
     }
     for (const value of collisions) strings.set(value, String(value).replace(/^-/, '−'));
-    return { strings: values.map(value => strings.get(value) ?? null), targetString: strings.get(target) };
+    return { strings: values.map(value => strings.get(canonical(value)) ?? null), targetString: strings.get(canonical(target)) };
 }
 
-function displayValues(values, unit, quantity = 'value', rawValues = []) {
-    return groupedDisplay(values, undefined, rawValues).strings.map((string, i) => withUnit(string, values[i], unit, quantity));
+function displayValues(values, unit, quantity = 'value', rawValues = [], averaged = false) {
+    return groupedDisplay(values, undefined, rawValues, averaged).strings.map((string, i) => withUnit(string, values[i], unit, quantity));
 }
 
 function extrema(items) {
@@ -317,7 +320,7 @@ export function analysisPresentation(result, locale) {
     const values = field => result.groups.map(group => valid(group[field]) ? group[field] * (relative.includes(field) ? 100 : 1) : null);
     const labels = result.groups.map(group => group.group);
     const paired = fields.filter(field => !relative.includes(field) && !signed.includes(field));
-    const commonDisplay = displayValues(paired.flatMap(values), result.unit);
+    const commonDisplay = displayValues(paired.flatMap(values), result.unit, 'value', [], ['mean', 'median'].includes(result.function));
     const display = Object.fromEntries(fields.map(field => {
         if (paired.includes(field)) {
             const start = paired.indexOf(field) * labels.length;
@@ -439,9 +442,11 @@ export function factLines(facts, locale = 'ko') {
         lines.push(scoped(`${ko ? `실제 강조 ${count}` : `${count} highlighted`}: ${rank ?? facts.highlighted.slice(0, 3).join(', ')}`));
     }
     if (series?.change?.display) lines.push(scoped(`${series.change.from}→${series.change.to} ${series.change.display}`));
+    // With several series these lines describe one of them (the target, else the first): name it as a heatmap names its row.
+    const seriesName = facts.series?.length > 1 && series?.name ? `${series.name} · ` : '';
     for (const [key, label] of [['max', ko ? '최댓값' : 'Maximum'], ['min', ko ? '최솟값' : 'Minimum']]) {
         const item = series?.[key] ?? facts[key];
-        if (item && typeof item === 'object') lines.push(scoped(`${label}: ${item.row ? `${item.row} · ` : ''}${item.label} ${item.display}`));
+        if (item && typeof item === 'object') lines.push(scoped(`${label}: ${item.row ? `${item.row} · ` : seriesName}${item.label} ${item.display}`));
     }
     if (series?.display?.sumOfShown) lines.push(scoped(`${ko ? '표시값 합계' : 'Sum of shown values'}: ${series.display.sumOfShown}`));
     if (series?.display?.median) lines.push(scoped(ko

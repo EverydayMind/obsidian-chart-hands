@@ -32,11 +32,12 @@ export function measure(gd, indices) {
     return captionTarget(full._size.t + full._size.h, decorations.map(bottom), Math.max(...heights), gd.layout?.margin?.b ?? full.margin?.b ?? 0);
 }
 
+// Returns false when the chart could not be measured (drawn before it had a size); the caller places it again later.
 export async function placeCaptions(plotly, gd, indices, isLive = () => true) {
-    if (!indices.length || typeof plotly.relayout !== 'function') return;
+    if (!indices.length || typeof plotly.relayout !== 'function') return true;
     for (let pass = 0; pass < 3 && isLive(); pass++) {
         const target = measure(gd, indices);
-        if (!target) return;
+        if (!target) return pass > 0;
         const changes = {};
         for (const index of indices) {
             const annotation = gd.layout?.annotations?.[index];
@@ -45,8 +46,31 @@ export async function placeCaptions(plotly, gd, indices, isLive = () => true) {
             if (Math.abs((annotation.yshift || 0) - target.yshift) > 1) changes[`annotations[${index}].yshift`] = target.yshift;
         }
         if (target.margin - (gd.layout?.margin?.b ?? gd._fullLayout?.margin?.b ?? 0) > 1) changes['margin.b'] = target.margin;
-        if (!Object.keys(changes).length || !isLive()) return;
+        if (!Object.keys(changes).length || !isLive()) return true;
         await plotly.relayout(gd, changes);
-        if (!isLive()) return;
+        if (!isLive()) return true;
     }
+    return true;
+}
+
+// Serializes placement for one chart. A redraw that arrives while placement runs (a resize, or placement's own
+// relayout) runs placement once more afterwards instead of being dropped, up to three rounds. `pending` stays true
+// while the chart has not been measured, so the caller can place it once it gets a size.
+export function captionPlacer(place) {
+    let running = false, again = false, pending = false;
+    return {
+        get pending() { return pending; },
+        async run() {
+            if (running) { again = true; return; }
+            running = true;
+            try {
+                for (let round = 0; round < 3; round++) {
+                    again = false;
+                    pending = (await place()) === false;
+                    if (!again) break;
+                }
+            }
+            finally { running = false; }
+        }
+    };
 }

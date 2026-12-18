@@ -27,7 +27,7 @@ test('summarizes multiple columns independently and preserves the single-column 
     assert.equal(result.totalRows, 3); assert.equal(result.filteredRows, 2); assert.deepEqual(result.filter, filter);
     assert.equal(result.sumTotal, 53);
     assert.equal(result.shareOf, 'sum of the listed columns');
-    assert.deepEqual(result.shares[0], { column: '중국', sum: 4, share: 4 / 53 });
+    assert.deepEqual(result.shares[0], { column: '중국', sum: 4, share: Number((4 / 53).toPrecision(15)) });
     assert.equal(result.perColumn[1].excludedRows, 1); assert.equal(result.perColumn[2].excludedRows, 1);
     assert.equal(result.perColumn[1].statistics.sum, 2);
     const single = await call({ type: 'summary', columns: ['중국'], filter });
@@ -36,13 +36,16 @@ test('summarizes multiple columns independently and preserves the single-column 
     assert.deepEqual(result.chartArgs, chartArgsFor('bar', columns));
     assert.deepEqual(single, { type: 'summary', columns: ['중국'], totalRows: 3, excludedRows: 0,
         matched: { 기간: { first: '2025', last: '2025', rows: 2 } }, shareOf: 'sum of the listed columns', unlistedNumericColumns: ['대만', '베트남', '미국', '일본', '기타', '기간'],
-        statistics: { count: 2, min: 1, q1: 1.5, median: 2, q3: 2.5, max: 3, mean: 2, stddevSample: Math.SQRT2, sum: 4,
+        statistics: { count: 2, min: 1, q1: 1.5, median: 2, q3: 2.5, max: 3, mean: 2, stddevSample: Number(Math.SQRT2.toPrecision(15)), sum: 4,
             minAt: { rowNumber: 1, label: { column: '기간', value: '2025' } }, maxAt: { rowNumber: 2, label: { column: '기간', value: '2025' } } },
         filter, filteredRows: 2, chartArgs: chartArgsFor('indicator', ['중국']) });
     const note = 'summary는 개수, 합계, 평균, 최솟값, 최댓값, 사분위수를 함께 반환하므로 function을 생략할 수 있습니다.';
     for (const fn of ['count', 'sum', 'mean', 'min', 'max', 'median']) {
         assert.deepEqual(await call({ type: 'summary', columns: ['중국'], filter, function: fn }), { ...single, note, chartArgs: chartArgsFor('indicator', ['중국'], { function: fn }) });
-        assert.deepEqual(await call({ type: 'summary', columns, filter, function: fn }), { ...result, note, chartArgs: chartArgsFor('bar', columns, { function: fn }) });
+        const { ranking, ranks, top, rankedBy, ...rest } = await call({ type: 'summary', columns, filter, function: fn });
+        const { ranking: originalRanking, ranks: originalRanks, top: originalTop, rankedBy: originalRankedBy, ...original } = result;
+        assert.equal(rankedBy, fn); assert.equal(ranking.length, columns.length); assert.equal(ranks.length, columns.length); assert.ok(top.length);
+        assert.deepEqual(rest, { ...original, note, chartArgs: chartArgsFor('bar', columns, { function: fn }) });
     }
     const zero = await call({ type: 'summary', columns: ['중국', '홍콩'], filter: [{ column: '기간', op: 'eq', value: 'none' }] });
     assert.equal(zero.sumTotal, 0); assert.deepEqual(zero.shares.map(item => item.share), [null, null]);
@@ -114,14 +117,14 @@ test('aggregate groups rows, reports shares, exclusions and changes, and reads g
         factLines: ['유효한 값이 없어 제외한 행: 2행 · 표시 2항목 중 유효 2항목', '최댓값: 서울 2,700 · 표시 2항목 중 유효 2항목', '최솟값: 부산 300 · 표시 2항목 중 유효 2항목'],
         chartArgs: { type: 'bar', style: 'report', source: { path: 'data.csv', analysis: { type: 'aggregate', columns: ['region', 'amount'], function: 'sum' } }, series: [{ column: 'value' }] } });
     const trend = await provider(csv).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'aggregate', columns: ['quarter', 'amount'], function: 'sum', sort: 'label', limit: 1 } });
-    assert.deepEqual(trend.structuredContent.groups, [{ group: 'Q1', rows: 2, value: 1500, share: 1500 / 3010, change: null, changeRate: null }]);
+    assert.deepEqual(trend.structuredContent.groups, [{ group: 'Q1', rows: 2, value: 1500, share: Number((1500 / 3010).toPrecision(15)), change: null, changeRate: null }]);
     assert.equal(trend.structuredContent.truncated, true);
     assert.equal(trend.structuredContent.returnedGroups, 1);
     assert.equal(trend.structuredContent.limit, 1);
     assert.equal(trend.structuredContent.maxLimit, 100);
     assert.match(trend.structuredContent.note, /analysis\.limit to 2/);
     const changes = await provider(csv).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'aggregate', columns: ['quarter', 'amount'], function: 'mean', sort: 'original' } });
-    assert.deepEqual(changes.structuredContent.groups.map(g => [g.group, g.value, g.change, g.changeRate]), [['Q1', 750, null, null], ['Q2', 755, 5, 5 / 750]]);
+    assert.deepEqual(changes.structuredContent.groups.map(g => [g.group, g.value, g.change, g.changeRate]), [['Q1', 750, null, null], ['Q2', 755, 5, Number((5 / 750).toPrecision(15))]]);
     assert.equal(changes.structuredContent.total, undefined);
     const count = await provider(csv).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'aggregate', columns: ['quarter'] } });
     assert.deepEqual(count.structuredContent.chart, { labels: ['Q2', 'Q1', 'Q3'], values: [3, 2, 1] });
@@ -484,7 +487,8 @@ test('WP-3: summary reports minAt and maxAt with rowNumber, line, label priority
     assert.ok(step1Res.content[0].text.split('\n').at(-1).length <= 80);
 
     // Step 2: still over 15,000 without labels, drops minAt/maxAt and adds note (preserving existing note if function was passed)
-    const step2 = makeWideCsv(91, 95, 100);
+    // 70 unlisted columns: the eight-column ranking (about 1,100 characters) still leaves the result within 15,000 after minAt/maxAt go.
+    const step2 = makeWideCsv(70, 95, 100);
     const step2Filter = [{ column: 'L'.repeat(95), op: 'ne', value: 'Z'.repeat(300) }];
     for (const locale of ['ko', 'en']) {
         const step2Res = await provider(step2.csv, locale).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: step2.valCols, filter: step2Filter, function: 'sum' } });

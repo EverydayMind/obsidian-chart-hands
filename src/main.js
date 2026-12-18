@@ -1,5 +1,5 @@
 import * as obsidian from 'obsidian';
-import { parseCell, parseDataset, profile, analyze, pivotSizeError, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS } from './eda.js';
+import { parseCell, parseDataset, profile, analyze, pivotSizeError, rankOrder, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS } from './eda.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { GUIDE_TOPICS } from './chart-guide.js';
 import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, validateBuildArgs } from './chart-builder.js';
@@ -8,7 +8,7 @@ import { analysisPresentation, chartFacts, defaultReduction, factLines, isTarget
 import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
-import { captionIndices, placeCaptions } from './caption-placement.js';
+import { captionIndices, captionPlacer, placeCaptions } from './caption-placement.js';
 import { getLocale, initLocale } from './locale.js';
 import { describeAgentAssets, hostSkillStatusLine, readAgentAsset } from './agent-skills.js';
 
@@ -215,6 +215,7 @@ class PlotlyChart {
         this.stopWatchingWindow = null;
         this.syncPrintBox = this.syncPrintBox.bind(this);
         this.afterPlot = this.afterPlot.bind(this);
+        this.captions = captionPlacer(() => placeCaptions(Plotly, this.gd, this.captionIndices, () => !this.destroyed));
         this.ref = new WeakRef(this);
         liveCharts.add(this.ref);
         this.observe();
@@ -261,18 +262,15 @@ class PlotlyChart {
             });
     }
     async placeCaptions() {
-        if (this.placingCaptions || this.destroyed) return;
-        this.placingCaptions = true;
+        if (this.destroyed) return;
         try {
-            await placeCaptions(Plotly, this.gd, this.captionIndices, () => !this.destroyed);
+            await this.captions.run();
         }
         catch (error) { console.error(error); }
-        finally { this.placingCaptions = false; }
     }
     afterPlot() {
         if (this.destroyed) return;
         this.syncPrintBox();
-        if (this.placingCaptions) return;
         void this.placeCaptions().then(() => { if (!this.destroyed) this.syncPrintBox(); });
     }
     // Refit after the note's width changed (pane resize, sidebar toggle, ...).
@@ -282,6 +280,10 @@ class PlotlyChart {
         }
         const gd = this.gd;
         const width = gd.clientWidth;
+        // A chart drawn before it was laid out (live preview draws some blocks detached) could not place its caption.
+        if (width && gd._fullLayout && this.captions.pending) {
+            void this.placeCaptions().then(() => { if (!this.destroyed) this.syncPrintBox(); });
+        }
         if (!width || width === this.lastWidth || !gd._fullLayout) {
             return;
         }
@@ -615,19 +617,20 @@ const tools = [
     },
     {
         name: 'eda_analyze', title: 'Analyze a CSV dataset',
-        description: `summary: stats and shares for 1–8 numeric columns. aggregate groups by columns[0], reduces columns[1] (sum, mean, count, min, max, median); count may omit columns[1]. For mean/min/max/median overall reduces all matching rows. Sort label or original for change from the previous group. pivot: [x, series, value?]; count may omit value. rows: paginated cells and row numbers. Period filter: {"column":"${period}","op":"gte","value":"2025-01"}.`,
+        description: `summary: stats and shares for 1–20 numeric columns, ranked by function when they share a unit; with by (a category column), the function's value for each column in each group, ranked within each group (e.g. mean rating per respondent type). aggregate groups by columns[0], reduces columns[1] (sum, mean, count, min, max, median); count may omit columns[1]. For mean/min/max/median overall reduces all matching rows. Sort label or original for change from the previous group. pivot: [x, series, value?]; count may omit value. rows: paginated cells and row numbers. Period filter: {"column":"${period}","op":"gte","value":"2025-01"}.`,
         inputSchema: { type: 'object', additionalProperties: false, required: ['path', 'analysis'], properties: {
             path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1).' },
             table: { type: 'integer', minimum: 1, maximum: 1000, description: 'Markdown notes only: which pipe table to read, 1-based; default 1.' },
             analysis: { type: 'object', additionalProperties: false, required: ['type', 'columns'], properties: {
                 type: { type: 'string', enum: ['summary', 'histogram', 'correlation', 'aggregate', 'compare', 'rows', 'pivot'], description: 'compare: [group, value] with period, or [group, value, reference]. histogram needs one column, correlation two.' },
-                columns: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'string' } },
+                columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' } },
+                by: { type: 'string', description: 'summary only. Category column: rank the listed columns by function within each group.' },
                 filter: { type: 'array', description: 'Up to four conditions combined with AND before analysis.', maxItems: 4, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string', description: 'CSV column to compare.' }, op: { type: 'string', description: 'Comparison operator.', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string', description: 'Value to compare against the cell.' } } } },
                 period: { type: 'object', additionalProperties: false, required: ['column', 'base', 'target'], description: 'For compare, select the period column and two period values.', properties: { column: { type: 'string' }, base: { type: 'string' }, target: { type: 'string' } } },
                 rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'], description: 'For compare, rank by difference or the relative rate or ratio.' },
                 method: { type: 'string', enum: ['pearson'] },
                 bins: { type: 'integer', minimum: 1, maximum: 50, description: 'Histogram bin count, default 10; intervals are left-closed, right-open except the last.' },
-                function: { type: 'string', enum: AGGREGATE_FUNCTIONS, description: 'aggregate or pivot reducer. summary returns all statistics; function selects the chart value.' },
+                function: { type: 'string', enum: AGGREGATE_FUNCTIONS, description: 'aggregate or pivot reducer; for summary, the value that ranks the columns and is charted (summary also returns all statistics without by).' },
                 sort: { type: 'string', enum: AGGREGATE_SORTS, description: 'aggregate: desc (default), asc, label, original; rows: asc (default) or desc with sort_by.' },
                 sort_by: { type: 'string', description: 'rows only. Sort by this CSV column before pagination.' },
                 limit: { type: 'integer', minimum: 1, maximum: 1000, description: 'aggregate: default 60, maximum 100 groups (larger values are rejected). rows: default 50; requests above 100 are capped at 100 with limitApplied and offset guidance.' },
@@ -711,8 +714,8 @@ const tools = [
                 source: { type: 'object', additionalProperties: false, required: ['path'], properties: {
                     path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1).' },
                     table: { type: 'integer', minimum: 1, maximum: 1000, description: 'Markdown notes only: which pipe table to read, 1-based; default 1.' },
-                    analysis: { type: 'object', additionalProperties: false, required: ['type', 'columns'], description: 'Use eda_analyze chartArgs. summary: 2–8 columns (indicator 1), value or share. pivot: [x, series, value?], one series with column value. compare fields: base, target, value, reference, difference, rate, ratio.', properties: {
-                        type: { type: 'string', enum: ['aggregate', 'compare', 'summary', 'pivot'] }, columns: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'string' } },
+                    analysis: { type: 'object', additionalProperties: false, required: ['type', 'columns'], description: 'Use eda_analyze chartArgs. summary: 2–20 columns for bar or barh, 2–8 for other types (indicator 1), value or share; with by, one series with column value (bar, barh, line, area, heatmap). pivot: [x, series, value?], one series with column value. compare fields: base, target, value, reference, difference, rate, ratio.', properties: {
+                        type: { type: 'string', enum: ['aggregate', 'compare', 'summary', 'pivot'] }, columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' } }, by: { type: 'string', description: 'summary only: category column; one series per group.' },
                         filter: { type: 'array', maxItems: 4, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' } } } },
                         function: { type: 'string', enum: AGGREGATE_FUNCTIONS, description: 'summary/pivot use the unit to choose a default; count can omit the pivot value column.' }, sort: { type: 'string', enum: AGGREGATE_SORTS }, limit: { type: 'integer', minimum: 1, maximum: 100, description: 'For aggregate or compare. Narrow summary or pivot with filter.' },
                         period: { type: 'object', additionalProperties: false, required: ['column', 'base', 'target'], properties: { column: { type: 'string' }, base: { type: 'string' }, target: { type: 'string' } } }, rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'] }
@@ -806,7 +809,7 @@ if (locale === 'en') {
 }
 return tools;
 };
-const AGENT_INSTRUCTIONS = 'For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. These tools never edit data. A chart is a plotly fenced block of YAML or JSON with only data (list of traces), layout, config and fit as top-level keys. Quote colours ("#2563EB") and date-like strings; use no functions or variables. Write titles as objects: title: {text: "..."}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly\'s advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots) when the data has that shape; call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host\'s note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the plotly blocks already in a note. The check verifies the definition against Plotly\'s rules, not its appearance on screen.';
+const AGENT_INSTRUCTIONS = 'For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. These tools never edit data. A chart is a plotly fenced block of YAML or JSON with only data (list of traces), layout, config and fit as top-level keys. Quote colours ("#2563EB") and date-like strings; use no functions or variables. Write titles as objects: title: {text: "..."}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly\'s advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots) when the data has that shape; call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host\'s note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the plotly blocks already in a note. The check verifies the definition against Plotly\'s rules, not its appearance on screen.';
 const DATA_RESULT_CHARS = 15000;
 const resultLength = (content, structuredContent) => [...content.map(item => item.text), JSON.stringify(structuredContent)].join('\n').length;
 
@@ -1455,8 +1458,57 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     }
                 }
             }
+            const grouped = result.type === 'summary' && result.by !== undefined;
+            if (grouped) {
+                // Grouped summary: fact lines (at most 8) in the text, its own size trimming, chartArgs for build_chart.
+                const spec = args.analysis;
+                const ko = locale === 'ko';
+                const none = ko ? '값 없음' : 'no values';
+                const placed = g => rankOrder(g.ranks).map((i, k) => ({ name: result.columns[i], rank: g.ranks[i], text: g.ranking[k] }));
+                const topText = g => placed(g).filter(e => e.rank === 1).map(e => e.text).join(' · ') || none;
+                const topDisplays = g => placed(g).filter(e => e.rank === 1).map(e => e.text.slice(e.name.length + 1)).join('·') || none;
+                const ranked = g => placed(g).filter(e => e.rank !== null && e.rank <= 3).slice(0, 5).map(e => ko ? `${e.rank}위 ${e.text}` : `#${e.rank} ${e.text}`).join(', ') || none;
+                const oneLine = value => String(value).replace(/\s+/gu, ' ').trim();
+                const groups = result.groups;
+                const lines = [];
+                if (groups.length === 1) lines.push(ko ? `${groups[0].group}의 1위: ${topText(groups[0])}` : `Top in ${groups[0].group}: ${topText(groups[0])}`);
+                else if (result.sameTop) {
+                    const names = placed(groups[0]).filter(e => e.rank === 1).map(e => e.name).join(' · ') || none;
+                    const values = groups.map(g => `${g.group} ${topDisplays(g)}`).join(', ');
+                    lines.push(ko ? `모든 집단의 1위: ${names} (${values})` : `Top in every group: ${names} (${values})`);
+                } else {
+                    const tops = groups.map(g => `${g.group} ${topText(g)}`).join(', ');
+                    lines.push(ko ? `집단별 1위가 다릅니다: ${tops}` : `Top differs by group: ${tops}`);
+                }
+                lines.push(ko ? `전체(${result.overall.rows}행): ${ranked(result.overall)}` : `Overall (${result.overall.rows} rows): ${ranked(result.overall)}`);
+                for (const g of groups.slice(0, 6)) lines.push(ko ? `${g.group}(${g.rows}행): ${ranked(g)}` : `${g.group} (${g.rows} rows): ${ranked(g)}`);
+                if (groups.length > 6) lines[lines.length - 1] += ko ? ` · 나머지 ${groups.length - 6}개 그룹은 groups에 있습니다.` : ` · The other ${groups.length - 6} groups are in groups.`;
+                if (result.missingGroupRows) content[0].text += ko ? ` by 열(${oneLine(result.by)})이 빈 ${result.missingGroupRows}행은 뺐습니다.` : ` Excluded ${result.missingGroupRows} rows with a blank ${oneLine(result.by)}.`;
+                result.chartArgs = {
+                    type: result.columns.length <= 7 ? 'bar' : 'barh', style: 'report',
+                    source: { path, ...(dataset.table ? { table: dataset.table.index } : {}), analysis: { type: 'summary', columns: spec.columns, by: spec.by, function: result.function, ...(spec.filter !== undefined ? { filter: spec.filter } : {}) } },
+                    series: [{ column: 'value' }]
+                };
+                content[0].text += `\n${lines.map(oneLine).join('\n')}\n${ko ? '이 결과를 차트로 그리려면 chartArgs를 그대로 build_chart에 주세요.' : 'To chart this result, pass chartArgs to build_chart as it is.'}`;
+                if (resultLength(content, result) > DATA_RESULT_CHARS) {
+                    delete result.chart;
+                    result.chartOmitted = 'too_long';
+                }
+                // ranking keeps each value as displayed, so values go before the ranking is cut to names.
+                if (resultLength(content, result) > DATA_RESULT_CHARS) {
+                    for (const g of [...result.groups, result.overall]) delete g.values;
+                    result.valuesOmitted = 'too_long';
+                }
+                if (resultLength(content, result) > DATA_RESULT_CHARS) {
+                    for (const g of [...result.groups, result.overall]) g.ranking = rankOrder(g.ranks).map(i => result.columns[i]);
+                    result.rankingValuesOmitted = 'too_long';
+                }
+                if (resultLength(content, result) > DATA_RESULT_CHARS) throw new AgentToolError('RESULT_TOO_LARGE', ko
+                    ? '결과가 크기 한도(15,000자)를 넘습니다. analysis.filter로 그룹을 줄이거나 columns를 줄이세요.'
+                    : 'The result exceeds the size limit (15,000 characters). Use analysis.filter to select fewer groups, or list fewer columns.', true);
+            }
             let chartableSummary = false, summaryFunction;
-            if (result.type === 'summary' && !result.unitMismatch) {
+            if (result.type === 'summary' && !grouped && !result.unitMismatch) {
                 const unit = result.unit ?? result.units?.[result.columns[0]] ?? '';
                 summaryFunction = args.analysis.function ?? defaultReduction(unit);
                 chartableSummary = (result.perColumn?.map(entry => entry.statistics) ?? [result.statistics]).some(stats => Number.isFinite(stats[summaryFunction]));
@@ -1470,7 +1522,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     series: [{ column: 'value' }]
                 };
             }
-            if (result.type === 'summary' && resultLength(content, result) > DATA_RESULT_CHARS) {
+            if (result.type === 'summary' && !grouped && resultLength(content, result) > DATA_RESULT_CHARS) {
                 const statsList = result.perColumn ? result.perColumn.map(entry => entry.statistics) : [result.statistics];
                 let droppedLabels = false;
                 for (const stats of statsList) {
@@ -1495,6 +1547,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     }
                 }
             }
+            if (result.type === 'summary' && resultLength(content, result) > DATA_RESULT_CHARS) throw new AgentToolError('RESULT_TOO_LARGE', locale === 'ko'
+                ? 'summary 결과가 크기 한도(15,000자)를 넘습니다. columns를 줄이거나 analysis.filter로 행을 줄이세요.'
+                : 'The summary result exceeds the size limit (15,000 characters). List fewer columns, or use analysis.filter to select fewer rows.', true);
             if (result.type === 'pivot' && resultLength(content, result) > DATA_RESULT_CHARS) throw new AgentToolError('RESULT_TOO_LARGE', pivotSizeError('analysis.filter', locale), true);
             return { content, structuredContent: result, _meta: { 'dev.agentinterop/resource': { path } } };
         },
@@ -1571,7 +1626,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 source = { path, ...(dataset.table ? { table: dataset.table } : {}), rows: args.series[0].values.length, labels: labels.length ? bounds : {}, ...(args.sourceUnits ? { units: args.sourceUnits } : {}), ...('sort' in requestedSource ? { sort: requestedSource.sort } : {}), ...('limit' in requestedSource ? { limit: requestedSource.limit } : {}) };
                 if (args.analysisResult) {
                     const r = args.analysisResult;
-                    source.analysis = { type: r.type, columns: r.columns, function: r.function, ...(r.period ? { period: r.period } : {}), ...(r.filter ? { filter: r.filter } : {}) };
+                    source.analysis = { type: r.type, columns: r.columns, ...(r.by !== undefined ? { by: r.by } : {}), function: r.function, ...(r.period ? { period: r.period } : {}), ...(r.filter ? { filter: r.filter } : {}) };
                     if (!matrix) Object.assign(source, { excludedRows: r.excludedRows, groupCount: r.groupCount, truncated: r.truncated }, ...(r.onlyInBase ? [{ onlyInBase: { count: r.onlyInBase.count } }] : []), ...(r.onlyInTarget ? [{ onlyInTarget: { count: r.onlyInTarget.count } }] : []));
                 }
                 const date = now();
@@ -1580,7 +1635,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 if (requestedSource.filter?.length) details.push(`filter ${requestedSource.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
                 if (requestedSource.sort) details.push(`sort ${requestedSource.sort.column} ${args.sortOrder}`);
                 if (requestedSource.limit !== undefined) details.push(`limit ${requestedSource.limit}`);
-                if (source.analysis) { const a = source.analysis; details.push(`analysis ${a.type} ${a.columns.join(' ')} ${a.function}${a.period ? ` ${a.period.base}→${a.period.target}` : ''}`); }
+                if (source.analysis) { const a = source.analysis; details.push(`analysis ${a.type} ${a.columns.join(' ')}${a.by !== undefined ? ` by ${a.by}` : ''} ${a.function}${a.period ? ` ${a.period.base}→${a.period.target}` : ''}`); }
                 if (matrix && source.analysis.filter?.length) details.push(`filter ${source.analysis.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
                 details.push(`built ${day}`);
                 const line = details.join(' · ').replace(/\p{Cc}/gu, ' ');

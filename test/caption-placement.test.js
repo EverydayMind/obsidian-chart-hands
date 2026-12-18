@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captionIndices, captionTarget, measure, placeCaptions } from '../src/caption-placement.js';
+import { captionIndices, captionPlacer, captionTarget, measure, placeCaptions } from '../src/caption-placement.js';
 import { renderStaticChart } from '../src/static-chart.js';
 
 const caption = { xref: 'paper', yref: 'paper', x: 0, y: -0.2, xanchor: 'left', yanchor: 'top', showarrow: false, font: { size: 11, color: '#6B7280' } };
@@ -63,6 +63,38 @@ test('destruction during placement prevents another relayout', async () => {
     let live = true, calls = 0;
     await placeCaptions({ relayout: async () => { calls++; live = false; } }, plotFixture(), [0], () => live);
     assert.equal(calls, 1);
+});
+
+test('placement reports a chart it could not measure', async () => {
+    const unsized = plotFixture();
+    const svg = unsized.querySelector('.svg-container > .main-svg');
+    svg.getBoundingClientRect = () => ({ top: 0, bottom: 0, width: 0, height: 0 });
+    let calls = 0;
+    assert.equal(await placeCaptions({ relayout: async () => { calls++; } }, unsized, [0]), false);
+    assert.equal(calls, 0);
+    assert.equal(await placeCaptions({ relayout: async () => {} }, plotFixture(), []), true);
+    const sized = plotFixture();
+    assert.equal(await placeCaptions({ relayout: async (_gd, changes) => { Object.assign(sized.layout.annotations[0], { y: 0, yshift: changes['annotations[0].yshift'] }); sized.layout.margin.b = changes['margin.b']; } }, sized, [0]), true);
+});
+
+test('a placer runs again for a redraw during placement and keeps an unmeasured chart pending', async () => {
+    let calls = 0, release;
+    const results = [false, true];
+    const placer = captionPlacer(async () => { calls++; if (calls === 1) await new Promise(resolve => { release = resolve; }); return results.shift() ?? true; });
+    const first = placer.run();
+    await placer.run();
+    assert.equal(calls, 1);
+    release();
+    await first;
+    assert.equal(calls, 2);
+    assert.equal(placer.pending, false);
+    const unmeasured = captionPlacer(async () => false);
+    await unmeasured.run();
+    assert.equal(unmeasured.pending, true);
+    let rounds = 0, placerRef;
+    placerRef = captionPlacer(async () => { rounds++; void placerRef.run(); return true; });
+    await placerRef.run();
+    assert.equal(rounds, 3);
 });
 
 function staticFixture(relayout) {

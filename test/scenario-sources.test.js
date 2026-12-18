@@ -57,7 +57,7 @@ test('H1 summary charts reduce wide columns, keep shares fractional in EDA and f
     const eight = Array.from('ABCDEFGH');
     assert.equal(resolveChartSource(dataset, matrixArgs(path, { ...spec, columns: eight }, 'pie'), 'en').labels.length, 8);
     assert.throws(() => resolveChartSource(dataset, matrixArgs(path, { ...spec, columns: [...eight, 'I'] }, 'pie'), 'en'), /source\.analysis\.columns.*2–8/);
-    assert.throws(() => resolveChartSource(dataset, matrixArgs(path, { ...spec, columns: ['A'] }, 'bar'), 'en'), /2–8/);
+    assert.throws(() => resolveChartSource(dataset, matrixArgs(path, { ...spec, columns: ['A'] }, 'bar'), 'en'), /2–20/);
     assert.throws(() => resolveChartSource(dataset, matrixArgs(path, spec, 'line'), 'en'), /chart type/);
     const mixed = { type: 'summary', columns: ['A', 'B'], function: 'count' };
     assert.equal((await p.callTool('eda_analyze', { path: 'mixed.csv', analysis: mixed })).structuredContent.unitMismatch.length, 2);

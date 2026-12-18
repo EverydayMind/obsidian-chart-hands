@@ -116,6 +116,25 @@ test('every authored Korean source literal is exercised by the Korean output fix
         files['summary-label.csv'] = [[label, ...columns, ...extra].join(','), ['X'.repeat(95), ...columns.map(() => '1'), ...extra.map(() => '1')].join(','), ['Y'.repeat(95), ...columns.map(() => '2'), ...extra.map(() => '2')].join(',')].join('\n');
         await call('eda_analyze', { path: 'summary-label.csv', analysis: { type: 'summary', columns, filter: [{ column: label, op: 'ne', value: 'Z'.repeat(300) }] } });
     }
+    // summary with by: fact lines (same top, different tops, one group, no values, more than six groups, blank groups) and its errors.
+    files['grouped.csv'] = '구분,A,B,C\n가,5,1,\n가,4,2,\n나,5,2,\n다,1,5,\n라,,,\n,3,3,3';
+    files['grouped-many.csv'] = 'g,A,B\n' + Array.from({ length: 13 }, (_, i) => `그룹${i + 1},${i % 3},${(i + 1) % 3}`).join('\n');
+    const grouped = { type: 'summary', columns: ['A', 'B', 'C'], by: '구분', function: 'mean' };
+    for (const analysis of [
+        grouped,
+        { ...grouped, filter: [{ column: '구분', op: 'ne', value: '다' }, { column: '구분', op: 'ne', value: '라' }] },
+        { ...grouped, filter: [{ column: '구분', op: 'eq', value: '가' }] },
+        { ...grouped, filter: [{ column: '구분', op: 'eq', value: '없음' }] },
+        { ...grouped, by: 1 },
+        { ...grouped, columns: ['A', 'A'] },
+        { ...grouped, columns: ['A', '구분'] }
+    ]) await call('eda_analyze', { path: 'grouped.csv', analysis });
+    await call('eda_analyze', { path: 'grouped.csv', analysis: { type: 'aggregate', columns: ['구분', 'A', 'B'], function: 'mean' } });
+    await call('eda_analyze', { path: 'grouped-many.csv', analysis: { type: 'summary', columns: ['A', 'B'], by: 'g' } });
+    await call('eda_analyze', { path: 'grouped-many.csv', analysis: { type: 'summary', columns: ['A', 'B'], by: 'g', filter: [{ column: 'g', op: 'ne', value: '그룹13' }] } });
+    const wideNames = Array.from({ length: 20 }, (_, i) => `c${String(i).padStart(2, '0')}_${'x'.repeat(22)}`);
+    files['grouped-wide.csv'] = [['grp', ...wideNames].join(','), ...Array.from({ length: 36 }, (_, r) => [`g${Math.floor(r / 3)}`, ...wideNames.map((_, i) => String(1 + ((Math.floor(r / 3) * 7 + i * 3 + r % 3) % 5)))].join(','))].join('\n');
+    await call('eda_analyze', { path: 'grouped-wide.csv', analysis: { type: 'summary', columns: wideNames, by: 'grp', function: 'mean' } });
     const filter = { column: 'value', op: 'gte', value: '20' };
     for (const conditions of [[filter], Array(4).fill(filter)]) {
         const result = await call('suggest_chart', { path: 'inferred.csv', request: '2026-01~2026-01', filter: conditions });
