@@ -94,6 +94,9 @@ test('every authored Korean source literal is exercised by the Korean output fix
         collect(result);
         return result;
     };
+    const yamlProvider = loadHarness(buildPlugin(), 'ko', require('yaml')).exports.createAgentProvider({ manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' }, app: {} }, 'ko');
+    collect(await yamlProvider.callTool('check_chart', { source: `data: []\nlayout:\n  title:\n    text: 'broken"` }));
+    collect(await yamlProvider.callTool('check_chart', { source: `data: []\nlayout:\n  title:\n    text: "broken'` }));
     for (const analysis of [
         { type: 'compare', columns: ['group', 'value'], period: { column: 'year', base: '2025', target: '2026' }, rank_by: 'ratio' },
         { type: 'compare', columns: ['group', 'value', 'plan'], rank_by: 'rate' }

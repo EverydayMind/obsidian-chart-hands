@@ -66,7 +66,7 @@ async function setup(options = {}) {
     const stubs = { obsidian, d3: {}, 'plotly.js-dist-min': Plotly };
     const module = { exports: {} };
     const context = vm.createContext({ window: { setTimeout: fn => fn(), clearTimeout() {} },
-        document: { createElement: () => ({}) }, console, module, exports: module.exports,
+        document: { createElement: () => ({ appendChild() {} }) }, console, module, exports: module.exports,
         require: name => stubs[name], WeakRef, structuredClone, Promise,
         ResizeObserver: class { observe() {} disconnect() {} } });
     vm.runInContext('Array.prototype.contains = Array.prototype.includes;', context);
@@ -86,7 +86,7 @@ async function setup(options = {}) {
     // Draws a block the way Obsidian calls the processor and returns what was drawn or shown.
     const render = async (content) => {
         const el = { children: [], appendChild(child) { this.children.push(child); return child; },
-            ownerDocument: { createElement: () => ({ clientWidth: 0, style: {} }) } };
+            ownerDocument: { createElement: () => ({ clientWidth: 0, style: {}, appendChild() {} }) } };
         const before = drawn.length;
         await processor(content, el, { addChild() {} });
         return { data: drawn.slice(before)[0], errors: el.children.map(child => child.textContent).filter(Boolean) };

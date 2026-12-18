@@ -403,10 +403,16 @@ const linkSignals = (signals) => {
     return { signal: controller.signal, dispose: () => cleanups.forEach(cleanup => cleanup()) };
 };
 
-const showError = (el, error) => {
-    let errorDiv = document.createElement('div');
+const showError = (el, error, lines = []) => {
+    const doc = el.ownerDocument || document;
+    let errorDiv = doc.createElement('div');
     errorDiv.textContent = (getLocale() === 'ko' ? '차트를 표시할 수 없습니다: ' : "Couldn't render plot:") + error;
     el.appendChild(errorDiv);
+    lines.forEach(line => {
+        const hintDiv = doc.createElement('div');
+        hintDiv.textContent = line;
+        errorDiv.appendChild(hintDiv);
+    });
 };
 // YAML forbids tabs as indentation, but the New Plotly chart template up to 0.9.6 (and
 // obsidian-plotly's) indented with them. Such a block is read again with each leading tab as
@@ -427,6 +433,14 @@ const preprocessor = (content, el, ctx, children) => {
     let cancelled = false;
     try {
         json = parseChartYaml(content);
+    }
+    catch (error) {
+        const locale = getLocale();
+        const hints = syntaxHints(content, locale);
+        showError(el, error, hints.map(hint => locale === 'ko' ? `${hint.line}행: ${hint.message}` : `Line ${hint.line}: ${hint.message}`));
+        return;
+    }
+    try {
         validate(json, el);
         const chart = new PlotlyChart(el, json.data, json.layout, json.config, json.fit);
         const child = new obsidian.MarkdownRenderChild(el);
@@ -890,6 +904,41 @@ const unquotedColor = line => {
 };
 const syntaxHints = (source, locale) => {
     const hints = [];
+    const lines = source.split(/\r\n|\r|\n/);
+    const candidates = [];
+    lines.forEach((line, index) => {
+        const match = /(?:^\s*-\s+|:\s+)(['"])/.exec(line);
+        if (!match) return;
+        const opening = match[1];
+        const start = match.index + match[0].length;
+        const end = line.search(/\s*$/) - 1;
+        if (end < start || line[end] !== (opening === "'" ? '"' : "'")) return;
+        for (let i = start; i < end; i++) {
+            if (line[i] !== opening) continue;
+            if (opening === "'" && line[i + 1] === "'") { i++; continue; }
+            if (opening === '"') {
+                let slashes = 0;
+                for (let j = i - 1; j >= start && line[j] === '\\'; j--) slashes++;
+                if (slashes % 2) continue;
+            }
+            return;
+        }
+        candidates.push({ index, end, opening });
+    });
+    if (candidates.length) {
+        const corrected = lines.slice();
+        for (const { index, end, opening } of candidates) corrected[index] = corrected[index].slice(0, end) + opening + corrected[index].slice(end + 1);
+        try {
+            parseChartYaml(corrected.join('\n'));
+            for (const { index, opening } of candidates) {
+                const fixed = agentClip(corrected[index].trim(), 160);
+                hints.push({ line: index + 1, code: 'QUOTE_MISMATCH', message: opening === "'"
+                    ? (locale === 'ko' ? `작은따옴표(')로 연 값을 큰따옴표(")로 닫았습니다. 같은 따옴표로 닫으세요: ${fixed}` : `A value opened with a single quote (') ends with a double quote ("). Close it with the same quote: ${fixed}`)
+                    : (locale === 'ko' ? `큰따옴표(")로 연 값을 작은따옴표(')로 닫았습니다. 같은 따옴표로 닫으세요: ${fixed}` : `A value opened with a double quote (") ends with a single quote ('). Close it with the same quote: ${fixed}`) });
+            }
+        }
+        catch { /* A partial repair is not a reliable hint. */ }
+    }
     for (const { line, number } of sourceLines(source)) {
         const key = /^(?:"([^"]+)" *:|'([^']+)' *:(?=\s|$)|([\p{L}_][\p{L}\p{N}_. -]*) *:(?=\s|$))/u.exec(line)?.slice(1).find(Boolean)?.trim();
         const hint = (code, ko, en) => hints.push({ line: number, code, message: locale === 'ko' ? ko : en });
