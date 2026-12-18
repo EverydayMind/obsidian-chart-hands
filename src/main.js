@@ -695,7 +695,7 @@ const tools = [
         description: (locale === 'ko'
             ? 'CSV의 값을 그릴 때는 값을 옮겨 적지 말고 source와 series[].column을 준다. '
             : 'To plot values from a CSV, pass source and series[].column instead of copying the numbers. ')
-            + 'Build a plotly block and check it against Plotly\'s schema. Raw sources read 1–200 rows after filtering and sorting. Blanks are gaps. Insert reportSnippet or block with host editing tools. staticBlock is for HWPX/PPTX.',
+            + 'Build a plotly block and check it against Plotly\'s schema. Raw sources read 1–200 rows after filtering and sorting. Blanks are gaps. Insert reportSnippet or block with host editing tools; in a note an agent will export to HWPX, insert staticBlock instead (it also renders in notes; create_deck takes it as slides[].chart).',
         inputSchema: {
             type: 'object',
             additionalProperties: false,
@@ -1631,7 +1631,19 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             const reduce = source ? `${limitArg}을` : 'labels·series 값 개수를';
             const reduceEn = source ? limitArg : 'the number of labels and series values';
-            const text = [
+            const nextStep = (snippet) => {
+                // G4 (0.11.2): an explicit next action; without it small models showed the chart in the reply and stopped.
+                // The export choice is available only when staticBlock exists.
+                return staticBlock
+                    ? locale === 'ko'
+                        ? `다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 ${snippet}을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다.`
+                        : `Next: if the user asked for the chart in a note, insert it into that note with an edit tool: staticBlock if that note will be exported to HWPX, otherwise ${snippet}. A chart shown only in the reply is not saved.`
+                    : locale === 'ko'
+                        ? `다음 단계: 노트에 넣으라는 요청이면 편집 도구로 ${snippet}을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다.`
+                        : `Next: if the user asked for the chart in a note, insert ${snippet} into that note with an edit tool; a chart shown only in the reply is not saved.`;
+            };
+            const staticUse = snippet => `renders in notes too; put it in place of ${snippet} in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX`;
+            const textLines = [
                 ...(resolvedBasename ? [`${locale === 'ko' ? '자료' : 'Source'}: ${source.path}`] : []),
                 chart.problems.length
                     ? `${chart.problems.length} problem(s) found in the built chart:`
@@ -1646,24 +1658,20 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 ...(ignoredArgs.length ? [`${locale === 'ko' ? '쓰이지 않아 무시한 인자' : 'Ignored unused arguments'}: ${ignoredArgs.join(', ')}`] : []),
                 ...(staticBlock
                     ? [locale === 'ko'
-                        ? 'staticBlock은 HWPX·PPTX 내보내기 전용입니다.'
-                        : 'staticBlock is for HWPX/PPTX export only.']
+                        ? 'staticBlock도 노트에서 차트로 그려집니다. HWPX Exporter의 에이전트 내보내기(export_note)는 plotly 블록을 차트로 담지 못하고(캡처 설정에 따라 거절하거나 코드로 남김) staticBlock은 그림으로 담습니다. PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.'
+                        : 'staticBlock also renders as a chart in notes. HWPX Exporter\'s agent export (export_note) cannot carry a plotly block as a chart (depending on capture settings it refuses the note or keeps the block as code); it renders staticBlock as an image. For PPTX, create_deck takes staticBlock as slides[].chart.']
                     : [locale === 'ko'
                         ? `HWPX·PPTX로 내보낼 때만 정적 블록이 필요합니다: ${staticBlockMissing === 'too_long' ? `JSON이 2,000자를 넘습니다. ${reduce} 줄이세요.` : '지원하지 않는 입력입니다.'}`
                         : `A static block is needed only for HWPX/PPTX export: ${staticBlockMissing === 'too_long' ? `JSON exceeds 2,000 characters; reduce ${reduceEn}.` : 'unsupported input.'}`]),
-                ...lines,
-                // G4 (0.11.2): an explicit next action; without it small models showed the chart in the reply and stopped.
-                locale === 'ko'
-                    ? '다음 단계: 노트에 넣으라는 요청이면 편집 도구로 reportSnippet을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다.'
-                    : 'Next: if the user asked for the chart in a note, insert reportSnippet into that note with an edit tool; a chart shown only in the reply is not saved.'
-            ].join('\n');
+                ...lines
+            ];
             let block = `\`\`\`plotly\n${yaml}\n\`\`\``;
             const sourcePrefix = locale === 'ko' ? '자료: ' : 'Source: ';
             const caption = source ? args.caption ?? args.sourceCaption : undefined;
             const reportSnippet = [block, ...(lines.length ? [lines.map(line => `- ${line}`).join('\n')] : []), ...(caption ? [caption.startsWith(sourcePrefix) ? caption : `${sourcePrefix}${caption}`] : [])].join('\n\n');
             const result = {
-                content: [{ type: 'text', text }],
-                structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { staticBlock, staticBlockUse: 'HWPX or PPTX export only; put reportSnippet (or block) in the note' } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(normalizedArgs?.length ? { normalizedArgs } : {}), ...(source ? { source } : {}), facts, ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
+                content: [{ type: 'text', text: [...textLines, nextStep('reportSnippet')].join('\n') }],
+                structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { staticBlock, staticBlockUse: staticUse('reportSnippet') } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(normalizedArgs?.length ? { normalizedArgs } : {}), ...(source ? { source } : {}), facts, ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
                 ...(source ? { _meta: { 'dev.agentinterop/resource': { path: source.path } } } : {})
             };
             if (source?.analysis?.type === 'pivot' && resultLength(result.content, result.structuredContent) > DATA_RESULT_CHARS) {
@@ -1674,7 +1682,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             if (resultLength(result.content, result.structuredContent) > DATA_RESULT_CHARS) {
                 if (source?.analysis?.type === 'pivot') throw new AgentToolError('RESULT_TOO_LARGE', pivotSizeError('source.analysis.filter', locale), true);
-                result.content[0].text = result.content[0].text.replace('reportSnippet을 그 노트에', 'block을 그 노트에').replace('insert reportSnippet into that note', 'insert block into that note');
+                result.content[0].text = [...textLines, nextStep('block')].join('\n');
+                if (staticBlock) result.structuredContent.staticBlockUse = staticUse('block');
                 delete result.structuredContent.reportSnippet;
                 Object.assign(result.structuredContent, { block, snippetOmitted: 'too_long' });
                 result.content[0].text += `\n${block}`;

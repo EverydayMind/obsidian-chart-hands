@@ -529,7 +529,7 @@
       {
         "name": "build_chart",
         "title": "Build a Plotly chart block",
-        "description": "CSV의 값을 그릴 때는 값을 옮겨 적지 말고 source와 series[].column을 준다. Build a plotly block and check it against Plotly's schema. Raw sources read 1–200 rows after filtering and sorting. Blanks are gaps. Insert reportSnippet or block with host editing tools. staticBlock is for HWPX/PPTX.",
+        "description": "CSV의 값을 그릴 때는 값을 옮겨 적지 말고 source와 series[].column을 준다. Build a plotly block and check it against Plotly's schema. Raw sources read 1–200 rows after filtering and sorting. Blanks are gaps. Insert reportSnippet or block with host editing tools; in a note an agent will export to HWPX, insert staticBlock instead (it also renders in notes; create_deck takes it as slides[].chart).",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
@@ -1257,7 +1257,7 @@
       }
     ]
   },
-  "digest": "5d712ee16f53665c5322660aad58593bd9caee5ebf82285d09255e6a7d48517c",
+  "digest": "ede238244c5336c57a2992e2648974272b3e48454a64fb746c5dbac0b0d4b0ee",
   "results": [
     {
       "name": "eda_profile",
@@ -1703,7 +1703,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock은 HWPX·PPTX 내보내기 전용입니다.\n최댓값: A 1 · 표시 1항목 중 유효 1항목\n최솟값: A 1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 reportSnippet을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX Exporter의 에이전트 내보내기(export_note)는 plotly 블록을 차트로 담지 못하고(캡처 설정에 따라 거절하거나 코드로 남김) staticBlock은 그림으로 담습니다. PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: A 1 · 표시 1항목 중 유효 1항목\n최솟값: A 1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -1714,7 +1714,7 @@
             "제목이 없습니다."
           ],
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"labels\":[\"A\"],\"series\":[{\"values\":[1]}]}\n```",
-          "staticBlockUse": "HWPX or PPTX export only; put reportSnippet (or block) in the note",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
           "facts": {
             "type": "bar",
             "place": false,

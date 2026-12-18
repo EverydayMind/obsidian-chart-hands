@@ -248,7 +248,7 @@ test('K10 puts the provenance block only in the report snippet when it fits', as
 });
 
 test('K10 uses block fallback when the snippet exceeds the host merge budget', async () => {
-    const base = 'x'.repeat(1180), target = 'y'.repeat(1180);
+    const base = 'x'.repeat(1000), target = 'y'.repeat(1000);
     const analysis = { ...period, period: { ...period.period, base, target } };
     const p = provider(`group,value,year\nA,1,${base}\nA,2,${target}`);
     const result = await p.callTool('build_chart', { ...analysisChart(analysis, 'difference'), style: 'plain' });
@@ -263,6 +263,41 @@ test('K10 uses block fallback when the snippet exceeds the host merge budget', a
     const snippet = `${block}\n\n${fields.factLines.map(line => `- ${line}`).join('\n')}\n\n${caption.slice(0, 199)}…`;
     const full = { content: [{ type: 'text', text: result.content[0].text.slice(0, -block.length - 1) }], structuredContent: { ...fields, reportSnippet: snippet } };
     assert.ok(mergedLength(full) > DATA_RESULT_CHARS);
+});
+
+test('build_chart selects note guidance for available and compact blocks in both locales', async () => {
+    const oldNext = {
+        ko: '다음 단계: 노트에 넣으라는 요청이면 편집 도구로 reportSnippet을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다.',
+        en: 'Next: if the user asked for the chart in a note, insert reportSnippet into that note with an edit tool; a chart shown only in the reply is not saved.'
+    };
+    const compactNext = {
+        ko: '다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 block을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다.',
+        en: 'Next: if the user asked for the chart in a note, insert it into that note with an edit tool: staticBlock if that note will be exported to HWPX, otherwise block. A chart shown only in the reply is not saved.'
+    };
+    for (const locale of ['ko', 'en']) {
+        const without = await provider('', locale).callTool('build_chart', bar(['A', 'B'], [1, 2], { title: 'T'.repeat(201) }));
+        assert.equal(without.structuredContent.staticBlockMissing, 'unsupported');
+        assert.equal(without.structuredContent.staticBlockUse, undefined);
+        assert.ok(without.content[0].text.endsWith(oldNext[locale]));
+
+        for (const hasStatic of [true, false]) {
+            const size = hasStatic ? 1000 : 1100;
+            const base = 'x'.repeat(size), target = 'y'.repeat(size);
+            const analysis = { ...period, period: { ...period.period, base, target } };
+            const p = provider(`group,value,year\nA,1,${base}\nA,2,${target}`, locale);
+            const result = await p.callTool('build_chart', { ...analysisChart(analysis, 'difference'), style: 'plain', ...(hasStatic ? {} : { title: 'T'.repeat(201) }) });
+            const fields = result.structuredContent;
+            assert.equal(fields.snippetOmitted, 'too_long');
+            assert.equal(fields.reportSnippet, undefined);
+            assert.ok(fields.block);
+            assert.equal(Boolean(fields.staticBlock), hasStatic);
+            const next = result.content[0].text.split('\n').find(line => line.startsWith(locale === 'ko' ? '다음 단계:' : 'Next:'));
+            assert.equal(next, hasStatic ? compactNext[locale] : oldNext[locale].replace('reportSnippet', 'block'));
+            assert.doesNotMatch(next, /reportSnippet/);
+            assert.equal(fields.staticBlockUse, hasStatic ? 'renders in notes too; put it in place of block in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX' : undefined);
+            assert.ok(mergedLength(result) <= DATA_RESULT_CHARS);
+        }
+    }
 });
 
 test('K10 rejects both oversized forms with the applicable limit and true merged length', async () => {
