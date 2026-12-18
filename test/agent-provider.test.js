@@ -132,7 +132,7 @@ test('descriptor follows the agentinterop v1 subset', async () => {
         'count may omit columns[1]', 'overall reduces all matching rows', 'label or original for change from the previous group'
     ]) assert.ok(description.includes(phrase));
     const build = descriptor.tools.find(tool => tool.name === 'build_chart').inputSchema;
-    assert.deepEqual(build.required, ['type']);
+    assert.deepEqual(build.required ?? [], []);
     assert.match(build.properties.series.items.properties.values.description, /Indicator: \[value, reference\?\]/);
     assert.ok(descriptor.tools.find(tool => tool.name === 'eda_analyze').description.length <= 1024);
     assert.deepEqual(descriptor.tools.map(tool => [tool.name, tool._meta['dev.agentinterop/effect']]), [['eda_profile', 'read'], ['eda_analyze', 'read'], ['check_chart', 'pure'], ['read_charts', 'read'], ['get_chart_guide', 'pure'], ['build_chart', 'read'], ['suggest_chart', 'read']]);
@@ -145,6 +145,25 @@ test('descriptor follows the agentinterop v1 subset', async () => {
         // A host shows a non-core tool only on a keyword match; without keywords it is never shown.
         assert.notEqual(tool._meta['dev.agentinterop/group'], 'core');
         assert.ok(tool._meta['dev.agentinterop/keywords'].length > 0);
+    }
+});
+
+test('public input schemas accept calls with omitted types', async () => {
+    const Ajv = require('ajv');
+    const ajv = new Ajv();
+    const { tools } = await provide('').describe();
+    const analysis = { by: 'group', columns: ['value'], function: 'mean' };
+    const path = 'data.csv';
+    for (const [name, args] of [
+        ['eda_analyze', { path, analysis }],
+        ['build_chart', { source: { path, analysis } }],
+        ['build_chart', { from_chart: { path: 'note.md', chart: 1 } }]
+    ]) {
+        const schema = tools.find(tool => tool.name === name).inputSchema;
+        const valid = ajv.compile(schema);
+        assert.ok(valid(args), JSON.stringify(valid.errors));
+        if (name === 'eda_analyze') assert.equal(valid({ path, analysis: { by: 'group' } }), false);
+        if (args.source) assert.equal(valid({ source: { path, analysis: { type: 'states', columns: ['group', 'period', 'state'] } } }), false);
     }
 });
 

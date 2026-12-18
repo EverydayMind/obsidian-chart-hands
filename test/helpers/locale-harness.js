@@ -526,6 +526,33 @@ async function captureExtended(code, locale) {
         await call('build_chart', { type: 'line', labels: ['A', 'B'], series: [{ values: [1, 2], kind: 'line' }] });
     }
     await call('unknown', {});
+    {
+        const path = 'states.csv';
+        const numeric = Array.from({ length: 7 }, (_, i) => `v${i}`);
+        const rows = ['A,phase 1,ready', 'A,phase 2,', 'A,phase 3,ready', 'A,phase 3,wait',
+            'A,phase 4,wait', 'A,phase 4,wait', ...Array.from({ length: 9 }, (_, i) => `g${i},phase 5,ready`), ',phase 6,ready'];
+        files[path] = [`group,period,status,${numeric.join(',')}`, ...rows.map(row => `${row},1,2,3,4,5,6,7`)].join('\n');
+        const columns = ['group', 'period', 'status'];
+        const states = { type: 'states', columns };
+        for (const analysis of [
+            { ...states, limit: 9 }, { ...states, filter: [{ column: 'group', op: 'eq', value: 'missing' }] },
+            { ...states, limit: 51 }, { ...states, offset: -1 },
+            { ...states, columns: ['group', 'period', 'v0'] }, { columns },
+            { type: 'pivot', columns: ['v0'] }, { type: 'pivot', columns: ['status'] }
+        ]) await call('eda_analyze', { path, analysis });
+        const dates = 'dates.csv';
+        files[dates] = 'group,period,status,value\nA,2026-W02,ok,2\nB,2026-W03,wait,3';
+        await call('eda_analyze', { path: dates, analysis: { type: 'pivot', columns: ['value'] } });
+        files['states-many.csv'] = 'group,period,status\n' + Array.from({ length: 21 }, (_, i) => `A,phase ${i},s${i}`).join('\n');
+        await call('eda_analyze', { path: 'states-many.csv', analysis: states });
+        files['states-large.csv'] = 'group,period,status\n' + Array.from({ length: 250 }, (_, i) => `A,phase ${i},s${i % 2}`).join('\n');
+        await call('eda_analyze', { path: 'states-large.csv', analysis: states });
+        const summary = { by: 'group', columns: ['value'], function: 'mean' };
+        await call('eda_analyze', { path: dates, analysis: summary });
+        await call('eda_analyze', { path: dates, analysis: { columns: ['value'], function: 'mean', method: 'pearson', sort: 'original' } });
+        await call('build_chart', { source: { path: dates, analysis: summary }, style: 'report' });
+        await call('build_chart', { labels: ['A'], series: [{ values: [1] }] });
+    }
     await call('read_charts', { path: '../outside.md' });
     await call('get_chart_guide', {}, { signal: { aborted: true } });
     p.dispose();

@@ -6,7 +6,7 @@
       "version": "test",
       "description": "Analyze CSV data and build, check and read Plotly charts"
     },
-    "instructions": "For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. These tools never edit data. A chart is a plotly fenced block of YAML or JSON with only data (list of traces), layout, config and fit as top-level keys. Quote colours (\"#2563EB\") and date-like strings; use no functions or variables. Write titles as objects: title: {text: \"...\"}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly's advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots) when the data has that shape; call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host's note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the plotly blocks already in a note. The check verifies the definition against Plotly's rules, not its appearance on screen.",
+    "instructions": "For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, pivot count [answer, group] for shares and ranks per group, states [group, period, state] for each group's stage changes over periods, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. A chart is a plotly fenced block of YAML or JSON with only data, layout, config and fit as top-level keys. Quote colours (\"#2563EB\") and date-like strings; use no functions or variables. Write titles as objects: title: {text: \"...\"}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly's advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots); call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host's note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the plotly blocks already in a note. The check verifies the definition against Plotly's rules, not its appearance on screen.",
     "tools": [
       {
         "name": "eda_profile",
@@ -87,7 +87,7 @@
       {
         "name": "eda_analyze",
         "title": "Analyze a CSV dataset",
-        "description": "summary: stats and shares for 1–20 numeric columns, ranked by function when they share a unit; with by (a category column), the function's value for each column in each group, ranked within each group (e.g. mean rating per respondent type). aggregate groups by columns[0], reduces columns[1] (sum, mean, count, min, max, median); count may omit columns[1]. For mean/min/max/median overall reduces all matching rows. Sort label or original for change from the previous group. pivot: [x, series, value?]; count may omit value. rows: paginated cells and row numbers. Period filter: {\"column\":\"연월\",\"op\":\"gte\",\"value\":\"2025-01\"}.",
+        "description": "summary: stats and shares for 1–20 numeric columns, ranked by function when they share a unit; with by (a category column), the function's value for each column in each group, ranked within each group (e.g. mean rating per respondent type). aggregate groups by columns[0], reduces columns[1] (sum, mean, count, min, max, median); count may omit columns[1]. For mean/min/max/median overall reduces all matching rows. Sort label or original for change from the previous group. pivot: [x, series, value?]; count may omit value and returns shares and ranks within each series. states: [group, period, state] shows how each group's category changed across periods. rows: paginated cells and row numbers. Period filter: {\"column\":\"연월\",\"op\":\"gte\",\"value\":\"2025-01\"}.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
@@ -112,7 +112,6 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "type",
                 "columns"
               ],
               "properties": {
@@ -125,9 +124,10 @@
                     "aggregate",
                     "compare",
                     "rows",
-                    "pivot"
+                    "pivot",
+                    "states"
                   ],
-                  "description": "compare: [group, value] with period, or [group, value, reference]. histogram needs one column, correlation two."
+                  "description": "생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. compare: [group, value] with period, or [group, value, reference]. histogram needs one column, correlation two."
                 },
                 "columns": {
                   "type": "array",
@@ -251,12 +251,12 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 1000,
-                  "description": "aggregate: default 60, maximum 100 groups (larger values are rejected). rows: default 50; requests above 100 are capped at 100 with limitApplied and offset guidance."
+                  "description": "aggregate: default 60, maximum 100 groups (larger values are rejected). rows: default 50; requests above 100 are capped at 100 with limitApplied and offset guidance. states: default 20, maximum 50 groups."
                 },
                 "offset": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "rows only. Zero-based offset, default 0."
+                  "description": "rows or states. Zero-based row or group offset, default 0."
                 }
               }
             }
@@ -537,9 +537,6 @@
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "type"
-          ],
           "properties": {
             "type": {
               "type": "string",
@@ -564,7 +561,7 @@
                 "radar",
                 "indicator"
               ],
-              "description": "Chart type, ignored with from_chart."
+              "description": "차트 유형. from_chart가 있으면 무시합니다. source.analysis와 함께 생략하면 eda_analyze의 chartArgs와 같은 유형을 씁니다."
             },
             "from_chart": {
               "type": "object",
@@ -623,10 +620,9 @@
                   "type": "object",
                   "additionalProperties": false,
                   "required": [
-                    "type",
                     "columns"
                   ],
-                  "description": "Use eda_analyze chartArgs. summary: 2–20 columns for bar or barh, 2–8 for other types (indicator 1), value or share; with by, one series with column value (bar, barh, line, area, heatmap). pivot: [x, series, value?], one series with column value. compare fields: base, target, value, reference, difference, rate, ratio.",
+                  "description": "Use eda_analyze chartArgs. summary: 2–20 columns for bar or barh, 2–8 for other types (indicator 1), value or share; with by, one series with column value (bar, barh, line, area, heatmap). pivot: [x, series, value?], one series with column value; with count, value (count) or share (percent within each series). compare fields: base, target, value, reference, difference, rate, ratio.",
                   "properties": {
                     "type": {
                       "type": "string",
@@ -635,7 +631,8 @@
                         "compare",
                         "summary",
                         "pivot"
-                      ]
+                      ],
+                      "description": "생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다."
                     },
                     "columns": {
                       "type": "array",
@@ -16771,7 +16768,7 @@
         "content": [
           {
             "type": "text",
-            "text": "analysis.type은 summary, histogram, correlation, aggregate, compare, rows, pivot 중 하나여야 합니다."
+            "text": "analysis.type은 summary, histogram, correlation, aggregate, compare, rows, pivot, states 중 하나여야 합니다."
           }
         ],
         "structuredContent": {
@@ -19586,6 +19583,985 @@
           "dev.agentinterop/error": {
             "code": "UNKNOWN_TOOL",
             "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "states.csv",
+        "analysis": {
+          "type": "states",
+          "columns": [
+            "group",
+            "period",
+            "status"
+          ],
+          "limit": 9
+        }
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "CSV states.csv: states 분석, 전체 16행 중 16행을 선택했습니다.\n기간 phase 1~phase 6(6개), 집단 10개. 상태는 자료에 나타난 차례로 적었습니다(높낮이는 자료에 없음).\n기간으로 읽히지 않는 값이 있어 기간을 글자의 자연 순서로 정렬했습니다.\nA: ready(phase 1, 1개 기간) → [phase 2~phase 3 관측 없음] → wait(phase 4, 1개 기간) (같은 기간 상충: phase 3 ready·wait) (빈 상태: phase 2) (마지막 관측 phase 4, 자료 마지막 기간 phase 6에는 관측 없음)\ng0: ready 그대로(phase 5, 1개 기간) (마지막 관측 phase 5, 자료 마지막 기간 phase 6에는 관측 없음)\ng1: ready 그대로(phase 5, 1개 기간) (마지막 관측 phase 5, 자료 마지막 기간 phase 6에는 관측 없음)\ng2: ready 그대로(phase 5, 1개 기간) (마지막 관측 phase 5, 자료 마지막 기간 phase 6에는 관측 없음)\ng3: ready 그대로(phase 5, 1개 기간) (마지막 관측 phase 5, 자료 마지막 기간 phase 6에는 관측 없음)\ng4: ready 그대로(phase 5, 1개 기간) (마지막 관측 phase 5, 자료 마지막 기간 phase 6에는 관측 없음)\ng5: ready 그대로(phase 5, 1개 기간) (마지막 관측 phase 5, 자료 마지막 기간 phase 6에는 관측 없음)\ng6: ready 그대로(phase 5, 1개 기간) (마지막 관측 phase 5, 자료 마지막 기간 phase 6에는 관측 없음)\n나머지 1개 집단은 groups에 있습니다.\n마지막 관측 상태별 집단 수: ready 9, wait 1. 바뀐 집단 1개, 그대로 9개.\n집단 또는 기간이 빈 1행을 뺐습니다.\n집단 1~9을 돌려줬습니다. 나머지는 offset 9으로 이어서 받으세요.\n숫자 열의 기간별 변화를 차트로 그리려면 eda_analyze에 {\"type\":\"pivot\",\"columns\":[\"period\",\"group\",\"<값 열>\"],\"function\":\"mean\"}를 주고 그 chartArgs를 build_chart에 줍니다. 숫자 열: v0, v1, v2, v3, v4, v5 외 1개."
+          }
+        ],
+        "structuredContent": {
+          "type": "states",
+          "columns": [
+            "group",
+            "period",
+            "status"
+          ],
+          "groups": [
+            {
+              "group": "A",
+              "first": {
+                "period": "phase 1",
+                "state": "ready"
+              },
+              "last": {
+                "period": "phase 4",
+                "state": "wait"
+              },
+              "changeCount": 1,
+              "runs": [
+                {
+                  "state": "ready",
+                  "from": "phase 1",
+                  "to": "phase 1",
+                  "periods": 1
+                },
+                {
+                  "state": "wait",
+                  "from": "phase 4",
+                  "to": "phase 4",
+                  "periods": 1
+                }
+              ],
+              "changes": [
+                {
+                  "from": "ready",
+                  "to": "wait",
+                  "lastSeen": "phase 1",
+                  "firstSeen": "phase 4",
+                  "gap": [
+                    "phase 2",
+                    "phase 3"
+                  ]
+                }
+              ],
+              "missingPeriods": [
+                "phase 2",
+                "phase 3"
+              ],
+              "conflicts": [
+                {
+                  "period": "phase 3",
+                  "states": [
+                    "ready",
+                    "wait"
+                  ]
+                }
+              ],
+              "blankPeriods": [
+                "phase 2"
+              ],
+              "endsBeforeData": true
+            },
+            {
+              "group": "g0",
+              "first": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "last": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "changeCount": 0,
+              "runs": [
+                {
+                  "state": "ready",
+                  "from": "phase 5",
+                  "to": "phase 5",
+                  "periods": 1
+                }
+              ],
+              "changes": [],
+              "missingPeriods": [],
+              "conflicts": [],
+              "blankPeriods": [],
+              "endsBeforeData": true
+            },
+            {
+              "group": "g1",
+              "first": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "last": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "changeCount": 0,
+              "runs": [
+                {
+                  "state": "ready",
+                  "from": "phase 5",
+                  "to": "phase 5",
+                  "periods": 1
+                }
+              ],
+              "changes": [],
+              "missingPeriods": [],
+              "conflicts": [],
+              "blankPeriods": [],
+              "endsBeforeData": true
+            },
+            {
+              "group": "g2",
+              "first": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "last": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "changeCount": 0,
+              "runs": [
+                {
+                  "state": "ready",
+                  "from": "phase 5",
+                  "to": "phase 5",
+                  "periods": 1
+                }
+              ],
+              "changes": [],
+              "missingPeriods": [],
+              "conflicts": [],
+              "blankPeriods": [],
+              "endsBeforeData": true
+            },
+            {
+              "group": "g3",
+              "first": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "last": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "changeCount": 0,
+              "runs": [
+                {
+                  "state": "ready",
+                  "from": "phase 5",
+                  "to": "phase 5",
+                  "periods": 1
+                }
+              ],
+              "changes": [],
+              "missingPeriods": [],
+              "conflicts": [],
+              "blankPeriods": [],
+              "endsBeforeData": true
+            },
+            {
+              "group": "g4",
+              "first": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "last": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "changeCount": 0,
+              "runs": [
+                {
+                  "state": "ready",
+                  "from": "phase 5",
+                  "to": "phase 5",
+                  "periods": 1
+                }
+              ],
+              "changes": [],
+              "missingPeriods": [],
+              "conflicts": [],
+              "blankPeriods": [],
+              "endsBeforeData": true
+            },
+            {
+              "group": "g5",
+              "first": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "last": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "changeCount": 0,
+              "runs": [
+                {
+                  "state": "ready",
+                  "from": "phase 5",
+                  "to": "phase 5",
+                  "periods": 1
+                }
+              ],
+              "changes": [],
+              "missingPeriods": [],
+              "conflicts": [],
+              "blankPeriods": [],
+              "endsBeforeData": true
+            },
+            {
+              "group": "g6",
+              "first": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "last": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "changeCount": 0,
+              "runs": [
+                {
+                  "state": "ready",
+                  "from": "phase 5",
+                  "to": "phase 5",
+                  "periods": 1
+                }
+              ],
+              "changes": [],
+              "missingPeriods": [],
+              "conflicts": [],
+              "blankPeriods": [],
+              "endsBeforeData": true
+            },
+            {
+              "group": "g7",
+              "first": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "last": {
+                "period": "phase 5",
+                "state": "ready"
+              },
+              "changeCount": 0,
+              "runs": [
+                {
+                  "state": "ready",
+                  "from": "phase 5",
+                  "to": "phase 5",
+                  "periods": 1
+                }
+              ],
+              "changes": [],
+              "missingPeriods": [],
+              "conflicts": [],
+              "blankPeriods": [],
+              "endsBeforeData": true
+            }
+          ],
+          "offset": 0,
+          "periods": {
+            "first": "phase 1",
+            "last": "phase 6",
+            "count": 6
+          },
+          "periodOrder": "text",
+          "groupCount": 10,
+          "lastStateCounts": {
+            "ready": 9,
+            "wait": 1
+          },
+          "changedGroups": 1,
+          "unchangedGroups": 9,
+          "stateOrder": [
+            "ready",
+            "wait"
+          ],
+          "excludedRows": 1,
+          "nextOffset": 9,
+          "totalRows": 16
+        },
+        "_meta": {
+          "dev.agentinterop/resource": {
+            "path": "states.csv"
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "states.csv",
+        "analysis": {
+          "type": "states",
+          "columns": [
+            "group",
+            "period",
+            "status"
+          ],
+          "filter": [
+            {
+              "column": "group",
+              "op": "eq",
+              "value": "missing"
+            }
+          ]
+        }
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "CSV states.csv: states 분석, 전체 16행 중 0행을 선택했습니다.\n기간 —(0개), 집단 0개. 상태는 자료에 나타난 차례로 적었습니다(높낮이는 자료에 없음).\n마지막 관측 상태별 집단 수: —. 바뀐 집단 0개, 그대로 0개.\n숫자 열의 기간별 변화를 차트로 그리려면 eda_analyze에 {\"type\":\"pivot\",\"columns\":[\"period\",\"group\",\"<값 열>\"],\"function\":\"mean\"}를 주고 그 chartArgs를 build_chart에 줍니다. 숫자 열: v0, v1, v2, v3, v4, v5 외 1개."
+          }
+        ],
+        "structuredContent": {
+          "type": "states",
+          "columns": [
+            "group",
+            "period",
+            "status"
+          ],
+          "groups": [],
+          "offset": 0,
+          "periods": {
+            "first": null,
+            "last": null,
+            "count": 0
+          },
+          "groupCount": 0,
+          "lastStateCounts": {},
+          "changedGroups": 0,
+          "unchangedGroups": 0,
+          "stateOrder": [],
+          "excludedRows": 0,
+          "totalRows": 16,
+          "filter": [
+            {
+              "column": "group",
+              "op": "eq",
+              "value": "missing"
+            }
+          ],
+          "filteredRows": 0
+        },
+        "_meta": {
+          "dev.agentinterop/resource": {
+            "path": "states.csv"
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "states.csv",
+        "analysis": {
+          "type": "states",
+          "columns": [
+            "group",
+            "period",
+            "status"
+          ],
+          "limit": 51
+        }
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "states limit은 1~50의 정수여야 합니다."
+          }
+        ],
+        "structuredContent": {
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "states.csv",
+        "analysis": {
+          "type": "states",
+          "columns": [
+            "group",
+            "period",
+            "status"
+          ],
+          "offset": -1
+        }
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "states offset은 0~9007199254740991의 정수여야 합니다."
+          }
+        ],
+        "structuredContent": {
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "states.csv",
+        "analysis": {
+          "type": "states",
+          "columns": [
+            "group",
+            "period",
+            "v0"
+          ]
+        }
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "states는 범주 값(단계·상태) 열에 씁니다. 숫자 열의 기간별 변화는 pivot [기간 열, 집단 열, 값 열] 또는 compare(period)로 볼 수 있습니다. 예: {\"type\":\"pivot\",\"columns\":[\"period\",\"group\",\"v0\"],\"function\":\"mean\"}"
+          }
+        ],
+        "structuredContent": {
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "states.csv",
+        "analysis": {
+          "columns": [
+            "group",
+            "period",
+            "status"
+          ]
+        }
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "analysis.type이 없어 형식을 정할 수 없습니다(이 키와 열을 받는 형식: rows, states). type을 넣어 다시 부르세요. 이 열로 부를 수 있는 예: {\"type\":\"rows\",\"columns\":[\"group\",\"period\",\"status\"]} / {\"type\":\"states\",\"columns\":[\"group\",\"period\",\"status\"]}"
+          }
+        ],
+        "structuredContent": {
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "states.csv",
+        "analysis": {
+          "type": "pivot",
+          "columns": [
+            "v0"
+          ]
+        }
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "pivot의 analysis.columns에 열 이름을 2~3개 주세요. 예: {\"type\":\"pivot\",\"columns\":[\"<x 열>\",\"<계열 열>\",\"v0\"],\"function\":\"mean\"}. 범주 열: group, period, status."
+          }
+        ],
+        "structuredContent": {
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "states.csv",
+        "analysis": {
+          "type": "pivot",
+          "columns": [
+            "status"
+          ]
+        }
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "pivot의 analysis.columns에 열 이름을 2~3개 주세요. 예: {\"type\":\"pivot\",\"columns\":[\"<x 열>\",\"status\"],\"function\":\"count\"}. 범주 열: group, period, status."
+          }
+        ],
+        "structuredContent": {
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "dates.csv",
+        "analysis": {
+          "type": "pivot",
+          "columns": [
+            "value"
+          ]
+        }
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "pivot의 analysis.columns에 열 이름을 2~3개 주세요. 예: {\"type\":\"pivot\",\"columns\":[\"<x 열>\",\"<계열 열>\",\"value\"],\"function\":\"mean\"}. 기간 열: period. 범주 열: group, status."
+          }
+        ],
+        "structuredContent": {
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "states-many.csv",
+        "analysis": {
+          "type": "states",
+          "columns": [
+            "group",
+            "period",
+            "status"
+          ]
+        }
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "states는 범주 값(단계·상태) 열에 씁니다. 서로 다른 상태가 21개입니다(최대 20개). 숫자 열의 기간별 변화는 pivot [기간 열, 집단 열, 값 열] 또는 compare(period)로 볼 수 있습니다. 예: {\"type\":\"pivot\",\"columns\":[\"status\",\"group\"],\"function\":\"count\"}"
+          }
+        ],
+        "structuredContent": {
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "states-large.csv",
+        "analysis": {
+          "type": "states",
+          "columns": [
+            "group",
+            "period",
+            "status"
+          ]
+        }
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "states 결과가 크기 한도(15,000자)를 넘습니다. analysis.filter로 기간을 줄이세요."
+          }
+        ],
+        "structuredContent": {
+          "code": "RESULT_TOO_LARGE",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "RESULT_TOO_LARGE",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "dates.csv",
+        "analysis": {
+          "by": "group",
+          "columns": [
+            "value"
+          ],
+          "function": "mean"
+        }
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "analysis.type을 summary로 채웠습니다(이 키와 열을 받는 형식이 하나뿐입니다).\nCSV dates.csv: summary 분석, 전체 2행 중 2행을 선택했습니다.\n집단별 value 순위(큰 값부터): 1위 B 3.00, 2위 A 2.00\n전체(2행): value 2.50\n집단 크기: A 1행, B 1행\n이 결과를 차트로 그리려면 chartArgs를 그대로 build_chart에 주세요."
+          }
+        ],
+        "structuredContent": {
+          "type": "summary",
+          "columns": [
+            "value"
+          ],
+          "by": "group",
+          "function": "mean",
+          "missingGroupRows": 0,
+          "groups": [
+            {
+              "group": "A",
+              "rows": 1,
+              "values": [
+                2
+              ],
+              "counts": [
+                1
+              ],
+              "ranks": [
+                1
+              ],
+              "ranking": [
+                "value 2.00"
+              ],
+              "top": [
+                "value"
+              ]
+            },
+            {
+              "group": "B",
+              "rows": 1,
+              "values": [
+                3
+              ],
+              "counts": [
+                1
+              ],
+              "ranks": [
+                1
+              ],
+              "ranking": [
+                "value 3.00"
+              ],
+              "top": [
+                "value"
+              ]
+            }
+          ],
+          "overall": {
+            "rows": 2,
+            "values": [
+              2.5
+            ],
+            "counts": [
+              2
+            ],
+            "ranks": [
+              1
+            ],
+            "ranking": [
+              "value 2.50"
+            ],
+            "top": [
+              "value"
+            ]
+          },
+          "sameTop": true,
+          "chart": {
+            "labels": [
+              "A",
+              "B"
+            ],
+            "series": [
+              {
+                "name": "value",
+                "values": [
+                  2,
+                  3
+                ]
+              }
+            ]
+          },
+          "totalRows": 2,
+          "filled": {
+            "analysis.type": "summary"
+          },
+          "chartArgs": {
+            "type": "bar",
+            "style": "report",
+            "source": {
+              "path": "dates.csv",
+              "analysis": {
+                "type": "summary",
+                "columns": [
+                  "value"
+                ],
+                "by": "group",
+                "function": "mean"
+              }
+            },
+            "series": [
+              {
+                "column": "value"
+              }
+            ]
+          }
+        },
+        "_meta": {
+          "dev.agentinterop/resource": {
+            "path": "dates.csv"
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "dates.csv",
+        "analysis": {
+          "columns": [
+            "value"
+          ],
+          "function": "mean",
+          "method": "pearson",
+          "sort": "original"
+        }
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "analysis.type이 없어 형식을 정할 수 없습니다(이 키와 열을 받는 형식: 없음). type을 넣어 다시 부르세요. 이 열로 부를 수 있는 예: {\"type\":\"summary\",\"columns\":[\"value\"],\"function\":\"mean\"} / {\"type\":\"histogram\",\"columns\":[\"value\"]} / {\"type\":\"rows\",\"columns\":[\"value\"]}"
+          }
+        ],
+        "structuredContent": {
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "build_chart",
+      "args": {
+        "source": {
+          "path": "dates.csv",
+          "analysis": {
+            "by": "group",
+            "columns": [
+              "value"
+            ],
+            "function": "mean"
+          }
+        },
+        "style": "report"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "analysis.type을 summary로, type을 bar로, series를 [{\"column\":\"value\"}]로 채웠습니다.\nBuilt a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX Exporter의 에이전트 내보내기(export_note)는 plotly 블록을 차트로 담지 못하고(캡처 설정에 따라 거절하거나 코드로 남김) staticBlock은 그림으로 담습니다. PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 3 · 표시 2항목 중 유효 2항목\n최솟값: A 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+          }
+        ],
+        "structuredContent": {
+          "valid": true,
+          "problems": 0,
+          "advice": [
+            "제목이 없습니다."
+          ],
+          "staticBlock": "```chart-hands-static\n{\"style\":\"report\",\"type\":\"bar\",\"series\":[{\"name\":\"value\",\"values\":[2,3],\"quantity\":\"value\"}],\"labels\":[\"A\",\"B\"],\"averaged\":true,\"x_title\":\"group\",\"y_title\":\"value\",\"caption\":\"자료: dates.csv · summary value by group mean\"}\n```",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "normalizedArgs": [
+            "source.analysis.type → summary",
+            "type → bar"
+          ],
+          "filled": {
+            "analysis.type": "summary",
+            "type": "bar",
+            "series": [
+              {
+                "column": "value"
+              }
+            ]
+          },
+          "source": {
+            "path": "dates.csv",
+            "rows": 2,
+            "labels": {
+              "first": "A",
+              "last": "B"
+            },
+            "analysis": {
+              "type": "summary",
+              "columns": [
+                "value"
+              ],
+              "by": "group",
+              "function": "mean"
+            }
+          },
+          "facts": {
+            "type": "bar",
+            "place": false,
+            "series": [
+              {
+                "index": 0,
+                "name": "value",
+                "unit": "",
+                "quantity": "value",
+                "scope": {
+                  "shown": 2,
+                  "valid": 2
+                },
+                "count": 2,
+                "nulls": 0,
+                "display": {
+                  "count": "2",
+                  "nulls": "0"
+                },
+                "max": {
+                  "label": "B",
+                  "value": 3,
+                  "display": "3"
+                },
+                "min": {
+                  "label": "A",
+                  "value": 2,
+                  "display": "2"
+                }
+              }
+            ],
+            "scope": {
+              "shown": 2,
+              "valid": 2
+            }
+          },
+          "titleDraft": "B 3으로 가장 큼 · 표시 2항목 중 유효 2항목",
+          "factLines": [
+            "최댓값: B 3 · 표시 2항목 중 유효 2항목",
+            "최솟값: A 2 · 표시 2항목 중 유효 2항목"
+          ],
+          "reportSnippet": "```plotly\n# chart-hands source: dates.csv · rows 2 of 2 · analysis summary value by group mean · built 2026-11-23\n# chart-hands build v1: {\"type\":\"bar\",\"source\":{\"path\":\"dates.csv\",\"analysis\":{\"type\":\"summary\",\"by\":\"group\",\"columns\":[\"value\"],\"function\":\"mean\"}},\"series\":[{\"column\":\"value\"}],\"style\":\"report\"}\n{\n  \"data\": [\n    {\n      \"x\": [\n        \"A\",\n        \"B\"\n      ],\n      \"y\": [\n        2,\n        3\n      ],\n      \"type\": \"bar\",\n      \"name\": \"value\",\n      \"marker\": {\n        \"color\": \"#2563EB\"\n      },\n      \"texttemplate\": \"%{text}\",\n      \"textposition\": \"outside\",\n      \"cliponaxis\": false,\n      \"text\": [\n        \"2\",\n        \"3\"\n      ]\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"title\": {\n        \"text\": \"group\"\n      },\n      \"automargin\": true,\n      \"showgrid\": false,\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"yaxis\": {\n      \"title\": {\n        \"text\": \"value\"\n      },\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"t\": 90,\n      \"b\": 90,\n      \"autoexpand\": true\n    },\n    \"font\": {\n      \"color\": \"#334155\",\n      \"family\": \"\\\"Malgun Gothic\\\", \\\"Apple SD Gothic Neo\\\", \\\"Noto Sans KR\\\", sans-serif\",\n      \"size\": 13\n    },\n    \"annotations\": [\n      {\n        \"xref\": \"paper\",\n        \"yref\": \"paper\",\n        \"x\": 0,\n        \"y\": -0.2,\n        \"xanchor\": \"left\",\n        \"yanchor\": \"top\",\n        \"showarrow\": false,\n        \"text\": \"자료: dates.csv · summary value by group mean\",\n        \"font\": {\n          \"size\": 11,\n          \"color\": \"#6B7280\"\n        }\n      }\n    ]\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 최댓값: B 3 · 표시 2항목 중 유효 2항목\n- 최솟값: A 2 · 표시 2항목 중 유효 2항목\n\n자료: dates.csv · summary value by group mean"
+        },
+        "_meta": {
+          "dev.agentinterop/resource": {
+            "path": "dates.csv"
+          }
+        }
+      }
+    },
+    {
+      "name": "build_chart",
+      "args": {
+        "labels": [
+          "A"
+        ],
+        "series": [
+          {
+            "values": [
+              1
+            ]
+          }
+        ]
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
+            "text": "type이 없습니다. 차트 유형을 type에 주세요: line, area, bar, barh, combo, scatter, bubble, pie, donut, treemap, sunburst, waterfall, funnel, histogram, box, violin, heatmap, radar, indicator. 예: {\"type\":\"bar\",\"labels\":[\"A\"],\"series\":[{\"values\":[1]}]}"
+          }
+        ],
+        "structuredContent": {
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
           }
         }
       }

@@ -6,7 +6,7 @@
       "version": "test",
       "description": "Analyze CSV data and build, check and read Plotly charts"
     },
-    "instructions": "For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. These tools never edit data. A chart is a plotly fenced block of YAML or JSON with only data (list of traces), layout, config and fit as top-level keys. Quote colours (\"#2563EB\") and date-like strings; use no functions or variables. Write titles as objects: title: {text: \"...\"}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly's advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots) when the data has that shape; call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host's note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the plotly blocks already in a note. The check verifies the definition against Plotly's rules, not its appearance on screen.",
+    "instructions": "For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, pivot count [answer, group] for shares and ranks per group, states [group, period, state] for each group's stage changes over periods, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. A chart is a plotly fenced block of YAML or JSON with only data, layout, config and fit as top-level keys. Quote colours (\"#2563EB\") and date-like strings; use no functions or variables. Write titles as objects: title: {text: \"...\"}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly's advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots); call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host's note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the plotly blocks already in a note. The check verifies the definition against Plotly's rules, not its appearance on screen.",
     "tools": [
       {
         "name": "eda_profile",
@@ -87,7 +87,7 @@
       {
         "name": "eda_analyze",
         "title": "Analyze a CSV dataset",
-        "description": "summary: stats and shares for 1–20 numeric columns, ranked by function when they share a unit; with by (a category column), the function's value for each column in each group, ranked within each group (e.g. mean rating per respondent type). aggregate groups by columns[0], reduces columns[1] (sum, mean, count, min, max, median); count may omit columns[1]. For mean/min/max/median overall reduces all matching rows. Sort label or original for change from the previous group. pivot: [x, series, value?]; count may omit value. rows: paginated cells and row numbers. Period filter: {\"column\":\"연월\",\"op\":\"gte\",\"value\":\"2025-01\"}.",
+        "description": "summary: stats and shares for 1–20 numeric columns, ranked by function when they share a unit; with by (a category column), the function's value for each column in each group, ranked within each group (e.g. mean rating per respondent type). aggregate groups by columns[0], reduces columns[1] (sum, mean, count, min, max, median); count may omit columns[1]. For mean/min/max/median overall reduces all matching rows. Sort label or original for change from the previous group. pivot: [x, series, value?]; count may omit value and returns shares and ranks within each series. states: [group, period, state] shows how each group's category changed across periods. rows: paginated cells and row numbers. Period filter: {\"column\":\"연월\",\"op\":\"gte\",\"value\":\"2025-01\"}.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
@@ -112,7 +112,6 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "type",
                 "columns"
               ],
               "properties": {
@@ -125,9 +124,10 @@
                     "aggregate",
                     "compare",
                     "rows",
-                    "pivot"
+                    "pivot",
+                    "states"
                   ],
-                  "description": "compare: [group, value] with period, or [group, value, reference]. histogram needs one column, correlation two."
+                  "description": "생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. compare: [group, value] with period, or [group, value, reference]. histogram needs one column, correlation two."
                 },
                 "columns": {
                   "type": "array",
@@ -251,12 +251,12 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 1000,
-                  "description": "aggregate: default 60, maximum 100 groups (larger values are rejected). rows: default 50; requests above 100 are capped at 100 with limitApplied and offset guidance."
+                  "description": "aggregate: default 60, maximum 100 groups (larger values are rejected). rows: default 50; requests above 100 are capped at 100 with limitApplied and offset guidance. states: default 20, maximum 50 groups."
                 },
                 "offset": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "rows only. Zero-based offset, default 0."
+                  "description": "rows or states. Zero-based row or group offset, default 0."
                 }
               }
             }
@@ -537,9 +537,6 @@
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "type"
-          ],
           "properties": {
             "type": {
               "type": "string",
@@ -564,7 +561,7 @@
                 "radar",
                 "indicator"
               ],
-              "description": "Chart type, ignored with from_chart."
+              "description": "차트 유형. from_chart가 있으면 무시합니다. source.analysis와 함께 생략하면 eda_analyze의 chartArgs와 같은 유형을 씁니다."
             },
             "from_chart": {
               "type": "object",
@@ -623,10 +620,9 @@
                   "type": "object",
                   "additionalProperties": false,
                   "required": [
-                    "type",
                     "columns"
                   ],
-                  "description": "Use eda_analyze chartArgs. summary: 2–20 columns for bar or barh, 2–8 for other types (indicator 1), value or share; with by, one series with column value (bar, barh, line, area, heatmap). pivot: [x, series, value?], one series with column value. compare fields: base, target, value, reference, difference, rate, ratio.",
+                  "description": "Use eda_analyze chartArgs. summary: 2–20 columns for bar or barh, 2–8 for other types (indicator 1), value or share; with by, one series with column value (bar, barh, line, area, heatmap). pivot: [x, series, value?], one series with column value; with count, value (count) or share (percent within each series). compare fields: base, target, value, reference, difference, rate, ratio.",
                   "properties": {
                     "type": {
                       "type": "string",
@@ -635,7 +631,8 @@
                         "compare",
                         "summary",
                         "pivot"
-                      ]
+                      ],
+                      "description": "생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다."
                     },
                     "columns": {
                       "type": "array",
@@ -1265,7 +1262,7 @@
       }
     ]
   },
-  "digest": "561f8bf25e2ecf60be539af5b292794388439331b3a79c3fb99278bf4260fac1",
+  "digest": "1b6e90d883c89b8713e8351918d6eba250459703cb8f459ae87099c3695a4a2d",
   "results": [
     {
       "name": "eda_profile",

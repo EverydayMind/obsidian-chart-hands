@@ -1,6 +1,7 @@
 import { columnFacts } from './eda.js';
 import { CHART_TYPES } from './chart-builder.js';
 import { periodKey } from './period.js';
+import { commonLabelPrefix } from './label-prefix.js';
 
 const REBUILD_PREFIX = '# chart-hands build v1: ';
 const REBUILD_LIMIT = 600;
@@ -88,6 +89,15 @@ export function compareTraces(traces, dataset, spec, locale) {
         if (rows.has(key)) fail('자료의 라벨 열에서 같은 라벨이 여러 행에 있습니다.', 'The dataset label column has duplicate labels.');
         rows.set(key, { label, i });
     }
+    const prefix = commonLabelPrefix([...rows.values()].map(row => row.label));
+    const aliases = new Map();
+    if (prefix) {
+        for (const [key, row] of rows) {
+            const alias = labelKey(row.label.slice(prefix.length));
+            // Different spellings of a period can normalize to the same key.
+            aliases.set(alias, aliases.has(alias) ? null : key);
+        }
+    }
     const compareTrace = (trace, index) => {
         const where = index + 1;
         const name = typeof trace?.name === 'string' ? trace.name.trim() : '';
@@ -108,11 +118,17 @@ export function compareTraces(traces, dataset, spec, locale) {
             bag.count++;
             if (bag.labels.length < 10) bag.labels.push(label);
         };
+        const chartKeys = new Set(labels.map(raw => labelKey(String(raw).trim())));
+        const exact = new Set([...chartKeys].filter(key => rows.has(key)));
+        const aliasCount = [...chartKeys].filter(key => aliases.get(key)).length;
+        const useShortLabels = aliasCount > exact.size;
         const seen = new Set(), mismatches = [];
         let compared = 0, mismatchCount = 0;
         labels.forEach((raw, i) => {
             const label = String(raw).trim();
-            const key = labelKey(label);
+            const directKey = labelKey(label);
+            const alias = aliases.get(directKey);
+            const key = alias && (useShortLabels || (!rows.has(directKey) && !exact.has(alias))) ? alias : directKey;
             seen.add(key);
             const row = rows.get(key);
             if (!row) return addMissing(chartOnly, label);
