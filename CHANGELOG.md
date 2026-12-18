@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.6
+
+- Builder source captions (the `caption` annotation from `build_chart`) are placed after each draw: `y: 0` with a pixel `yshift` below the lowest visible text under the plot area, the legend and the range slider, and `margin.b` grows to fit, in up to three passes per draw. Static renders run the same placement before the image is taken. The block text is unchanged and other annotations are not touched.
+- `check_chart` and `read_charts` hints: `QUOTE_MISMATCH` names a line whose value opens with one quote and ends with the other, with the corrected line, only when correcting all such lines makes the block parse. CR, LF and CRLF line breaks are treated alike.
+- A note that cannot draw a block shows its hints under the error, one element per hint.
+- `describe()` tool names and arguments are unchanged.
+
 ## 0.12.5
 
 - `suggest_chart`: inferred filter conditions past the 4-condition limit, or whose combination matches no rows, are returned in `inferredFilter` (`applied`, `dropped[{condition, reason}]`) and named in the text. Results that drop nothing are unchanged.

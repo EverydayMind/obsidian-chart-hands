@@ -220,7 +220,7 @@ const { Plotly, d3 } = await window.loadPlotlyLibraries();
 | 증상 | 확인할 것 |
 | --- | --- |
 | 블록이 코드로만 보임 | 플러그인이 켜져 있는지, 코드 블록 언어가 소문자 `plotly`인지 확인합니다. 실시간 미리보기에서는 커서를 블록 밖으로 옮깁니다. |
-| `Couldn't render plot:` 뒤에 YAML 오류 | 들여쓰기(탭 대신 공백), 트레이스 앞의 `- `, 닫히지 않은 따옴표나 괄호를 확인합니다. 메시지에 줄 번호가 나옵니다. |
+| `Couldn't render plot:` 뒤에 YAML 오류 | 들여쓰기(탭 대신 공백), 트레이스 앞의 `- `, 닫히지 않은 따옴표나 괄호를 확인합니다. 메시지에 줄 번호가 나옵니다. 값을 한 따옴표로 열고 다른 따옴표로 닫았으면, 오류 아래에 그 줄과 고친 모양이 따로 나옵니다. |
 | `The only valid keys are data, layout, config and fit.` | `title`이나 `type` 같은 키가 최상위에 있습니다. `layout` 아래나 트레이스 안으로 옮깁니다. |
 | `There should be a valid JSON in this block.` | 블록이 비어 있거나 주석만 있습니다. |
 | 차트는 나오는데 색이나 제목이 빠짐 | `#` 색을 따옴표로 감싸고, 제목을 `title: {text: "..."}`로 씁니다. |
@@ -861,7 +861,7 @@ config:
 - `build_chart`: 직접 입력 데이터, 볼트 `source` 행, 또는 `source.analysis`(`eda_analyze`의 `aggregate`·`compare`·`summary`·`pivot` 결과 직접 차트화 — `summary`는 넓은 표의 열마다 한 값이나 비중, `pivot`은 긴 표를 격자나 범주별 계열로)로 `plotly` 블록을 만들고 검사합니다. 보고서 스타일·목표선·강조·`title_from: "facts"`를 지원하며, 결정적으로 계산한 `facts`·`titleDraft`·`factLines`·`reportSnippet`을 함께 돌려줍니다. 종류: 선, 영역, 막대, 가로 막대, 콤보(막대+선, 보조 축 선택), 산점도, 버블, 파이, 도넛, 트리맵, 선버스트, 폭포, 깔때기, 히스토그램, 박스, 바이올린, 히트맵, 레이더, 지표(indicator). 선·영역·막대·산점도 계열에는 범위 슬라이더를 붙일 수 있습니다. 지표는 `gauge`와 `target`으로 게이지가 됩니다. 산점도·버블 점에는 `source.labels`로 이름이 붙습니다. 기간 열로 정렬하면 시간순이고, 순위 가로 막대는 첫 항목이 맨 위에 옵니다. `from_chart: {path, chart}`를 주면 노트의 기존 차트를 데이터는 그대로 두고 양식·목표선·제목·캡션만 바꾼 블록과 바꿀 줄 범위를 돌려줍니다.
 
   호환되는 짧은 데이터에는 HWPX 내보내기용 `staticBlock`도 반환합니다. `chart-hands-static` 블록은 Chart Hands에서 미리 볼 수 있고 지원하는 HWPX Exporter가 데이터로부터 PNG를 생성합니다. 입력에는 JSON 데이터만 허용합니다. `<`, `>`, `&`, `$`는 원문 문자로 표시하며 HTML이나 수식으로 해석하지 않습니다. 제어 문자와 외부 소스는 지원하지 않습니다. 블록이 없으면 이 경로를 사용할 수 없습니다. 실제 저장은 내보내기 도구의 승인 절차를 따릅니다.
-- `check_chart`: `plotly` 블록 내용을 검사합니다(YAML/JSON, 최상위 키, `fit` 값, 따옴표 없는 `#` 색상·날짜·문자열 제목·JavaScript 값·배열 길이 불일치 같은 흔한 실수, 고급 트레이스의 데이터 형태(트리맵 parents, 생키 링크, 캔들스틱 가격, 폭포 measure, 격자 `z`, 없어진 mapbox 종류), Plotly 속성 검사). 차트를 무효로 만들지 않는 선택적 표현 참고(`advice`)도 함께 알립니다. YAML을 읽지 못할 때도 따옴표 없는 색, 최상위에 잘못 놓인 키, 탭처럼 짐작되는 원인을 줄마다 짚어 줍니다. 빈 `fit: {}`는 `fit`이 없는 것으로 봅니다.
+- `check_chart`: `plotly` 블록 내용을 검사합니다(YAML/JSON, 최상위 키, `fit` 값, 따옴표 없는 `#` 색상·날짜·문자열 제목·JavaScript 값·배열 길이 불일치 같은 흔한 실수, 고급 트레이스의 데이터 형태(트리맵 parents, 생키 링크, 캔들스틱 가격, 폭포 measure, 격자 `z`, 없어진 mapbox 종류), Plotly 속성 검사). 차트를 무효로 만들지 않는 선택적 표현 참고(`advice`)도 함께 알립니다. YAML을 읽지 못할 때도 따옴표 없는 색, 최상위에 잘못 놓인 키, 탭, 다른 따옴표로 닫은 값처럼 짐작되는 원인을 줄마다 짚어 줍니다. 빈 `fit: {}`는 `fit`이 없는 것으로 봅니다.
 - `read_charts`: 노트의 `plotly` 블록 위치·트레이스·제목·출처 주석·문제·advice 수를 20개씩 알려 줍니다. `build_chart`로 만든 차트에는 지금 자료로 다시 만들 인자(`rebuild`)와 사실 줄까지 포함한 줄 범위(`snippet`)를 줍니다. `chart`와 `compare: {path, labels, columns}`를 주면 차트 하나를 원자료와 대조해 다른 값과 한쪽에만 있는 라벨을 알려 줍니다.
 
 데이터 도구(`eda_profile`, `eda_analyze`, `build_chart`, `suggest_chart`)의 결과 한도는 16,000자(`maxResultChars`)입니다. 어떤 도구도 노트를 바꾸거나 차트를 그리지 않습니다. 에이전트는 돌려받은 블록을 호스트의 노트 편집 도구로 삽입합니다. 안내 문구는 영어입니다.
