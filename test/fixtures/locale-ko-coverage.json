@@ -17514,6 +17514,39 @@
         "content": [
           {
             "type": "text",
+            "text": "피벗 계열(두 번째 열 value)이 31개라 30개 한도를 넘습니다. 첫 두 열을 바꾸면 계열이 1개입니다: analysis.columns [\"value\",\"month\",\"other\"]. 아니면 analysis.filter로 행을 줄이세요."
+          }
+        ],
+        "structuredContent": {
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "eda_analyze",
+      "args": {
+        "path": "pivot-limit-both.csv",
+        "analysis": {
+          "type": "pivot",
+          "columns": [
+            "month",
+            "value",
+            "other"
+          ]
+        }
+      },
+      "result": {
+        "isError": true,
+        "content": [
+          {
+            "type": "text",
             "text": "피벗이 차트 또는 결과 크기 한도를 넘습니다. analysis.filter로 행을 줄이세요."
           }
         ],

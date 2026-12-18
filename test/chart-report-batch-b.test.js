@@ -256,3 +256,31 @@ test('B4 short pivots show the submitted column in a typed example and list CSV 
         assert.match(message(result), /기간 열: 주시작일, 주차\. 범주 열: 품목, 경보단계\./);
     }
 });
+
+test('line pivots suggest swapping columns only when the swapped pivot fits', async () => {
+    const csv = itemCount => ['item,period,value', ...Array.from({ length: itemCount }, (_, i) =>
+        Array.from({ length: 14 }, (_, j) => `item${i + 1},${week(j + 1)},${i + j + 1}`).join('\n'))].join('\n');
+    const files = { 'data.csv': csv(3), 'wide.csv': csv(14) };
+    const line = (path, columns) => ({ type: 'line', source: { path, analysis: { type: 'pivot', columns } } });
+    const columns = ['item', 'period', 'value'];
+    const swapped = ['period', 'item', 'value'];
+    for (const [locale, swapMessage, sizeMessage] of [
+        ['ko', '피벗 계열(두 번째 열 period)이 14개라 12개 한도를 넘습니다. 첫 두 열을 바꾸면 계열이 3개입니다: source.analysis.columns ["period","item","value"]. 아니면 source.analysis.filter로 행을 줄이세요.',
+            '피벗이 차트 또는 결과 크기 한도를 넘습니다. source.analysis.filter로 행을 줄이세요.'],
+        ['en', 'The pivot has 14 series (second column period), over the limit of 12. Swapping the first two columns gives 3 series: source.analysis.columns ["period","item","value"]. Or use source.analysis.filter to select fewer rows.',
+            'Pivot exceeds the chart or result size limit. Use source.analysis.filter to select fewer rows.']
+    ]) {
+        const p = provider(files, locale);
+        const rejected = await build(p, line('data.csv', columns));
+        assert.equal(rejected.structuredContent.code, 'INVALID_ARGUMENT');
+        assert.equal(message(rejected), swapMessage);
+
+        const chart = definition(await build(p, line('data.csv', swapped)));
+        assert.deepEqual(chart.data.map(series => series.name), ['item1', 'item2', 'item3']);
+        assert.equal(chart.data[0].y.length, 14);
+
+        const tooWide = await build(p, line('wide.csv', columns));
+        assert.equal(tooWide.structuredContent.code, 'INVALID_ARGUMENT');
+        assert.equal(message(tooWide), sizeMessage);
+    }
+});

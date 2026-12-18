@@ -268,6 +268,14 @@ export function pivotSizeError(filterPath = 'analysis.filter', locale = 'en') {
         : `Pivot exceeds the chart or result size limit. Use ${filterPath} to select fewer rows.`;
 }
 
+function pivotSeriesLimitError(columns, seriesCount, seriesLimit, xCount, path, locale) {
+    const [first, second, ...rest] = columns;
+    const swapped = JSON.stringify([second, first, ...rest]);
+    return locale === 'ko'
+        ? `피벗 계열(두 번째 열 ${second})이 ${seriesCount}개라 ${seriesLimit}개 한도를 넘습니다. 첫 두 열을 바꾸면 계열이 ${xCount}개입니다: ${path}.columns ${swapped}. 아니면 ${path}.filter로 행을 줄이세요.`
+        : `The pivot has ${seriesCount} series (second column ${second}), over the limit of ${seriesLimit}. Swapping the first two columns gives ${xCount} series: ${path}.columns ${swapped}. Or use ${path}.filter to select fewer rows.`;
+}
+
 // Ranks columns by value, largest first. Values equal to 12 significant digits share a competition rank
 // (1, 2, 2, 4) and keep the columns order; a column without a value has no rank and goes last.
 // ranks follow the columns order; ranking lists "column display" in rank order.
@@ -384,7 +392,15 @@ function pivot(dataset, spec, locale, chartType = 'heatmap', path = 'analysis') 
         const value = facts?.parsed[i];
         if (value != null) cell.values.push(value);
     });
-    if (cells.size > (chartType === 'heatmap' ? 30 : 12) || xNames.size * cells.size > (chartType === 'heatmap' ? 1500 : 7500)) throw new Error(pivotSizeError(`${path}.filter`, locale));
+    const seriesLimit = chartType === 'heatmap' ? 30 : 12;
+    const cellLimit = chartType === 'heatmap' ? 1500 : 7500;
+    const cellCount = xNames.size * cells.size;
+    if (cells.size > seriesLimit || cellCount > cellLimit) {
+        const swapFits = xNames.size <= seriesLimit && cellCount <= cellLimit;
+        throw new Error(swapFits
+            ? pivotSeriesLimitError(spec.columns, cells.size, seriesLimit, xNames.size, path, locale)
+            : pivotSizeError(`${path}.filter`, locale));
+    }
     const sorted = (names, index) => {
         const { role, period } = inspectColumn({ ...dataset, rows: matched }, index, { weeks: true });
         const keys = role === 'period' ? period.keyMap : null;

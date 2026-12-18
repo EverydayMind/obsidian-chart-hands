@@ -442,6 +442,8 @@ async function captureExtended(code, locale) {
         await matrix({ ...pivot, filter: [{ column: 'month', op: 'eq', value: 'missing' }] });
         files['pivot-limit.csv'] = 'month,value,other\n' + Array.from({ length: 31 }, (_, i) => '2025-01,N' + i + ',1').join('\n');
         await analyze(pivot, 'pivot-limit.csv');
+        files['pivot-limit-both.csv'] = 'month,value,other\n' + Array.from({ length: 31 }, (_, i) => 'M' + i + ',N' + i + ',1').join('\n');
+        await analyze(pivot, 'pivot-limit-both.csv');
         await call('build_chart', { type: 'bar', source: { path: 'units.csv', labels: 'label' }, series: [{ column: 'value' }] });
     }
     {
