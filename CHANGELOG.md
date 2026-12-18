@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.0
+
+- `eda_analyze` `summary` takes `by` (a category column): the function's value for each column in each group, ranked within each group and overall, with fact lines and `chartArgs`; `build_chart` draws it as bar, barh, line, area or heatmap. A one-column `summary` with `by` charts the groups as categories. `summary` takes 1–20 columns and ranks same-unit columns by function.
+- `pivot` with `count` reports each group's total, shares, competition ranks, ranked lines (ties kept), the rows left out for a blank answer or group, and chart arguments for a share bar chart. `summary` on a column with no numeric values is refused with a ready `pivot` or `aggregate` call.
+- New `states` analysis `[group, period, state]`: runs, changes, gaps, conflicts and the last observed state per group, paged by group.
+- `eda_analyze` and `build_chart` accept a call without `analysis.type` when exactly one type accepts the given keys and columns (first result line says what was filled); `build_chart` without `type` uses the type in `chartArgs`. Otherwise the error lists that call's valid forms; the examples include `pivot [answer, by column]` for a `by` column and put `rows` last, each checked against its own columns.
+- Pivot errors: too many series suggests swapping the first two columns when the swapped pivot fits the series and cell limits; a one-column pivot shows a retry call and the period and category columns.
+- `aggregate` with three or more columns points to `summary` with `by`. `build_chart` fills `series` when the analysis has one chartable field.
+- Display values: floating-point noise removed, values equal at 12 significant digits share one display, averages keep the same decimals in charts, facts and static blocks, `eda_analyze` means between 1 and 10 show two decimals.
+- Chart categories drop a prefix every column name shares; `highlight.labels` and `read_charts` `compare` accept either name.
+- Long titles wrap to two lines when wider than the note or image, with room kept above a top legend; left-aligned report titles get a small left pad.
+- Multi-series maximum and minimum fact lines name the series. Source captions count a column list too long for one line and are placed again for a chart drawn before it had a size or redrawn during placement.
+- `build_chart` text, next step and `staticBlockUse` say to insert `staticBlock` in a note that will be exported to HWPX, otherwise `reportSnippet`.
+- `eda_profile` returns as many columns as fit the result budget, up to 40.
+- Tool descriptions changed; tool names are unchanged.
+
 ## 0.12.6
 
 - Builder source captions (the `caption` annotation from `build_chart`) are placed after each draw: `y: 0` with a pixel `yshift` below the lowest visible text under the plot area, the legend and the range slider, and `margin.b` grows to fit, in up to three passes per draw. Static renders run the same placement before the image is taken. The block text is unchanged and other annotations are not touched.
