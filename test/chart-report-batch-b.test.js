@@ -65,6 +65,17 @@ test('B1a uses the keys and filtered column facts, and rejects conflicting or am
     const ambiguous = await analyze(p, { columns: stateColumns });
     assert.equal(ambiguous.structuredContent.code, 'INVALID_ARGUMENT');
     assert.match(message(ambiguous), /형식: rows, states/);
+    // Recorded shape: a count of answers by group with an unaccepted sort. The examples show pivot [answer, group] before rows.
+    const byCount = await analyze(p, { columns: ['경보단계'], by: '주차', function: 'count', sort: 'original' });
+    assert.equal(byCount.structuredContent.code, 'INVALID_ARGUMENT');
+    const shown = message(byCount).split('예: ')[1].split(' / ');
+    assert.deepEqual(shown, [
+        JSON.stringify({ type: 'aggregate', columns: ['경보단계'], function: 'count' }),
+        JSON.stringify({ type: 'pivot', columns: ['경보단계', '주차'], function: 'count' }),
+        JSON.stringify({ type: 'rows', columns: ['경보단계'] })
+    ]);
+    const byText = await analyze(p, { columns: ['경보단계'], by: '품목', sort: 'desc' });
+    assert.ok(message(byText).includes(JSON.stringify({ type: 'pivot', columns: ['경보단계', '품목'], function: 'count' })));
 });
 
 test('B1b fills the same type as chartArgs before series and rebuild, including null calls', async () => {

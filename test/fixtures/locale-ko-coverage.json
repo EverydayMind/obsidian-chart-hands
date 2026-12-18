@@ -20083,7 +20083,7 @@
         "content": [
           {
             "type": "text",
-            "text": "analysis.type이 없어 형식을 정할 수 없습니다(이 키와 열을 받는 형식: rows, states). type을 넣어 다시 부르세요. 이 열로 부를 수 있는 예: {\"type\":\"rows\",\"columns\":[\"group\",\"period\",\"status\"]} / {\"type\":\"states\",\"columns\":[\"group\",\"period\",\"status\"]}"
+            "text": "analysis.type이 없어 형식을 정할 수 없습니다(이 키와 열을 받는 형식: rows, states). type을 넣어 다시 부르세요. 이 열로 부를 수 있는 예: {\"type\":\"states\",\"columns\":[\"group\",\"period\",\"status\"]} / {\"type\":\"rows\",\"columns\":[\"group\",\"period\",\"status\"]}"
           }
         ],
         "structuredContent": {

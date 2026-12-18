@@ -561,11 +561,11 @@ const validColumns = (columns, { min, max }) => Array.isArray(columns) && column
 export function inferAnalysisType(dataset, spec, locale, path = 'analysis', types = ANALYSIS_TYPES) {
     if (!spec || typeof spec !== 'object' || Array.isArray(spec) || spec.type != null) return spec;
     const selected = selectRows(dataset, spec.filter, locale, `${path}.filter`).map(item => item.row);
-    const indexes = Array.isArray(spec.columns) ? spec.columns.map(column => dataset.headers.indexOf(column)) : [];
     const by = dataset.headers.indexOf(spec.by);
     const exampleRows = selected.length ? selected : dataset.rows;
     const groupedRows = by < 0 ? exampleRows : exampleRows.filter(row => !missing(row[by]));
     const compatible = (type, example) => {
+        const indexes = Array.isArray(example.columns) ? example.columns.map(column => dataset.headers.indexOf(column)) : [];
         if (!indexes.length || indexes.includes(-1) || !validColumns(example.columns, columnRange(type, example))) return false;
         const facts = i => columnFacts(exampleRows, indexes[i]);
         const fn = example.function;
@@ -587,11 +587,15 @@ export function inferAnalysisType(dataset, spec, locale, path = 'analysis', type
     };
     const candidates = selected.length ? types.filter(type => Object.keys(spec).every(key => analysisKeys(type).includes(key)) && compatible(type, spec)) : [];
     if (candidates.length === 1) return Object.assign({ type: candidates[0] }, spec, { type: candidates[0] });
-    const examples = types.flatMap(type => {
-        const example = { type, columns: spec.columns };
+    // A by column with one answer column reads as a count of answers per group: show it as pivot [answer, group].
+    const pivotColumns = by >= 0 && Array.isArray(spec.columns) && spec.columns.length === 1 && spec.columns[0] !== spec.by ? [spec.columns[0], spec.by] : undefined;
+    // rows lists cells; it goes last so the analyses come first in the three examples.
+    const examples = [...types.filter(type => type !== 'rows'), ...types.filter(type => type === 'rows')].flatMap(type => {
+        const example = { type, columns: type === 'pivot' && pivotColumns ? pivotColumns : spec.columns };
         for (const key of ['filter', 'function', 'by', 'period']) {
             if (spec[key] !== undefined && analysisKeys(type).includes(key)) example[key] = spec[key];
         }
+        if (type === 'pivot' && pivotColumns && example.function === undefined && textOnly(columnFacts(groupedRows, dataset.headers.indexOf(spec.columns[0])), groupedRows.length)) example.function = 'count';
         return compatible(type, example) ? [JSON.stringify(example)] : [];
     }).slice(0, 3);
     throw edaError(locale,
