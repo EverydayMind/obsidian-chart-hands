@@ -41,7 +41,7 @@ test('W7 handles a detached title, then wraps, measures both lines, shrinks once
     assert.equal(await place(plotly, gd), false);
     gd._fullLayout.width = 115;
     assert.equal(await place(plotly, gd), true);
-    assert.deepEqual(calls, [{ 'title.text': 'ABC DEF<br>GHIJKL', 'margin.t': 88 }, { 'title.font.size': 16 }]);
+    assert.deepEqual(calls, [{ 'title.text': 'ABC DEF<br>GHIJKL', 'margin.t': 104 }, { 'title.font.size': 16 }]);
     await place(plotly, gd);
     assert.equal(calls.length, 2);
     gd._fullLayout.width = 200;

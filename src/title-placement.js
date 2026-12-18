@@ -54,7 +54,8 @@ export function titlePlacer(layout) {
         }
         if (measurement.widest > measurement.available + 1) {
             const scale = (gd._fullLayout.width || measurement.figureWidth) / measurement.figureWidth;
-            await plotly.relayout(gd, { 'title.text': wrapped, 'margin.t': top + Math.ceil(measurement.height * scale) });
+            // One more title line plus a gap: an auto-placed title sits in the middle of the top margin, so half of it clears a legend placed above the plot.
+            await plotly.relayout(gd, { 'title.text': wrapped, 'margin.t': top + Math.ceil(measurement.height * scale) + 16 });
             if (!isLive()) return true;
             const lines = measureTitle(gd);
             if (lines && lines.widest > lines.available + 1) {
