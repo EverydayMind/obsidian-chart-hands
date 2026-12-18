@@ -1,4 +1,5 @@
 import { buildChartDefinition, CHART_TYPES } from './chart-builder.js';
+import { captionIndices, placeCaptions } from './caption-placement.js';
 
 // A distinct internal API for frozen report inputs, not the Markdown renderer.
 export const STATIC_CHART_API = Symbol.for('dev.chart-hands.static-chart-v1');
@@ -106,6 +107,20 @@ export async function renderStaticChart(source, { document, loadPlotly, signal, 
     try {
         await waitForStage(plotly.newPlot(container, definition.data, { ...definition.layout, width: 1000, height: 600 }, { staticPlot: true, responsive: false, displayModeBar: false, showSendToCloud: false }));
         assertLive();
+        const indices = captionIndices(definition.layout);
+        if (indices.length && typeof plotly.relayout === 'function' && container._fullLayout && typeof container.querySelector === 'function') {
+            try {
+                await waitForStage(placeCaptions(plotly, container, indices, () => {
+                    assertLive();
+                    return true;
+                }));
+            }
+            catch (error) {
+                assertLive();
+                console.error(error);
+            }
+            assertLive();
+        }
         const url = await waitForStage(plotly.toImage(container, { format: 'png', width: 1000, height: 600, scale: 1 }));
         assertLive();
         if (typeof url !== 'string' || !url.startsWith('data:image/png;base64,') || url.length > 12_000_000) throw new Error('Invalid chart image.');

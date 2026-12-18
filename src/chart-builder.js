@@ -588,7 +588,7 @@ function addCaption(layout, caption) {
     layout.annotations = [...(layout.annotations || []), { xref: 'paper', yref: 'paper', x: 0, y: -0.2, xanchor: 'left', yanchor: 'top', showarrow: false, text: caption, font: { size: 11, color: '#6B7280' } }];
     layout.margin = { ...layout.margin, b: Math.max(layout.margin?.b || 0, 90) };
 }
-const isBuilderCaption = annotation => annotation?.xref === 'paper' && annotation.yref === 'paper'
+export const isBuilderCaption = annotation => annotation?.xref === 'paper' && annotation.yref === 'paper'
     && annotation.x === 0 && annotation.y === -0.2 && annotation.xanchor === 'left' && annotation.yanchor === 'top'
     && annotation.showarrow === false && annotation.font?.size === 11 && annotation.font.color === '#6B7280';
 

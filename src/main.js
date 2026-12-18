@@ -8,6 +8,7 @@ import { analysisPresentation, chartFacts, defaultReduction, factLines, isTarget
 import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
+import { captionIndices, placeCaptions } from './caption-placement.js';
 import { getLocale, initLocale } from './locale.js';
 import { describeAgentAssets, hostSkillStatusLine, readAgentAsset } from './agent-skills.js';
 
@@ -202,6 +203,7 @@ class PlotlyChart {
         this.fit = normalizeFit(fit);
         this.data = data;
         this.layout = cloneLayout(layout);
+        this.captionIndices = captionIndices(this.layout);
         // Plotly 4 shows an "Upload to Cloud" button by default; keep it hidden unless asked for.
         this.config = Object.assign({ showSendToCloud: false }, config);
         this.gd = el.ownerDocument.createElement('div');
@@ -212,6 +214,7 @@ class PlotlyChart {
         this.observer = null;
         this.stopWatchingWindow = null;
         this.syncPrintBox = this.syncPrintBox.bind(this);
+        this.afterPlot = this.afterPlot.bind(this);
         this.ref = new WeakRef(this);
         liveCharts.add(this.ref);
         this.observe();
@@ -231,14 +234,16 @@ class PlotlyChart {
             Object.assign(layout, size);
         }
         return new Promise(resolve => resolve(Plotly.newPlot(gd, this.data, layout, this.config)))
-            .then(() => {
+            .then(async () => {
                 if (this.destroyed) {
                     // The chart was destroyed while newPlot was running: release what it just made.
                     Plotly.purge(gd);
                     return gd;
                 }
                 // newPlot drops earlier listeners, so this is attached again on every draw.
-                gd.on('plotly_afterplot', this.syncPrintBox);
+                gd.on('plotly_afterplot', this.afterPlot);
+                await this.placeCaptions();
+                if (this.destroyed) return gd;
                 this.syncPrintBox();
                 ensurePlotlyStyles(gd.ownerDocument);
                 return gd;
@@ -254,6 +259,21 @@ class PlotlyChart {
                 }
                 throw error;
             });
+    }
+    async placeCaptions() {
+        if (this.placingCaptions || this.destroyed) return;
+        this.placingCaptions = true;
+        try {
+            await placeCaptions(Plotly, this.gd, this.captionIndices, () => !this.destroyed);
+        }
+        catch (error) { console.error(error); }
+        finally { this.placingCaptions = false; }
+    }
+    afterPlot() {
+        if (this.destroyed) return;
+        this.syncPrintBox();
+        if (this.placingCaptions) return;
+        void this.placeCaptions().then(() => { if (!this.destroyed) this.syncPrintBox(); });
     }
     // Refit after the note's width changed (pane resize, sidebar toggle, ...).
     update() {
