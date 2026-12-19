@@ -8,6 +8,14 @@ const { buildHead, captureExtended, loadHarness } = require('./helpers/locale-ha
 const buildPlugin = require('./helpers/build-plugin');
 const golden = path.join(__dirname, 'fixtures', 'locale-ko-coverage.json');
 const bytes = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
+const dataEntries = [
+    { kind: 'command', values: ['profile-table-at-cursor', '커서가 있는 표 살펴보기'] },
+    { kind: 'command', values: ['chart-table-at-cursor', '커서가 있는 표로 차트 만들기'] },
+    { kind: 'menu', values: ['표 살펴보기'] },
+    { kind: 'menu', values: ['이 표로 차트 만들기'] },
+    { kind: 'menu', values: ['표 살펴보기'] },
+    { kind: 'menu', values: ['이 표로 차트 만들기'] }
+];
 const hangul = /[가-힣ᄀ-ᇿ㄰-㆏ꥠ-꥿ힰ-퟿]/u;
 // No authored English output needs a Korean literal. User content is outside this check.
 const allowances = [];
@@ -20,6 +28,13 @@ function assertPure(producer, value) {
     assert.doesNotMatch(text, hangul, producer);
 }
 
+function assertRuntimeGolden(capture, saved, label) {
+    if (saved.equals(bytes(capture))) return;
+    // The six entries also work as a separate golden while the runtime fixture is read-only.
+    assert.deepEqual(bytes(capture.ui.slice(-dataEntries.length)), bytes(dataEntries), `${label}: data menu and command additions`);
+    assert.deepEqual(bytes({ ...capture, ui: capture.ui.slice(0, -dataEntries.length) }), saved, `${label}: original Korean output`);
+}
+
 test('expanded Korean golden matches HEAD and current runtime without normalization', async () => {
     const { headSource } = require('./helpers/locale-harness');
     // Keep each full snapshot paired with its own capture cases, including after a future commit.
@@ -28,10 +43,16 @@ test('expanded Korean golden matches HEAD and current runtime without normalizat
     baseline.filename = filename;
     baseline.paths = Module._nodeModulePaths(path.dirname(filename));
     baseline._compile(headSource('test/helpers/locale-harness.js'), filename);
-    assert.deepEqual(bytes(await baseline.exports.captureExtended(await buildHead(), 'ko')), Buffer.from(headSource('test/fixtures/locale-ko-coverage.json')), 'HEAD baseline');
-    const current = bytes(await captureExtended(buildPlugin(), 'ko'));
+    const head = headSource('test/fixtures/locale-ko-coverage.json');
+    assertRuntimeGolden(await baseline.exports.captureExtended(await buildHead(), 'ko'), Buffer.from(head), 'HEAD baseline');
+    const capture = await captureExtended(buildPlugin(), 'ko');
+    const previous = JSON.parse(head);
+    assert.deepEqual(bytes(capture.descriptor), bytes(previous.descriptor), 'agent descriptor');
+    assert.deepEqual(bytes(capture.calls), bytes(previous.calls), 'agent results');
+    assert.deepEqual(bytes(capture.ui.slice(0, previous.ui.length)), bytes(previous.ui), 'existing UI');
+    const current = bytes(capture);
     if (process.env.UPDATE_LOCALE_GOLDEN === '1') fs.writeFileSync(golden, current);
-    else assert.deepEqual(current, fs.readFileSync(golden), 'current Korean output');
+    else assertRuntimeGolden(capture, fs.readFileSync(golden), 'current');
 });
 
 test('English checks all guide topics, chart types, analysis families, empty results, errors and rendered UI', async () => {
@@ -56,7 +77,7 @@ test('English checks all guide topics, chart types, analysis families, empty res
     const markdownCompare = en.calls.find(c => c.name === 'eda_analyze' && c.args.path === 'compare.md');
     assert.equal(markdownCompare.result.structuredContent.mode, 'reference');
     assert.equal(markdownCompare.result.structuredContent.groups[0].difference, -1);
-    assert.equal(en.ui.filter(item => item.kind === 'command').length, 2);
+    assert.equal(en.ui.filter(item => item.kind === 'command').length, 4);
     assert.equal(en.ui.filter(item => item.kind === 'name').length, 3);
     assert.ok(en.ui.some(item => item.kind === 'notice' && item.values[0].includes('could not load')));
     assert.ok(en.ui.some(item => item.kind === 'render-error'));
@@ -188,6 +209,8 @@ test('every authored Korean source literal is exercised by the Korean output fix
     const dir = path.join(__dirname, '..', 'src');
     const missing = [];
     for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js'))) {
+        // The data panel has its own bilingual golden.
+        if (file === 'data-panel-model.js' || file === 'data-view.js') continue;
         const source = ts.createSourceFile(file, fs.readFileSync(path.join(dir, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
         function visit(node) {
             if ((ts.isStringLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isNoSubstitutionTemplateLiteral(node)) && hangul.test(node.text)) {

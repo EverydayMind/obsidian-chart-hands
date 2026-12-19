@@ -925,7 +925,7 @@ export function parseRequest(request, cols, args, locale = 'ko') {
     };
 }
 
-function validateExplicitArgs(dataset, args, cols, goal, locale) {
+function validateExplicitArgs(dataset, args, cols, goal, locale, options = {}) {
     const fail = (ko, en) => { throw new Error(t(locale, ko, en)); };
     const colByName = new Map(cols.map(c => [c.name, c]));
 
@@ -935,7 +935,7 @@ function validateExplicitArgs(dataset, args, cols, goal, locale) {
     if (args.request !== undefined && (typeof args.request !== 'string' || args.request.length > 500)) {
         fail('request는 500자 이하 문자열이어야 합니다.', 'request must be a string of at most 500 characters.');
     }
-    if (args.goal === undefined && (!args.request || !args.request.trim())) {
+    if (!options.byShape && args.goal === undefined && (!args.request || !args.request.trim())) {
         fail('goal을 주거나 request에 목적을 적으세요.', 'Provide goal or describe the purpose in request.');
     }
     if (args.label !== undefined) {
@@ -1046,7 +1046,7 @@ function pickSameUnitGroup(numericCols) {
     return best;
 }
 
-export function suggestChart(dataset, args = {}, locale = 'ko') {
+export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
     const fail = (ko, en) => { throw new Error(t(locale, ko, en)); };
 
     // Apply optional filter first (S2').
@@ -1060,13 +1060,13 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
     const initialCols = baseFilteredDataset.headers.map((_, i) => inspectColumn(baseFilteredDataset, i, { weeks: true }));
 
     // Validate explicit args (before request parsing for basic shape, then again once goal is known).
-    validateExplicitArgs(baseFilteredDataset, args, initialCols, args.goal, locale);
+    validateExplicitArgs(baseFilteredDataset, args, initialCols, args.goal, locale, options);
 
     const parsed = parseRequest(args.request, initialCols, args, locale);
     const goal = args.goal ?? (parsed.entries.goal.status === 'applied' ? parsed.entries.goal.value : null);
 
     if (goal) {
-        validateExplicitArgs(baseFilteredDataset, args, initialCols, goal, locale);
+        validateExplicitArgs(baseFilteredDataset, args, initialCols, goal, locale, options);
     }
 
     // Apply inferred filters (from value mention or period range) when valid and within the 4-condition limit.
@@ -1348,7 +1348,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
                             `고유 기간이 ${labelCol.distinct}개라 analysis.limit 한도(100)를 넘습니다. filter로 범위를 줄이세요.`,
                             `${labelCol.distinct} distinct periods exceed the analysis.limit maximum (100). Filter the range.`));
                     } else {
-                        const fn = aggregateFunctionForUnit(valueCols[0].unit);
+                        const fn = aggregateFunctionForUnit(valueCols[0].unit) ?? options.aggregate;
                         if (!fn) {
                             localNeeds.push('function');
                             localCautions.push(t(locale,
@@ -1457,7 +1457,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
                     } else if (labelCol.distinct > 100) {
                         localCautions.push(t(locale, `고유 범주가 ${labelCol.distinct}개라 analysis.limit 한도(100)를 넘습니다.`, `${labelCol.distinct} distinct categories exceed analysis.limit (100).`));
                     } else {
-                        const fn = aggregateFunctionForUnit(valueCols[0].unit);
+                        const fn = aggregateFunctionForUnit(valueCols[0].unit) ?? options.aggregate;
                         if (!fn) {
                             localNeeds.push('function');
                         } else {
@@ -1836,7 +1836,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko') {
                         if (labelCol.distinct > 100) {
                             localCautions.push(t(locale, `고유 범주가 ${labelCol.distinct}개라 analysis.limit 한도(100)를 넘습니다.`, `${labelCol.distinct} distinct categories exceed analysis.limit (100).`));
                         } else {
-                            const fn = aggregateFunctionForUnit(vc.unit);
+                            const fn = aggregateFunctionForUnit(vc.unit) ?? options.aggregate;
                             if (!fn) {
                                 localNeeds.push('function');
                             } else {

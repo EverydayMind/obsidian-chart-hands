@@ -8,8 +8,26 @@ const buildPlugin = require('./helpers/build-plugin');
 
 const code = buildPlugin();
 
+function element(tag = '', text = '') {
+    return {
+        tag, text, children: [], addClass() {}, setAttribute() {}, setText(value) { this.text = value; },
+        createEl(name, options = {}) {
+            const child = element(name, options.text);
+            child.remove = () => { this.children = this.children.filter(item => item !== child); };
+            this.children.push(child);
+            return child;
+        },
+        createDiv() { return this.createEl('div'); },
+        createSpan(options) { return this.createEl('span', options); },
+        empty() { this.children = []; }
+    };
+}
+
 async function setup({ failPlotly = 0, gateData = false, document = {}, plotly = {}, window: windowExtra = {} } = {}) {
     const notices = [], readyCallbacks = [], required = [], hooks = {};
+    const views = new Map(), leaves = [], events = new Map(), commands = new Map(), rendered = [];
+    const files = new Map(), saved = new Map();
+    let reads = 0, active, modern = true;
     let releaseData;
     const dataGate = new Promise(resolve => { releaseData = resolve; });
     let plotlyFailures = failPlotly;
@@ -24,10 +42,28 @@ async function setup({ failPlotly = 0, gateData = false, document = {}, plotly =
         Plugin: class {
             async loadData() { if (gateData) await dataGate; return {}; }
             registerMarkdownCodeBlockProcessor(name, fn) { this.processor = fn; }
-            addCommand() {}
+            addCommand(command) { commands.set(command.id, command); }
             registerEvent() {}
             addSettingTab() {}
+            registerView(type, creator) { views.set(type, creator); }
         },
+        ItemView: class {
+            constructor(leaf) { this.leaf = leaf; this.app = leaf.app; this.contentEl = element(); }
+            registerEvent() {}
+            async setState() {}
+        },
+        MarkdownView: class {},
+        TFile: class {
+            constructor(path) { this.path = path; this.name = path.split('/').at(-1); this.extension = path.split('.').at(-1); }
+        },
+        Component: class {
+            load() { this.loaded = true; }
+            unload() { this.loaded = false; this.unloads = (this.unloads ?? 0) + 1; }
+        },
+        MarkdownRenderer: { render(app, text, el, path, owner) {
+            return new Promise(resolve => rendered.push({ text, el, path, owner, resolve }));
+        } },
+        requireApiVersion: () => modern,
         PluginSettingTab: class {}, Setting: class {},
         // Like Obsidian: unload() runs the hook only for a child that is loaded.
         MarkdownRenderChild: class {
@@ -39,7 +75,7 @@ async function setup({ failPlotly = 0, gateData = false, document = {}, plotly =
             constructor(message, duration) { Object.assign(this, { message, duration }); notices.push(this); }
             hide() { this.hidden = true; }
         },
-        parseYaml: JSON.parse,
+        parseYaml: source => JSON.parse(source.replace(/^\s*#.*$/gm, '')),
         stringifyYaml: (value) => JSON.stringify(value)
     };
     const stubs = {
@@ -60,7 +96,71 @@ async function setup({ failPlotly = 0, gateData = false, document = {}, plotly =
     vm.runInContext(code, context);
     const plugin = new module.exports.default();
     plugin.manifest = { id: 'chart-hands', name: 'Chart Hands', version: '0.9.3' };
-    plugin.app = { workspace: { onLayoutReady(fn) { readyCallbacks.push(fn); }, trigger() {}, on() { return {}; } } };
+    const workspace = {
+        onLayoutReady(fn) { readyCallbacks.push(fn); },
+        trigger(name, ...args) { for (const handler of events.get(name) ?? []) handler(...args); },
+        on(name, fn) { if (!events.has(name)) events.set(name, []); events.get(name).push(fn); },
+        getActiveViewOfType(type) { return active?.view instanceof type ? active.view : null; },
+        getLeavesOfType(type) { return leaves.filter(leaf => leaf.getViewState().type === type); },
+        iterateAllLeaves(fn) { leaves.forEach(fn); },
+        setActiveLeaf(leaf) { active = leaf; workspace.trigger('active-leaf-change', leaf); },
+        requestSaveLayout() {},
+        async revealLeaf(leaf) { workspace.revealed = leaf; workspace.setActiveLeaf(leaf); },
+        rightSplit: { collapsed: true, expand() { this.collapsed = false; } },
+        getRightLeaf() { return leaves.find(leaf => leaf.right) ?? createRightLeaf(); },
+        getMostRecentLeaf() { return leaves.find(leaf => !leaf.right); },
+        getLeaf() { return createNoteLeaf(); }
+    };
+    plugin.app = { workspace, vault: {
+        getAbstractFileByPath: path => files.get(path),
+        cachedRead: async file => { reads++; return saved.get(file.path); }
+    } };
+    function createRightLeaf() {
+        let state = {};
+        const leaf = {
+            app: plugin.app, right: true, getViewState: () => state,
+            async setViewState(next) {
+                state = next;
+                this.view = views.get(next.type)(this);
+                await this.view.onOpen();
+                if (next.state) await this.view.setState(next.state, {});
+            },
+            // Like Obsidian after a restart: a hidden panel knows its saved state but has no view until loaded.
+            defer() { this.view = undefined; this.deferred = true; },
+            async loadIfDeferred() {
+                if (!this.deferred) return;
+                this.deferred = false;
+                await this.setViewState(state);
+            }
+        };
+        leaves.push(leaf);
+        return leaf;
+    }
+    function createNoteLeaf() {
+        const leaf = { getViewState: () => ({ type: 'markdown', pinned: leaf.pinned }),
+            async openFile(file) { openNote(file, saved.get(file.path), 0, leaf); } };
+        leaves.push(leaf);
+        return leaf;
+    }
+    function openNote(file, initial, line = 0, leaf = createNoteLeaf()) {
+        let text = initial, cursor = { line, ch: 0 };
+        const editor = {
+            edits: [], getValue: () => text, setValue(value) { text = value; },
+            getCursor: () => cursor, getLine: index => text.split('\n')[index],
+            setCursor(pos) { cursor = pos; },
+            replaceRange(value, pos) { this.edits.push({ value, pos }); },
+            scrollIntoView(range) { this.scrolled = range; },
+            focus() { this.focused = true; }
+        };
+        leaf.view = Object.assign(new obsidian.MarkdownView(), { leaf, file, editor, mode: 'source', getMode() { return this.mode; } });
+        return leaf;
+    }
+    const addFile = (path, text) => {
+        const file = new obsidian.TFile(path);
+        files.set(path, file);
+        saved.set(path, text);
+        return file;
+    };
     const onloaded = plugin.onload();
     if (!gateData) await onloaded;
     const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
@@ -69,8 +169,150 @@ async function setup({ failPlotly = 0, gateData = false, document = {}, plotly =
         await flush();
     };
     const ready = async () => { readyCallbacks.forEach(fn => fn()); await flush(); await tick(0); };
-    return { plugin, window, notices, required, timers, flush, ready, stubs, hooks, onloaded, releaseData };
+    return { plugin, window, notices, required, timers, flush, ready, stubs, hooks, onloaded, releaseData,
+        workspace, commands, rendered, addFile, openNote, reads: () => reads, legacy: () => { modern = false; } };
 }
+
+const DATA_VIEW = 'chart-hands-data-view';
+const all = el => [el, ...el.children.flatMap(all)];
+const uiButton = (view, label) => all(view.contentEl).find(el => el.tag === 'button' && el.text.startsWith(label));
+
+test('the data view registers and restores without reading data or loading chart libraries', async () => {
+    const h = await setup();
+    const file = h.addFile('data.csv', 'label,value\na,1');
+    const leaf = h.workspace.getRightLeaf(false);
+    await leaf.setViewState({ type: DATA_VIEW, state: { section: 'profile', path: file.path } });
+    await h.ready();
+    assert.equal(h.reads(), 0);
+    assert.ok(uiButton(leaf.view, '다시 실행'));
+    assert.equal(uiButton(leaf.view, '표 살펴보기'), undefined);
+    assert.equal(h.required.includes('plotly.js-dist-min'), false);
+    assert.equal(h.required.includes('d3'), false);
+    await uiButton(leaf.view, '다시 실행').onclick();
+    await h.flush();
+    assert.equal(h.reads(), 1);
+    assert.equal(h.required.includes('plotly.js-dist-min'), false);
+    assert.equal(h.required.includes('d3'), false);
+    h.plugin.onunload();
+});
+
+test('a panel restored behind another tab is loaded before a request so its saved state cannot replace it', async () => {
+    const h = await setup();
+    const old = h.addFile('old.csv', 'label,value\nb,2');
+    const file = h.addFile('data.csv', 'label,value\na,1');
+    const leaf = h.workspace.getRightLeaf(false);
+    await leaf.setViewState({ type: DATA_VIEW, state: { section: 'chart', path: old.path } });
+    leaf.defer();
+    await h.ready();
+    const items = [];
+    h.workspace.trigger('file-menu', { addItem(fn) {
+        const item = { setTitle(title) { this.title = title; return this; }, setIcon() { return this; },
+            setSection() { return this; }, onClick(action) { this.action = action; return this; } };
+        fn(item);
+        items.push(item);
+    } }, file);
+    items.find(item => item.title === '표 살펴보기').action();
+    await h.flush();
+    assert.equal(leaf.deferred, false);
+    assert.equal(leaf.view.restored, false);
+    assert.equal(JSON.stringify(leaf.view.getState()), JSON.stringify({ section: 'profile', path: file.path }));
+    assert.equal(h.reads(), 1);
+    h.plugin.onunload();
+});
+
+test('table commands use the unsaved editor, with preview owners released on replacement, close and unload', async () => {
+    const h = await setup({ plotly: { validate: () => [] } });
+    const file = h.addFile('folder/note.md', 'Saved without a table');
+    const original = '| label | value |\n|---|---|\n| A | 1 |\n| B | 2 |';
+    const note = h.openNote(file, original, 2);
+    const { editor } = note.view;
+    h.workspace.setActiveLeaf(note);
+    await h.ready();
+    h.legacy();
+    const command = h.commands.get('chart-table-at-cursor');
+    assert.equal(command.editorCheckCallback(true, editor, note.view), true);
+    assert.equal(h.workspace.rightSplit.collapsed, true);
+    command.editorCheckCallback(false, editor, note.view);
+    await h.flush();
+    await h.ready();
+    const { view } = h.workspace.getRightLeaf(false);
+    assert.equal(h.workspace.rightSplit.collapsed, false);
+    assert.equal(h.reads(), 0);
+    assert.equal(h.required.includes('d3'), false);
+    const preview = uiButton(view, '미리보기');
+    assert.equal(preview.disabled, false, JSON.stringify(all(view.contentEl).map(el => el.text)));
+    preview.onclick();
+    preview.onclick();
+    assert.equal(h.rendered[0].owner.unloads, 1);
+    assert.ok(h.rendered[1].owner.loaded);
+    assert.equal(h.rendered[1].path, file.path);
+    h.rendered[0].resolve();
+    editor.setValue('Intro\n\n' + original);
+    uiButton(view, '노트에 넣기').onclick();
+    assert.equal(editor.edits.length, 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(editor.edits[0].pos)), { line: 5, ch: 9 });
+    assert.match(editor.edits[0].value, /^\n\n```plotly/);
+    assert.equal(editor.scrolled.from.line, 7);
+    await view.onClose();
+    assert.equal(h.rendered[1].owner.unloads, 1);
+    h.rendered[1].resolve();
+    editor.setCursor({ line: 4, ch: 0 });
+    command.editorCheckCallback(false, editor, note.view);
+    await h.flush();
+    await h.ready();
+    uiButton(view, '미리보기').onclick();
+    h.plugin.onunload();
+    assert.equal(h.rendered[2].owner.unloads, 1);
+    h.rendered[2].resolve();
+    await h.flush();
+    assert.equal(view.contentEl.children.length, 0);
+});
+
+test('the CSV menu targets the exact file and inserts once in the last editing note', async () => {
+    const h = await setup({ plotly: { validate: () => [] } });
+    h.addFile('other/sample.csv', 'unrelated,data\nZ,99');
+    const csv = h.addFile('folder/sample.csv', 'label,value\nA,1\nB,2');
+    const text = '---\nkey: value\n---\nTail';
+    const leaf = h.openNote(h.addFile('note.md', text), text, 1);
+    h.workspace.setActiveLeaf(leaf);
+    await h.ready();
+    const items = [];
+    const menu = { addItem(fn) {
+        const item = {
+            setTitle(text) { this.title = text; return this; },
+            setIcon() { return this; },
+            onClick(action) { this.click = action; }
+        };
+        fn(item);
+        items.push(item);
+    } };
+    h.workspace.trigger('file-menu', menu, leaf.view.file);
+    assert.equal(items.length, 0);
+    h.workspace.trigger('file-menu', menu, csv);
+    assert.deepEqual(items.map(item => item.title), ['표 살펴보기', '이 표로 차트 만들기']);
+    items[1].click();
+    await h.flush();
+    await h.ready();
+    const pane = h.workspace.getRightLeaf(false);
+    assert.equal(h.workspace.revealed, pane);
+    assert.equal(h.reads(), 1);
+    const insert = uiButton(pane.view, '노트에 넣기');
+    assert.equal(insert.text, '노트에 넣기: note.md');
+    leaf.view.mode = 'preview';
+    h.workspace.trigger('layout-change');
+    assert.equal(insert.disabled, true);
+    assert.match(insert.title, /편집 모드/);
+    leaf.view.mode = 'source';
+    h.workspace.trigger('file-open', leaf.view.file);
+    assert.equal(insert.disabled, false);
+    insert.onclick();
+    assert.equal(leaf.view.editor.edits.length, 1);
+    assert.equal(leaf.view.editor.edits[0].pos.line, 2);
+    assert.match(leaf.view.editor.edits[0].value, /folder\/sample.csv/);
+    assert.equal(leaf.view.editor.scrolled.from.line, 4);
+    assert.equal(leaf.view.editor.focused, true);
+    h.plugin.onunload();
+});
 
 test('startup registers APIs without loading libraries; concurrent demand loads once after layout ready', async () => {
     const h = await setup();

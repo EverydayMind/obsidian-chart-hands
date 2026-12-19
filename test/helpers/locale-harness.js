@@ -21,7 +21,7 @@ async function buildHead() {
 }
 
 function loadHarness(code, locale, yaml) {
-    const ui = [], processors = {}, commands = [];
+    const ui = [], processors = {}, commands = [], views = {};
     let appLanguage = locale;
     const record = (kind, ...values) => ui.push({ kind, values });
     const makeEl = () => ({
@@ -53,7 +53,21 @@ function loadHarness(code, locale, yaml) {
             addCommand(command) { commands.push(command); record('command', command.id, command.name); }
             addSettingTab(tab) { tab.display(); }
             registerEvent() {}
+            registerView(type, factory) { views[type] = factory; }
         },
+        TFile: class {
+            constructor(path) {
+                this.path = path;
+                this.name = path.split('/').at(-1);
+                this.extension = this.name.split('.').at(-1);
+            }
+        },
+        MarkdownView: class {},
+        ItemView: class {
+            constructor(leaf) { this.app = leaf.app; this.contentEl = leaf.contentEl; }
+            async setState() {}
+        },
+        requireApiVersion: () => true,
         PluginSettingTab: class { constructor() { this.containerEl = makeEl(); } },
         getIcon: () => ({}),
         Setting: class {
@@ -81,7 +95,7 @@ function loadHarness(code, locale, yaml) {
     vm.runInContext(code, context);
     // Ordinary tests are pinned to ko by build-plugin; locale tests exercise detection itself.
     module.exports.setLocaleForTests?.(undefined);
-    return { exports: module.exports, ui, processors, commands,
+    return { exports: module.exports, ui, processors, commands, views, obsidian,
         setLanguage(value) { appLanguage = value; },
         setNavigator(value) { context.window.navigator = value; } };
 }
@@ -140,13 +154,15 @@ async function captureExtended(code, locale) {
     const events = {};
     const plugin = new h.exports.default();
     plugin.manifest = { id: 'chart-hands', name: 'Chart Hands', version: 'test' };
-    plugin.app = { workspace: { onLayoutReady(fn) { fn(); }, trigger() {},
+    plugin.app = { workspace: { onLayoutReady(fn) { fn(); }, trigger() {}, getActiveViewOfType() {}, getLeavesOfType() { return []; },
         on(name, fn) { (events[name] ??= []).push(fn); return { name, fn }; } }, vault: {
         getFiles: () => Object.keys(files).map(path => ({ path, extension: path.split('.').pop() })),
         getAbstractFileByPath: p => Object.hasOwn(files, p) ? { path: p, extension: p.split('.').pop() } : null,
         cachedRead: async file => files[file.path]
     } };
     await plugin.onload();
+    const addedCommands = h.ui.filter(item => item.kind === 'command' && item.values[0].endsWith('-table-at-cursor'));
+    for (const item of addedCommands) h.ui.splice(h.ui.indexOf(item), 1);
     const menu = {
         addItem(fn) {
             const item = {
@@ -565,6 +581,16 @@ async function captureExtended(code, locale) {
     for (const app of [{ plugins: { plugins: { host: advertised } } }, { plugins: { plugins: {} } }, {}]) {
         for (const names of [undefined, []]) h.ui.push({ kind: 'text', values: [h.exports.hostSkillStatusLine(app, locale, names)] });
     }
+    h.ui.push(...addedCommands);
+    const { TFile, MarkdownView } = h.obsidian;
+    const table = '| label | value |\n|---|---|\n| A | 1 |';
+    const editor = { getCursor: () => ({ line: 0, ch: 0 }), getLine: () => '| label | value |', getValue: () => table };
+    const view = Object.assign(new MarkdownView(), { file: new TFile('table.md'), editor });
+    // The editor menu's original item is already captured with the empty editor above.
+    const tableItems = [];
+    for (const handler of events['editor-menu'] ?? []) handler({ addItem: fn => tableItems.push(fn) }, editor, view);
+    for (const item of tableItems.slice(1)) menu.addItem(item);
+    for (const handler of events['file-menu'] ?? []) handler(menu, new TFile('data.csv'));
     return { descriptor, calls, ui: h.ui };
 }
 module.exports = { headSource, buildHead, loadHarness, captureExtended };

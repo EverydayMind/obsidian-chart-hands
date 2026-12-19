@@ -13,6 +13,8 @@ import { captionIndices, captionPlacer, placeCaptions } from './caption-placemen
 import { titlePlacer } from './title-placement.js';
 import { getLocale, initLocale } from './locale.js';
 import { describeAgentAssets, hostSkillStatusLine, readAgentAsset } from './agent-skills.js';
+import { blockInsertion, cursorTableFinder } from './data-panel-model.js';
+import { chartPanelIcon, createDataView, DATA_VIEW_TYPE, openDataView, entryLabels, markdownLeaf, notifyDataViewUnavailable } from './data-view.js';
 
 // Plotly.js and D3 are bundled into main.js by esbuild, but each import() below becomes a lazy
 // module: its code only runs on the first call, so the vault opens without evaluating either.
@@ -490,17 +492,6 @@ const basicPlotlyChart = [
 const NEW_PLOTLY_CHART_NAME = () => getLocale() === 'ko' ? '새 Plotly 차트' : "New Plotly chart";
 const INSERT_PLOTLY_CHART_NAME = () => getLocale() === 'ko' ? 'Plotly 차트 삽입' : 'Insert Plotly chart';
 // Ensure fenced blocks start on their own line and stay separated from surrounding paragraphs or headings.
-const blockInsertion = (block, lineText = '', ch = 0, nextLineText) => {
-    const line = typeof lineText === 'string' ? lineText : '';
-    const offset = typeof ch === 'number' ? ch : 0;
-    const before = line.slice(0, offset);
-    const after = line.slice(offset);
-    const prefix = /\S/.test(before) ? '\n\n' : '';
-    const hasAfterText = /\S/.test(after);
-    const hasNextLineText = typeof nextLineText === 'string' && /\S/.test(nextLineText);
-    const suffix = hasAfterText || hasNextLineText ? '\n\n' : '\n';
-    return `${prefix}${block}${suffix}`;
-};
 const insertChartBlock = (editor, block) => {
     const doc = typeof editor.getDoc === 'function' ? editor.getDoc() : editor;
     const cursor = doc.getCursor();
@@ -1644,242 +1635,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 structuredContent: { topic, topics: GUIDE_TOPIC_NAMES, ...(dataview ? { dataview: dataview.status } : {}) }
             });
         },
-        build_chart: async ({ title_from: titleFrom, ...args }) => {
-            if (Object.hasOwn(args, 'from_chart')) return editExistingChart({ ...args, ...(titleFrom === undefined ? {} : { title_from: titleFrom }) });
-            if (titleFrom !== undefined && titleFrom !== 'facts') {
-                throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'title_from은 facts만 받습니다.' : 'title_from only accepts facts.', true);
-            }
-            const filled = {};
-            const missingType = () => {
-                const example = JSON.stringify(Object.assign({ type: 'bar' }, args, { type: 'bar' }));
-                return new AgentToolError('INVALID_ARGUMENT', locale === 'ko'
-                    ? `type이 없습니다. 차트 유형을 type에 주세요: ${CHART_TYPES.join(', ')}. 예: ${example}`
-                    : `type is missing. Set type to a chart type: ${CHART_TYPES.join(', ')}. Example: ${example}`, true);
-            };
-            const requestedAnalysis = args.source?.analysis;
-            let input;
-            if (requestedAnalysis && (args.type == null || requestedAnalysis.type == null)) {
-                input = await readDataset(args.source.path, args.source.table);
-                try {
-                    const spec = inferAnalysisType(input.dataset, requestedAnalysis, locale, 'source.analysis', CHART_ANALYSIS_TYPES);
-                    if (spec !== requestedAnalysis) {
-                        args.source = { ...args.source, analysis: spec };
-                        filled['analysis.type'] = spec.type;
-                    }
-                    if (args.type == null) {
-                        const result = analyze(input.dataset, spec, locale, { path: 'source.analysis', meanForPercent: true });
-                        const defaults = analysisChartDefaults(result, spec);
-                        if (defaults) args.type = filled.type = defaults.type;
-                    }
-                } catch (error) {
-                    const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
-                    toolError.resourceMeta = { 'dev.agentinterop/resource': { path: input.path } };
-                    throw toolError;
-                }
-            }
-            if (args.type == null) throw missingType();
-            const defaultSeries = defaultAnalysisSeries(args);
-            if (defaultSeries) args.series = defaultSeries;
-            if (defaultSeries) filled.series = defaultSeries;
-            const ignoreTitleFrom = titleFrom === 'facts' && args.title !== undefined;
-            // labels names the categories outright, so it wins over rank selectors given beside it.
-            const h = args.highlight;
-            const droppedHighlight = h && typeof h === 'object' && !Array.isArray(h) && Object.hasOwn(h, 'labels') ? Object.keys(h).filter(k => ['top', 'bottom', 'below_target', 'above_target'].includes(k)) : [];
-            if (droppedHighlight.length) args = { ...args, highlight: Object.fromEntries(Object.entries(h).filter(([k]) => !droppedHighlight.includes(k))) };
-            let definition;
-            let source;
-            let provenance;
-            let recipe;
-            let ignoredArgs;
-            let factsMeta;
-            let normalizedArgs;
-            let resolvedBasename;
-            let rankNote;
-            let limitArg = 'labels·series';
-            const validationArgs = args.source && Array.isArray(args.series)
-                ? { ...args, series: args.series.map(s => isRecord(s) ? { ...s, sizeColumn: undefined } : s) }
-                : args;
-            try { ignoredArgs = validateBuildArgs(validationArgs, locale); }
-            catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
-            args = dropIgnoredKinds(args, ignoredArgs);
-            if (ignoreTitleFrom) ignoredArgs.push('title_from');
-            ignoredArgs.push(...droppedHighlight.map(k => `highlight.${k}`));
-            if (Object.hasOwn(args, 'source')) {
-                try { validateChartSource(args, locale); }
-                catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
-                const { path, dataset } = input ?? await readDataset(args.source?.path, args.source?.table);
-                resolvedBasename = path !== normalizeAgentPath(args.source.path);
-                const requestedSource = { ...args.source, path };
-                if (isRecord(requestedSource.analysis) && requestedSource.analysis.type !== undefined) {
-                    requestedSource.analysis = { type: requestedSource.analysis.type, ...requestedSource.analysis };
-                }
-                args.source = requestedSource;
-                recipe = rebuildComment({ ...args, title_from: ignoreTitleFrom ? undefined : titleFrom });
-                try { args = resolveChartSource(dataset, args, locale); }
-                catch (error) {
-                    const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
-                    toolError.resourceMeta = { 'dev.agentinterop/resource': { path } };
-                    throw toolError;
-                }
-                normalizedArgs = args.normalizedArgs;
-                const requestedRank = requestedSource.analysis?.rank_by;
-                if (args.analysisResult?.type === 'compare' && requestedRank && requestedRank !== args.analysisResult.rankedBy) {
-                    const applied = args.analysisResult.rankedBy;
-                    rankNote = locale === 'ko' ? `rank_by 요청 ${requestedRank} → 적용 ${applied} (${args.analysisResult.mode === 'period' ? '기간 비교' : '기준값 비교'}).` : `rank_by requested ${requestedRank} → applied ${applied} (${args.analysisResult.mode} comparison).`;
-                }
-                const matrix = ['summary', 'pivot'].includes(args.analysisResult?.type);
-                limitArg = args.analysisResult ? matrix ? 'source.analysis.filter' : 'source.analysis.limit' : 'source.limit';
-                factsMeta = {
-                    labelColumn: args.labelColumn ?? requestedSource.labels,
-                    beforeLimit: args.beforeLimit,
-                    valueSorted: args.valueSorted,
-                    xUnit: args.sourceUnits?.[requestedSource.x]
-                };
-                const labels = args.labels ?? args.series[0].x ?? [];
-                const bounds = args.horizontalReversed ? { first: labels.at(-1), last: labels[0] } : { first: labels[0], last: labels.at(-1) };
-                source = { path, ...(dataset.table ? { table: dataset.table } : {}), rows: args.series[0].values.length, labels: labels.length ? bounds : {}, ...(args.sourceUnits ? { units: args.sourceUnits } : {}), ...('sort' in requestedSource ? { sort: requestedSource.sort } : {}), ...('limit' in requestedSource ? { limit: requestedSource.limit } : {}) };
-                if (args.analysisResult) {
-                    const r = args.analysisResult;
-                    source.analysis = { type: r.type, columns: r.columns, ...(r.by !== undefined ? { by: r.by } : {}), function: r.function, ...(r.period ? { period: r.period } : {}), ...(r.filter ? { filter: r.filter } : {}) };
-                    if (r.labelPrefix) source.labelPrefix = r.labelPrefix;
-                    if (!matrix) Object.assign(source, { excludedRows: r.excludedRows, groupCount: r.groupCount, truncated: r.truncated }, ...(r.onlyInBase ? [{ onlyInBase: { count: r.onlyInBase.count } }] : []), ...(r.onlyInTarget ? [{ onlyInTarget: { count: r.onlyInTarget.count } }] : []));
-                }
-                const date = now();
-                const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-                const details = [`# chart-hands source: ${path}${dataset.table ? ` table ${dataset.table.index}` : ''}`, `rows ${source.rows} of ${dataset.rows.length}`];
-                if (requestedSource.filter?.length) details.push(`filter ${requestedSource.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
-                if (requestedSource.sort) details.push(`sort ${requestedSource.sort.column} ${args.sortOrder}`);
-                if (requestedSource.limit !== undefined) details.push(`limit ${requestedSource.limit}`);
-                if (source.analysis) { const a = source.analysis; details.push(`analysis ${a.type} ${a.columns.join(' ')}${a.by !== undefined ? ` by ${a.by}` : ''} ${a.function}${a.period ? ` ${a.period.base}→${a.period.target}` : ''}`); }
-                if (matrix && source.analysis.filter?.length) details.push(`filter ${source.analysis.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
-                details.push(`built ${day}`);
-                const line = details.join(' · ').replace(/\p{Cc}/gu, ' ');
-                provenance = !matrix && !resolvedBasename && line.length > 300 ? `${line.slice(0, 299)}…` : line;
-            } else if (Array.isArray(args.series) && args.series.some(s => s && (Object.hasOwn(s, 'column') || Object.hasOwn(s, 'sizeColumn')))) {
-                throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'series[].column/sizeColumn에는 source가 필요합니다. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. 직접 입력하려면 column 대신 values:[1,2]를 주세요.' : 'series[].column/sizeColumn requires source. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. For direct input use values:[1,2] instead of column.', true);
-            } else if (!Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || !Array.isArray(s.values) || !s.values.length)) {
-                throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'source가 없으면 각 series에 values 숫자 배열이 필요합니다. 예: labels:["A"],series:[{values:[1]}]. CSV는 source와 series[].column을 주세요.' : 'Without source each series requires a numeric values array. Example: labels:["A"],series:[{values:[1]}]. For CSV use source and series[].column.', true);
-            }
-            try {
-                definition = buildChartDefinition(args, { locale });
-            }
-            catch (error) {
-                throw new AgentToolError('INVALID_ARGUMENT', error.message, true);
-            }
-            const facts = chartFacts(args, factsMeta);
-            const draft = titleDraft(facts, locale);
-            const lines = factLines(facts, locale);
-            if (titleFrom === 'facts' && !ignoreTitleFrom) {
-                if (!draft) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'facts로 만들 제목이 없습니다: 유효한 값이 없습니다. title을 주세요.' : 'No title template is available from facts. Supply a title.', true);
-                args.title = factTitle(draft);
-                definition = buildChartDefinition(args, { locale });
-            }
-            // Compact JSON keeps large raw bar arrays within the same result budget without dropping data points.
-            const compact = source && !source.analysis && ['bar', 'barh'].includes(args.type) && args.series.length === 1 && source.rows > 40;
-            const body = compact ? JSON.stringify(definition) : obsidian.stringifyYaml(definition).trimEnd();
-            const yaml = [provenance, recipe, body].filter(Boolean).join('\n');
-            const validator = await chartValidator();
-            const chart = analyzeChart(yaml, locale, validator);
-            const { gauge, ...staticArgs } = args;
-            if (args.type === 'indicator' && args.target) {
-                delete staticArgs.target;
-                staticArgs.series = [{ ...args.series[0], values: [args.series[0].values[0], args.target.value] }];
-            }
-            const staticSource = JSON.stringify(staticArgs);
-            let staticBlock;
-            try {
-                if (staticSource.length <= 2000) {
-                    parseStaticChart(staticSource);
-                    staticBlock = `\`\`\`chart-hands-static\n${staticSource}\n\`\`\``;
-                }
-            }
-            catch { /* The interactive chart can support inputs that the static renderer cannot. */ }
-            const staticBlockMissing = staticBlock ? undefined : staticSource.length > 2000 ? 'too_long' : 'unsupported';
-            const notes = [];
-            if (SINGLE_SERIES_TYPES.includes(args.type) && Array.isArray(args.series) && args.series.length > 1) {
-                notes.push(`A ${args.type} chart shows one series; only the first was used.`);
-            }
-            const reduce = source ? `${limitArg}을` : 'labels·series 값 개수를';
-            const reduceEn = source ? limitArg : 'the number of labels and series values';
-            const nextStep = (snippet) => {
-                // G4 (0.11.2): an explicit next action; without it small models showed the chart in the reply and stopped.
-                // The export choice is available only when staticBlock exists.
-                return staticBlock
-                    ? locale === 'ko'
-                        ? `다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 ${snippet}을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다.`
-                        : `Next: if the user asked for the chart in a note, insert it into that note with an edit tool: staticBlock if that note will be exported to HWPX, otherwise ${snippet}. A chart shown only in the reply is not saved.`
-                    : locale === 'ko'
-                        ? `다음 단계: 노트에 넣으라는 요청이면 편집 도구로 ${snippet}을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다.`
-                        : `Next: if the user asked for the chart in a note, insert ${snippet} into that note with an edit tool; a chart shown only in the reply is not saved.`;
-            };
-            const staticUse = snippet => `renders in notes too; put it in place of ${snippet} in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX`;
-            const filledKeys = ['analysis.type', 'type', 'series'].filter(key => Object.hasOwn(filled, key));
-            let fillLine;
-            if (filled.type || filled['analysis.type']) {
-                const ko = locale === 'ko';
-                const keys = { 'analysis.type': 'analysis.type을', type: 'type을', series: 'series를' };
-                const parts = filledKeys.map(key => {
-                    const value = key === 'series' ? JSON.stringify(filled[key]) : filled[key];
-                    return ko ? `${keys[key]} ${value}로` : `${key} as ${value}`;
-                });
-                fillLine = ko ? `${parts.join(', ')} 채웠습니다.`
-                    : `Filled ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
-            } else if (defaultSeries) fillLine = locale === 'ko' ? 'series를 [{column:"value"}]로 채웠습니다.' : 'Filled series with [{column:"value"}].';
-            const appliedArgs = [
-                ...(normalizedArgs ?? []),
-                ...(filled['analysis.type'] ? [`source.analysis.type → ${filled['analysis.type']}`] : []),
-                ...(filled.type ? [`type → ${filled.type}`] : [])
-            ];
-            const textLines = [
-                ...(fillLine ? [fillLine] : []),
-                ...(resolvedBasename ? [`${locale === 'ko' ? '자료' : 'Source'}: ${source.path}`] : []),
-                chart.problems.length
-                    ? `${chart.problems.length} problem(s) found in the built chart:`
-                    : validator
-                        ? "Built and checked a plotly block against Plotly's schema: no problems."
-                        : 'Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.',
-                ...problemLines(chart.problems),
-                ...adviceLines(chart.advice, locale),
-                ...notes,
-                ...(rankNote ? [rankNote] : []),
-                ...(normalizedArgs?.includes('source.x → source.labels') ? [locale === 'ko' ? 'source.x 요청 → source.labels 적용 (범주 열 별칭).' : 'source.x requested → source.labels applied (category column alias).'] : []),
-                ...(ignoredArgs.length ? [`${locale === 'ko' ? '쓰이지 않아 무시한 인자' : 'Ignored unused arguments'}: ${ignoredArgs.join(', ')}`] : []),
-                ...(staticBlock
-                    ? [locale === 'ko'
-                        ? 'staticBlock도 노트에서 차트로 그려집니다. HWPX Exporter의 에이전트 내보내기(export_note)는 plotly 블록을 차트로 담지 못하고(캡처 설정에 따라 거절하거나 코드로 남김) staticBlock은 그림으로 담습니다. PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.'
-                        : 'staticBlock also renders as a chart in notes. HWPX Exporter\'s agent export (export_note) cannot carry a plotly block as a chart (depending on capture settings it refuses the note or keeps the block as code); it renders staticBlock as an image. For PPTX, create_deck takes staticBlock as slides[].chart.']
-                    : [locale === 'ko'
-                        ? `HWPX·PPTX로 내보낼 때만 정적 블록이 필요합니다: ${staticBlockMissing === 'too_long' ? `JSON이 2,000자를 넘습니다. ${reduce} 줄이세요.` : '지원하지 않는 입력입니다.'}`
-                        : `A static block is needed only for HWPX/PPTX export: ${staticBlockMissing === 'too_long' ? `JSON exceeds 2,000 characters; reduce ${reduceEn}.` : 'unsupported input.'}`]),
-                ...lines
-            ];
-            let block = `\`\`\`plotly\n${yaml}\n\`\`\``;
-            const sourcePrefix = locale === 'ko' ? '자료: ' : 'Source: ';
-            const caption = source ? args.caption ?? args.sourceCaption : undefined;
-            const reportSnippet = [block, ...(lines.length ? [lines.map(line => `- ${line}`).join('\n')] : []), ...(caption ? [caption.startsWith(sourcePrefix) ? caption : `${sourcePrefix}${caption}`] : [])].join('\n\n');
-            const result = {
-                content: [{ type: 'text', text: [...textLines, nextStep('reportSnippet')].join('\n') }],
-                structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { staticBlock, staticBlockUse: staticUse('reportSnippet') } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(appliedArgs.length ? { normalizedArgs: appliedArgs } : {}), ...(Object.keys(filled).length ? { filled } : {}), ...(source ? { source } : {}), ...(source?.labelPrefix ? { labelPrefix: source.labelPrefix } : {}), facts, ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
-                ...(source ? { _meta: { 'dev.agentinterop/resource': { path: source.path } } } : {})
-            };
-            if (source?.analysis?.type === 'pivot' && resultLength(result.content, result.structuredContent) > DATA_RESULT_CHARS) {
-                const compactYaml = [provenance, recipe, JSON.stringify(definition)].filter(Boolean).join('\n');
-                const compactBlock = `\`\`\`plotly\n${compactYaml}\n\`\`\``;
-                result.structuredContent.reportSnippet = compactBlock + reportSnippet.slice(block.length);
-                block = compactBlock;
-            }
-            if (resultLength(result.content, result.structuredContent) > DATA_RESULT_CHARS) {
-                if (source?.analysis?.type === 'pivot') throw new AgentToolError('RESULT_TOO_LARGE', pivotSizeError('source.analysis.filter', locale), true);
-                result.content[0].text = [...textLines, nextStep('block')].join('\n');
-                if (staticBlock) result.structuredContent.staticBlockUse = staticUse('block');
-                delete result.structuredContent.reportSnippet;
-                Object.assign(result.structuredContent, { block, snippetOmitted: 'too_long' });
-                result.content[0].text += `\n${block}`;
-                const length = resultLength(result.content, result.structuredContent);
-                if (length > DATA_RESULT_CHARS) throw new AgentToolError('RESULT_TOO_LARGE', locale === 'ko' ? `${length}자: ${reduce} 줄이세요.` : `${length} characters: reduce ${reduceEn}.`, true);
-            }
-            return result;
-        },
+        build_chart: args => buildChart(args),
         check_chart: (args) => __awaiter(void 0, void 0, void 0, function* () {
             const validator = yield chartValidator();
             const chart = analyzeChart(stripPlotlyFence(args.source), locale, validator);
@@ -2054,8 +1810,274 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             return { content, structuredContent: result, _meta: { 'dev.agentinterop/resource': { path } } };
         }
     };
+    async function buildChart({ title_from: titleFrom, ...args }, snapshot) {
+        if (Object.hasOwn(args, 'from_chart')) return editExistingChart({ ...args, ...(titleFrom === undefined ? {} : { title_from: titleFrom }) });
+        if (titleFrom !== undefined && titleFrom !== 'facts') {
+            throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'title_from은 facts만 받습니다.' : 'title_from only accepts facts.', true);
+        }
+        const filled = {};
+        const missingType = () => {
+            const example = JSON.stringify(Object.assign({ type: 'bar' }, args, { type: 'bar' }));
+            return new AgentToolError('INVALID_ARGUMENT', locale === 'ko'
+                ? `type이 없습니다. 차트 유형을 type에 주세요: ${CHART_TYPES.join(', ')}. 예: ${example}`
+                : `type is missing. Set type to a chart type: ${CHART_TYPES.join(', ')}. Example: ${example}`, true);
+        };
+        const requestedAnalysis = args.source?.analysis;
+        let input;
+        if (requestedAnalysis && (args.type == null || requestedAnalysis.type == null)) {
+            input = snapshot ?? await readDataset(args.source.path, args.source.table);
+            try {
+                const spec = inferAnalysisType(input.dataset, requestedAnalysis, locale, 'source.analysis', CHART_ANALYSIS_TYPES);
+                if (spec !== requestedAnalysis) {
+                    args.source = { ...args.source, analysis: spec };
+                    filled['analysis.type'] = spec.type;
+                }
+                if (args.type == null) {
+                    const result = analyze(input.dataset, spec, locale, { path: 'source.analysis', meanForPercent: true });
+                    const defaults = analysisChartDefaults(result, spec);
+                    if (defaults) args.type = filled.type = defaults.type;
+                }
+            } catch (error) {
+                const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
+                toolError.resourceMeta = { 'dev.agentinterop/resource': { path: input.path } };
+                throw toolError;
+            }
+        }
+        if (args.type == null) throw missingType();
+        const defaultSeries = defaultAnalysisSeries(args);
+        if (defaultSeries) args.series = defaultSeries;
+        if (defaultSeries) filled.series = defaultSeries;
+        const ignoreTitleFrom = titleFrom === 'facts' && args.title !== undefined;
+        // labels names the categories outright, so it wins over rank selectors given beside it.
+        const h = args.highlight;
+        const droppedHighlight = h && typeof h === 'object' && !Array.isArray(h) && Object.hasOwn(h, 'labels') ? Object.keys(h).filter(k => ['top', 'bottom', 'below_target', 'above_target'].includes(k)) : [];
+        if (droppedHighlight.length) args = { ...args, highlight: Object.fromEntries(Object.entries(h).filter(([k]) => !droppedHighlight.includes(k))) };
+        let definition;
+        let source;
+        let provenance;
+        let recipe;
+        let ignoredArgs;
+        let factsMeta;
+        let normalizedArgs;
+        let resolvedBasename;
+        let rankNote;
+        let limitArg = 'labels·series';
+        const validationArgs = args.source && Array.isArray(args.series)
+            ? { ...args, series: args.series.map(s => isRecord(s) ? { ...s, sizeColumn: undefined } : s) }
+            : args;
+        try { ignoredArgs = validateBuildArgs(validationArgs, locale); }
+        catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
+        args = dropIgnoredKinds(args, ignoredArgs);
+        if (ignoreTitleFrom) ignoredArgs.push('title_from');
+        ignoredArgs.push(...droppedHighlight.map(k => `highlight.${k}`));
+        if (Object.hasOwn(args, 'source')) {
+            try { validateChartSource(args, locale); }
+            catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
+            const { path, dataset } = input ?? snapshot ?? await readDataset(args.source?.path, args.source?.table);
+            resolvedBasename = path !== normalizeAgentPath(args.source.path);
+            const requestedSource = { ...args.source, path };
+            if (isRecord(requestedSource.analysis) && requestedSource.analysis.type !== undefined) {
+                requestedSource.analysis = { type: requestedSource.analysis.type, ...requestedSource.analysis };
+            }
+            args.source = requestedSource;
+            recipe = rebuildComment({ ...args, title_from: ignoreTitleFrom ? undefined : titleFrom });
+            try { args = resolveChartSource(dataset, args, locale); }
+            catch (error) {
+                const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
+                toolError.resourceMeta = { 'dev.agentinterop/resource': { path } };
+                throw toolError;
+            }
+            normalizedArgs = args.normalizedArgs;
+            const requestedRank = requestedSource.analysis?.rank_by;
+            if (args.analysisResult?.type === 'compare' && requestedRank && requestedRank !== args.analysisResult.rankedBy) {
+                const applied = args.analysisResult.rankedBy;
+                rankNote = locale === 'ko' ? `rank_by 요청 ${requestedRank} → 적용 ${applied} (${args.analysisResult.mode === 'period' ? '기간 비교' : '기준값 비교'}).` : `rank_by requested ${requestedRank} → applied ${applied} (${args.analysisResult.mode} comparison).`;
+            }
+            const matrix = ['summary', 'pivot'].includes(args.analysisResult?.type);
+            limitArg = args.analysisResult ? matrix ? 'source.analysis.filter' : 'source.analysis.limit' : 'source.limit';
+            factsMeta = {
+                labelColumn: args.labelColumn ?? requestedSource.labels,
+                beforeLimit: args.beforeLimit,
+                valueSorted: args.valueSorted,
+                xUnit: args.sourceUnits?.[requestedSource.x]
+            };
+            const labels = args.labels ?? args.series[0].x ?? [];
+            const bounds = args.horizontalReversed ? { first: labels.at(-1), last: labels[0] } : { first: labels[0], last: labels.at(-1) };
+            source = { path, ...(dataset.table ? { table: dataset.table } : {}), rows: args.series[0].values.length, labels: labels.length ? bounds : {}, ...(args.sourceUnits ? { units: args.sourceUnits } : {}), ...('sort' in requestedSource ? { sort: requestedSource.sort } : {}), ...('limit' in requestedSource ? { limit: requestedSource.limit } : {}) };
+            if (args.analysisResult) {
+                const r = args.analysisResult;
+                source.analysis = { type: r.type, columns: r.columns, ...(r.by !== undefined ? { by: r.by } : {}), function: r.function, ...(r.period ? { period: r.period } : {}), ...(r.filter ? { filter: r.filter } : {}) };
+                if (r.labelPrefix) source.labelPrefix = r.labelPrefix;
+                if (!matrix) Object.assign(source, { excludedRows: r.excludedRows, groupCount: r.groupCount, truncated: r.truncated }, ...(r.onlyInBase ? [{ onlyInBase: { count: r.onlyInBase.count } }] : []), ...(r.onlyInTarget ? [{ onlyInTarget: { count: r.onlyInTarget.count } }] : []));
+            }
+            const date = now();
+            const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+            const details = [`# chart-hands source: ${path}${dataset.table ? ` table ${dataset.table.index}` : ''}`, `rows ${source.rows} of ${dataset.rows.length}`];
+            if (requestedSource.filter?.length) details.push(`filter ${requestedSource.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
+            if (requestedSource.sort) details.push(`sort ${requestedSource.sort.column} ${args.sortOrder}`);
+            if (requestedSource.limit !== undefined) details.push(`limit ${requestedSource.limit}`);
+            if (source.analysis) { const a = source.analysis; details.push(`analysis ${a.type} ${a.columns.join(' ')}${a.by !== undefined ? ` by ${a.by}` : ''} ${a.function}${a.period ? ` ${a.period.base}→${a.period.target}` : ''}`); }
+            if (matrix && source.analysis.filter?.length) details.push(`filter ${source.analysis.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
+            details.push(`built ${day}`);
+            const line = details.join(' · ').replace(/\p{Cc}/gu, ' ');
+            provenance = !matrix && !resolvedBasename && line.length > 300 ? `${line.slice(0, 299)}…` : line;
+        } else if (Array.isArray(args.series) && args.series.some(s => s && (Object.hasOwn(s, 'column') || Object.hasOwn(s, 'sizeColumn')))) {
+            throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'series[].column/sizeColumn에는 source가 필요합니다. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. 직접 입력하려면 column 대신 values:[1,2]를 주세요.' : 'series[].column/sizeColumn requires source. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. For direct input use values:[1,2] instead of column.', true);
+        } else if (!Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || !Array.isArray(s.values) || !s.values.length)) {
+            throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'source가 없으면 각 series에 values 숫자 배열이 필요합니다. 예: labels:["A"],series:[{values:[1]}]. CSV는 source와 series[].column을 주세요.' : 'Without source each series requires a numeric values array. Example: labels:["A"],series:[{values:[1]}]. For CSV use source and series[].column.', true);
+        }
+        try {
+            definition = buildChartDefinition(args, { locale });
+        }
+        catch (error) {
+            throw new AgentToolError('INVALID_ARGUMENT', error.message, true);
+        }
+        const facts = chartFacts(args, factsMeta);
+        const draft = titleDraft(facts, locale);
+        const lines = factLines(facts, locale);
+        if (titleFrom === 'facts' && !ignoreTitleFrom) {
+            if (!draft) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'facts로 만들 제목이 없습니다: 유효한 값이 없습니다. title을 주세요.' : 'No title template is available from facts. Supply a title.', true);
+            args.title = factTitle(draft);
+            definition = buildChartDefinition(args, { locale });
+        }
+        // Compact JSON keeps large raw bar arrays within the same result budget without dropping data points.
+        const compact = source && !source.analysis && ['bar', 'barh'].includes(args.type) && args.series.length === 1 && source.rows > 40;
+        const body = compact ? JSON.stringify(definition) : obsidian.stringifyYaml(definition).trimEnd();
+        const yaml = [provenance, recipe, body].filter(Boolean).join('\n');
+        const validator = await chartValidator();
+        const chart = analyzeChart(yaml, locale, validator);
+        const { gauge, ...staticArgs } = args;
+        if (args.type === 'indicator' && args.target) {
+            delete staticArgs.target;
+            staticArgs.series = [{ ...args.series[0], values: [args.series[0].values[0], args.target.value] }];
+        }
+        const staticSource = JSON.stringify(staticArgs);
+        let staticBlock;
+        try {
+            if (staticSource.length <= 2000) {
+                parseStaticChart(staticSource);
+                staticBlock = `\`\`\`chart-hands-static\n${staticSource}\n\`\`\``;
+            }
+        }
+        catch { /* The interactive chart can support inputs that the static renderer cannot. */ }
+        const staticBlockMissing = staticBlock ? undefined : staticSource.length > 2000 ? 'too_long' : 'unsupported';
+        const notes = [];
+        if (SINGLE_SERIES_TYPES.includes(args.type) && Array.isArray(args.series) && args.series.length > 1) {
+            notes.push(`A ${args.type} chart shows one series; only the first was used.`);
+        }
+        const reduce = source ? `${limitArg}을` : 'labels·series 값 개수를';
+        const reduceEn = source ? limitArg : 'the number of labels and series values';
+        const nextStep = (snippet) => {
+            // G4 (0.11.2): an explicit next action; without it small models showed the chart in the reply and stopped.
+            // The export choice is available only when staticBlock exists.
+            return staticBlock
+                ? locale === 'ko'
+                    ? `다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 ${snippet}을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다.`
+                    : `Next: if the user asked for the chart in a note, insert it into that note with an edit tool: staticBlock if that note will be exported to HWPX, otherwise ${snippet}. A chart shown only in the reply is not saved.`
+                : locale === 'ko'
+                    ? `다음 단계: 노트에 넣으라는 요청이면 편집 도구로 ${snippet}을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다.`
+                    : `Next: if the user asked for the chart in a note, insert ${snippet} into that note with an edit tool; a chart shown only in the reply is not saved.`;
+        };
+        const staticUse = snippet => `renders in notes too; put it in place of ${snippet} in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX`;
+        const filledKeys = ['analysis.type', 'type', 'series'].filter(key => Object.hasOwn(filled, key));
+        let fillLine;
+        if (filled.type || filled['analysis.type']) {
+            const ko = locale === 'ko';
+            const keys = { 'analysis.type': 'analysis.type을', type: 'type을', series: 'series를' };
+            const parts = filledKeys.map(key => {
+                const value = key === 'series' ? JSON.stringify(filled[key]) : filled[key];
+                return ko ? `${keys[key]} ${value}로` : `${key} as ${value}`;
+            });
+            fillLine = ko ? `${parts.join(', ')} 채웠습니다.`
+                : `Filled ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
+        } else if (defaultSeries) fillLine = locale === 'ko' ? 'series를 [{column:"value"}]로 채웠습니다.' : 'Filled series with [{column:"value"}].';
+        const appliedArgs = [
+            ...(normalizedArgs ?? []),
+            ...(filled['analysis.type'] ? [`source.analysis.type → ${filled['analysis.type']}`] : []),
+            ...(filled.type ? [`type → ${filled.type}`] : [])
+        ];
+        const textLines = [
+            ...(fillLine ? [fillLine] : []),
+            ...(resolvedBasename ? [`${locale === 'ko' ? '자료' : 'Source'}: ${source.path}`] : []),
+            chart.problems.length
+                ? `${chart.problems.length} problem(s) found in the built chart:`
+                : validator
+                    ? "Built and checked a plotly block against Plotly's schema: no problems."
+                    : 'Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.',
+            ...problemLines(chart.problems),
+            ...adviceLines(chart.advice, locale),
+            ...notes,
+            ...(rankNote ? [rankNote] : []),
+            ...(normalizedArgs?.includes('source.x → source.labels') ? [locale === 'ko' ? 'source.x 요청 → source.labels 적용 (범주 열 별칭).' : 'source.x requested → source.labels applied (category column alias).'] : []),
+            ...(ignoredArgs.length ? [`${locale === 'ko' ? '쓰이지 않아 무시한 인자' : 'Ignored unused arguments'}: ${ignoredArgs.join(', ')}`] : []),
+            ...(staticBlock
+                ? [locale === 'ko'
+                    ? 'staticBlock도 노트에서 차트로 그려집니다. HWPX Exporter의 에이전트 내보내기(export_note)는 plotly 블록을 차트로 담지 못하고(캡처 설정에 따라 거절하거나 코드로 남김) staticBlock은 그림으로 담습니다. PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.'
+                    : 'staticBlock also renders as a chart in notes. HWPX Exporter\'s agent export (export_note) cannot carry a plotly block as a chart (depending on capture settings it refuses the note or keeps the block as code); it renders staticBlock as an image. For PPTX, create_deck takes staticBlock as slides[].chart.']
+                : [locale === 'ko'
+                    ? `HWPX·PPTX로 내보낼 때만 정적 블록이 필요합니다: ${staticBlockMissing === 'too_long' ? `JSON이 2,000자를 넘습니다. ${reduce} 줄이세요.` : '지원하지 않는 입력입니다.'}`
+                    : `A static block is needed only for HWPX/PPTX export: ${staticBlockMissing === 'too_long' ? `JSON exceeds 2,000 characters; reduce ${reduceEn}.` : 'unsupported input.'}`]),
+            ...lines
+        ];
+        let block = `\`\`\`plotly\n${yaml}\n\`\`\``;
+        const sourcePrefix = locale === 'ko' ? '자료: ' : 'Source: ';
+        const caption = source ? args.caption ?? args.sourceCaption : undefined;
+        const reportSnippet = [block, ...(lines.length ? [lines.map(line => `- ${line}`).join('\n')] : []), ...(caption ? [caption.startsWith(sourcePrefix) ? caption : `${sourcePrefix}${caption}`] : [])].join('\n\n');
+        const result = {
+            content: [{ type: 'text', text: [...textLines, nextStep('reportSnippet')].join('\n') }],
+            structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { staticBlock, staticBlockUse: staticUse('reportSnippet') } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(appliedArgs.length ? { normalizedArgs: appliedArgs } : {}), ...(Object.keys(filled).length ? { filled } : {}), ...(source ? { source } : {}), ...(source?.labelPrefix ? { labelPrefix: source.labelPrefix } : {}), facts, ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
+            ...(source ? { _meta: { 'dev.agentinterop/resource': { path: source.path } } } : {})
+        };
+        if (source?.analysis?.type === 'pivot' && resultLength(result.content, result.structuredContent) > DATA_RESULT_CHARS) {
+            const compactYaml = [provenance, recipe, JSON.stringify(definition)].filter(Boolean).join('\n');
+            const compactBlock = `\`\`\`plotly\n${compactYaml}\n\`\`\``;
+            result.structuredContent.reportSnippet = compactBlock + reportSnippet.slice(block.length);
+            block = compactBlock;
+        }
+        if (resultLength(result.content, result.structuredContent) > DATA_RESULT_CHARS) {
+            if (source?.analysis?.type === 'pivot') throw new AgentToolError('RESULT_TOO_LARGE', pivotSizeError('source.analysis.filter', locale), true);
+            result.content[0].text = [...textLines, nextStep('block')].join('\n');
+            if (staticBlock) result.structuredContent.staticBlockUse = staticUse('block');
+            delete result.structuredContent.reportSnippet;
+            Object.assign(result.structuredContent, { block, snippetOmitted: 'too_long' });
+            result.content[0].text += `\n${block}`;
+            const length = resultLength(result.content, result.structuredContent);
+            if (length > DATA_RESULT_CHARS) throw new AgentToolError('RESULT_TOO_LARGE', locale === 'ko' ? `${length}자: ${reduce} 줄이세요.` : `${length} characters: reduce ${reduceEn}.`, true);
+        }
+        return result;
+    }
+    const profileForPerson = ({ dataset }) => ({
+        ...profile(dataset, 0, dataset.headers.length),
+        rowIssueCount: dataset.irregularRows ?? 0,
+        rowIssues: dataset.rowIssues ?? [],
+        overflow: dataset.overflow
+    });
+    const suggestForPerson = async (snapshot, { function: aggregate, ...args } = {}, current = () => true) => {
+        const { path, dataset } = snapshot;
+        const result = suggestChart(dataset, { ...args, path, ...(dataset.table ? { table: dataset.table.index } : {}) }, locale, {
+            byShape: true, aggregate: ['sum', 'mean'].includes(aggregate) ? aggregate : undefined
+        });
+        for (const candidate of result.candidates) {
+            if (!current()) break;
+            if (!candidate.build) continue;
+            try {
+                const built = (await buildChart(candidate.build, snapshot)).structuredContent;
+                if (!built.valid || !(built.facts?.scope?.valid > 0)) {
+                    candidate.failure = { code: built.valid ? 'NO_VALID_DATA' : 'INVALID_CHART', problems: built.problems };
+                } else {
+                    candidate.built = built;
+                }
+            }
+            catch (error) {
+                candidate.failure = { code: error instanceof AgentToolError ? error.code : 'INTERNAL', message: error?.message };
+            }
+        }
+        return result;
+    };
     return {
         protocol: 'agentinterop',
+        profileForPerson,
+        suggestForPerson,
         protocolVersion: 1,
         describe: () => Promise.resolve(descriptor),
         // Host-only members (host-capabilities-v1): own data properties, so a host reads them without running code.
@@ -2221,15 +2243,78 @@ class ChartHandsPlugin extends obsidian.Plugin {
                 name: NEW_PLOTLY_CHART_BY_DATAVIEWJS_NAME(),
                 editorCallback: (editor, view) => newPlotlyChartByDataviewjs(editor, this.app)
             });
-            this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor) => {
+            const { workspace } = this.app;
+            const findCursorTable = cursorTableFinder();
+            const tableTarget = (editor, info) => {
+                if (!(info instanceof obsidian.MarkdownView) || !(info.file instanceof obsidian.TFile)) return;
+                const captured = findCursorTable(editor, getLocale());
+                if (captured) return { file: info.file, leaf: info.leaf, table: captured.table.index, captured: { ...captured, editor } };
+            };
+            let opening = 0;
+            const open = (section, target) => {
+                const request = ++opening;
+                const current = () => request === opening && !this.unloaded;
+                void openDataView(workspace, section, target, current).catch(() => {
+                    if (current()) notifyDataViewUnavailable();
+                });
+            };
+            const remember = leaf => {
+                if (markdownLeaf(leaf, undefined, true)) this.lastNoteLeaf = leaf;
+            };
+            const rememberActive = () => remember(workspace.getActiveViewOfType(obsidian.MarkdownView)?.leaf);
+            this.registerEvent(workspace.on('active-leaf-change', remember));
+            this.registerEvent(workspace.on('file-open', rememberActive));
+            const labels = entryLabels();
+            const addDataItems = (menu, getTarget, titles = labels) => {
+                for (const section of ['profile', 'chart']) {
+                    menu.addItem(item => item.setTitle(titles[section]).setIcon(chartPanelIcon()).onClick(() => open(section, getTarget())));
+                }
+            };
+            this.addCommand({
+                id: 'profile-table-at-cursor',
+                name: labels.profileCommand,
+                editorCheckCallback: (checking, editor, info) => {
+                    const target = tableTarget(editor, info);
+                    if (!target) return false;
+                    if (!checking) open('profile', target);
+                    return true;
+                }
+            });
+            this.addCommand({
+                id: 'chart-table-at-cursor',
+                name: labels.chartCommand,
+                editorCheckCallback: (checking, editor, info) => {
+                    const target = tableTarget(editor, info);
+                    if (!target) return false;
+                    if (!checking) open('chart', target);
+                    return true;
+                }
+            });
+            this.registerEvent(workspace.on('editor-menu', (menu, editor, info) => {
                 menu.addItem(item => item
                     .setTitle(INSERT_PLOTLY_CHART_NAME())
                     .setIcon(typeof obsidian.getIcon === 'function' && !obsidian.getIcon('bar-chart-3') ? 'bar-chart' : 'bar-chart-3')
                     .onClick(() => newPlotlyChart(editor)));
+                const target = tableTarget(editor, info);
+                if (target) addDataItems(menu, () => target);
+            }));
+            this.registerEvent(workspace.on('file-menu', (menu, file) => {
+                if (!(file instanceof obsidian.TFile)) return;
+                const extension = file.extension.toLowerCase();
+                if (extension === 'csv') addDataItems(menu, () => ({ file }));
+                if (extension === 'md' && this.app.metadataCache?.getFileCache(file)?.sections?.some(section => section.type === 'table')) {
+                    addDataItems(menu, () => {
+                        const view = workspace.getActiveViewOfType(obsidian.MarkdownView);
+                        const target = view?.file === file && view.editor && tableTarget(view.editor, view);
+                        return target || { file, table: 1 };
+                    }, { profile: labels.profileNote, chart: labels.chartNote });
+                }
             }));
             this.addSettingTab(new ChartHandsSettingTab(this.app, this));
             // Self-exposed chart tools (agentinterop v1). An agent host finds the provider under the Symbol.
             this.agentProvider = createAgentProvider(this);
+            const dataViewHost = { provider: this.agentProvider, format: 'interactive', lastNote: () => this.lastNoteLeaf };
+            this.registerView(DATA_VIEW_TYPE, leaf => createDataView(leaf, dataViewHost));
             Object.defineProperty(this, AGENT_CAPABILITY_PROVIDER, { value: this.agentProvider, configurable: true, enumerable: false, writable: false });
             Object.defineProperty(this, STATIC_CHART_API, { value: Object.freeze({
                 protocol: 'chart-hands-static', version: 1,
@@ -2247,7 +2332,10 @@ class ChartHandsPlugin extends obsidian.Plugin {
                 }
             }), configurable: true, enumerable: false, writable: false });
             this.app.workspace.onLayoutReady(() => {
-                if (!this.unloaded) this.app.workspace.trigger(PROVIDERS_CHANGED_EVENT);
+                if (!this.unloaded) {
+                    rememberActive();
+                    this.app.workspace.trigger(PROVIDERS_CHANGED_EVENT);
+                }
             });
         });
     }
@@ -2298,6 +2386,10 @@ ${error.message}`, 8000);
     }
     onunload() {
         this.unloaded = true;
+        this.lastNoteLeaf = undefined;
+        for (const { view } of this.app.workspace.getLeavesOfType(DATA_VIEW_TYPE)) {
+            if (view instanceof obsidian.ItemView && view.getViewType() === DATA_VIEW_TYPE) view.dispose();
+        }
         this.resolveLayoutReady();
         if (this.abortController) this.abortController.abort();
         if (this.loadingNotice) this.loadingNotice.hide();

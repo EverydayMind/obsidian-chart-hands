@@ -844,6 +844,12 @@ Source: data/budget.csv · 4 rows
 
 ## Data from Markdown tables
 
+In Source mode, place the cursor in a Markdown table and right-click to open the editor menu. **Profile table** shows column types, blanks, and possible total rows in the Data view on the right. **Chart this table** suggests charts from the table, including unsaved edits.
+
+In Live Preview, right-clicking a rendered table opens Obsidian’s table menu. Click a cell and run **Profile table at cursor** or **Chart table at cursor** from the command palette, or choose **Profile a table in this note** or **Chart a table in this note** from the note’s file menu (right-click its tab or open **More options**). For a note with multiple tables, use **Table** in the Data view to switch between them.
+
+Choose a purpose or change columns, then preview, copy, or insert a candidate below the table. The image chart format is for notes you plan to export to HWPX or PPTX. For CSV, choose **Profile table** or **Chart this table** from its file menu. Enable **Detect all file extensions** in Obsidian to see CSV files there. Charts from CSV go into the last note you activated in editing mode.
+
 `eda_profile`, `eda_analyze`, `build_chart` and `suggest_chart` can read pipe tables directly from Markdown notes as well as `.csv` files:
 
 - Pass a vault-relative `.md` note in `path` and choose which pipe table to read with `table` (1-based, default `1`; `source.table` in `build_chart`).

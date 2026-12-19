@@ -44,8 +44,10 @@ async function setup(options = {}) {
             addCommand(command) { commands[command.name] = command; }
             addSettingTab(tab) { settingTabs.push(tab); }
             registerEvent() {}
+            registerView() {}
         },
         PluginSettingTab: class { constructor() { this.containerEl = makeContainer(); } },
+        MarkdownView: class {},
         Setting: class {
             setName() { return this; }
             setDesc() { return this; }
@@ -77,6 +79,8 @@ async function setup(options = {}) {
     plugin.app = {
         workspace: {
             onLayoutReady(fn) { fn(); },
+            getActiveViewOfType() {},
+            getLeavesOfType() { return []; },
             trigger() {},
             on(name, fn) { (events[name] ??= []).push(fn); return { name, fn }; }
         },

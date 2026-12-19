@@ -80,9 +80,11 @@ async function setup(saved = {}) {
             registerMarkdownCodeBlockProcessor(name, callback) { processors[name] = callback; }
             addCommand() {}
             registerEvent() {}
+            registerView() {}
             addSettingTab() {}
         },
         PluginSettingTab: class {}, Setting: class {}, MarkdownRenderChild: class {},
+        MarkdownView: class {},
         Notice: class { hide() {} },
         parseYaml: JSON.parse,
         stringifyYaml: JSON.stringify
@@ -96,7 +98,7 @@ async function setup(saved = {}) {
     vm.runInContext(code, context);
     const plugin = new module.exports.default();
     plugin.manifest = { id: 'chart-hands', name: 'Chart Hands', version: '0' };
-    plugin.app = { workspace: { onLayoutReady(fn) { fn(); }, trigger() {}, on() { return {}; } } };
+    plugin.app = { workspace: { onLayoutReady(fn) { fn(); }, trigger() {}, on() { return {}; }, getActiveViewOfType() {}, getLeavesOfType() { return []; } } };
     await plugin.onload();
     return { plugin, window, processors };
 }

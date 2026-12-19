@@ -1,3 +1,78 @@
+.chart-hands-data-view {
+    overflow: auto;
+}
+
+.chart-hands-data-view h4,
+.chart-hands-data-view summary {
+    overflow-wrap: anywhere;
+}
+
+.chart-hands-data-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--size-4-2);
+    margin-block: var(--size-4-2);
+}
+
+.chart-hands-data-actions button {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.chart-hands-data-actions button[aria-pressed="true"] {
+    background-color: var(--interactive-accent);
+    color: var(--text-on-accent);
+}
+
+.chart-hands-data-field {
+    display: grid;
+    gap: var(--size-4-1);
+    margin-block: var(--size-4-2);
+}
+
+.chart-hands-data-field select,
+.chart-hands-data-field input {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.chart-hands-data-view details {
+    margin-block: var(--size-4-2);
+}
+
+.chart-hands-data-view details p {
+    margin: 2px 0;
+}
+
+.chart-hands-data-view details > button {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+}
+
+.chart-hands-data-values {
+    min-width: 0;
+    border: 0;
+    padding: 0;
+}
+
+.chart-hands-data-values label {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.chart-hands-data-candidate {
+    border-top: 1px solid var(--background-modifier-border);
+    margin-top: var(--size-4-3);
+}
+
+.chart-hands-data-preview {
+    overflow-x: auto;
+}
+
 /* main.js gives every SVG layer of a chart a viewBox, sets --chart-hands-width /
    --chart-hands-aspect, and writes Plotly's inline sizes as var(--chart-hands-print-width, ...)
    and var(--chart-hands-print-height, ...). Defining those variables here, when printing
