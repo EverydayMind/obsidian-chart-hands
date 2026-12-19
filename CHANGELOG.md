@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.0
+
+- Data view in the right sidebar: profile a note table or CSV (rows and columns, column summaries, rows whose cell count differs from the header, total-row candidates, jump to the line) and chart it.
+- Chart candidates come from the data's shape without a goal; a goal, columns, aggregation and periods can be set. Each candidate can be previewed, copied or inserted as an interactive or static block.
+- Insert puts the block below the source table, or at the cursor of the last edited note for a CSV, as one undoable edit. It re-locates the table when lines moved, refuses when the table changed or appears more than once, and reuses an open editing tab of the note.
+- Entry points: editor menu items with the cursor in a table, two commands, note file menu items when the note has a table, CSV file menu items.
+- The view restores without reading data or loading chart libraries; a view restored behind another tab loads before it shows a new request.
+- Agent tool results and tool descriptions are unchanged.
+
 ## 0.13.0
 
 - `eda_analyze` `summary` takes `by` (a category column): the function's value for each column in each group, ranked within each group and overall, with fact lines and `chartArgs`; `build_chart` draws it as bar, barh, line, area or heatmap. A one-column `summary` with `by` charts the groups as categories. `summary` takes 1–20 columns and ranks same-unit columns by function.
