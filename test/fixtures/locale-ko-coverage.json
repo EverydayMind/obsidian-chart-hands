@@ -127,7 +127,7 @@
                     "pivot",
                     "states"
                   ],
-                  "description": "생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. compare: [group, value] with period, or [group, value, reference]. histogram needs one column, correlation two."
+                  "description": "생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. compare는 period가 있으면 [그룹, 값], 또는 그룹마다 열이 따로 있으면 그 값 열들을 받고, period가 없으면 [그룹, 값, 기준값]을 받습니다. histogram은 열 하나, correlation은 열 두 개가 필요합니다."
                 },
                 "columns": {
                   "type": "array",
@@ -187,7 +187,7 @@
                     "base",
                     "target"
                   ],
-                  "description": "For compare, select the period column and two period values.",
+                  "description": "base와 target에는 열의 기간 값(\"2025\"), 범위(\"2025-01~2025-10\"), 더 큰 기간(월별 행의 \"2025\")을 줄 수 있습니다.",
                   "properties": {
                     "column": {
                       "type": "string"
@@ -622,7 +622,7 @@
                   "required": [
                     "columns"
                   ],
-                  "description": "Use eda_analyze chartArgs. summary: 2–20 columns for bar or barh, 2–8 for other types (indicator 1), value or share; with by, one series with column value (bar, barh, line, area, heatmap). pivot: [x, series, value?], one series with column value; with count, value (count) or share (percent within each series). compare fields: base, target, value, reference, difference, rate, ratio.",
+                  "description": "eda_analyze의 chartArgs를 쓰세요. summary는 bar 또는 barh에 2~20열, 그 외에 2~8열(indicator는 1열)을 받으며 필드는 value 또는 share입니다. by를 쓰면 value 계열 하나를 지정하세요(bar, barh, line, area, heatmap). pivot은 [x, 계열, 값?]과 value 계열 하나를 받습니다. count일 때는 value(건수) 또는 share(계열 내 비중)를 지정하세요. compare 필드는 base, target, value, reference, difference, rate, ratio, base_share, target_share, share_change입니다.",
                   "properties": {
                     "type": {
                       "type": "string",
@@ -715,6 +715,7 @@
                         "base",
                         "target"
                       ],
+                      "description": "base와 target에는 열의 기간 값(\"2025\"), 범위(\"2025-01~2025-10\"), 더 큰 기간(월별 행의 \"2025\")을 줄 수 있습니다.",
                       "properties": {
                         "column": {
                           "type": "string"
@@ -1989,7 +1990,7 @@
         "content": [
           {
             "type": "text",
-            "text": "period에는 column, base, target 문자열이 필요합니다. 예: {\"type\":\"compare\",\"columns\":[\"부서\",\"실적\"],\"period\":{\"column\":\"연도\",\"base\":\"2025\",\"target\":\"2026\"}} / {\"type\":\"compare\",\"columns\":[\"부서\",\"실적\",\"목표\"]}"
+            "text": "period에는 column, base, target 문자열이 필요합니다. 예: {\"type\":\"compare\",\"columns\":[\"중국\",\"미국\",\"대만\"],\"period\":{\"column\":\"연월\",\"base\":\"2025-01~2025-10\",\"target\":\"2026-01~2026-10\"}} / {\"type\":\"compare\",\"columns\":[\"부서\",\"실적\"],\"period\":{\"column\":\"연도\",\"base\":\"2025\",\"target\":\"2026\"}} / {\"type\":\"compare\",\"columns\":[\"부서\",\"실적\",\"목표\"]}"
           }
         ],
         "structuredContent": {
@@ -2026,7 +2027,7 @@
         "content": [
           {
             "type": "text",
-            "text": "base와 target은 서로 다른 기간이어야 합니다. 예: {\"base\":\"2025\",\"target\":\"2026\"}"
+            "text": "base와 target의 기간이 겹칩니다(2025-01). 겹치지 않게 주세요."
           }
         ],
         "structuredContent": {
@@ -2063,7 +2064,7 @@
         "content": [
           {
             "type": "text",
-            "text": "base 또는 target에 해당하는 행이 없습니다. 열의 고유값 앞 20개: 2025-01, 2025-02. 이 값으로 period를 다시 지정하세요."
+            "text": "base 또는 target에 해당하는 행이 없습니다. 열의 고유값 앞 20개: 2025-01, 2025-02. 이 값으로 period를 다시 지정하세요. 기간 범위 \"2025-01~2025-10\"이나 더 큰 기간 \"2025\"도 됩니다."
           }
         ],
         "structuredContent": {
@@ -2782,7 +2783,7 @@
         "content": [
           {
             "type": "text",
-            "text": "base 또는 target에 해당하는 행이 없습니다. 열의 고유값 앞 20개: 2025-01, 2025-02. 이 값으로 period를 다시 지정하세요."
+            "text": "base 또는 target에 해당하는 행이 없습니다. 열의 고유값 앞 20개: 2025-01, 2025-02. 이 값으로 period를 다시 지정하세요. 기간 범위 \"2025-01~2025-10\"이나 더 큰 기간 \"2025\"도 됩니다."
           }
         ],
         "structuredContent": {
@@ -9590,7 +9591,10 @@
               "base": 1,
               "target": 2,
               "difference": 1,
-              "rate": 1
+              "rate": 1,
+              "base_share": 0.25,
+              "target_share": 0.333333333333333,
+              "share_change": 0.0833333333333333
             }
           ],
           "groupCount": 1,
@@ -9601,6 +9605,10 @@
             "difference": 1,
             "rate": 1,
             "method": "sum of common groups"
+          },
+          "shareTotals": {
+            "base": 4,
+            "target": 6
           },
           "onlyInBase": {
             "count": 1,
@@ -9646,6 +9654,15 @@
             ],
             "rate": [
               "+100%"
+            ],
+            "base_share": [
+              "25%"
+            ],
+            "target_share": [
+              "33.3%"
+            ],
+            "share_change": [
+              "+8.3%p"
             ]
           },
           "factLines": [

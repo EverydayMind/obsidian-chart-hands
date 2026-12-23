@@ -313,11 +313,11 @@ function compareFacts(analysis) {
 
 export function analysisPresentation(result, locale) {
     const fields = result.type === 'compare'
-        ? result.mode === 'period' ? ['base', 'target', 'difference', 'rate'] : ['value', 'reference', 'difference', 'ratio']
+        ? result.mode === 'period' ? ['base', 'target', 'difference', 'rate', ...(result.shareTotals ? ['base_share', 'target_share', 'share_change'] : [])] : ['value', 'reference', 'difference', 'ratio']
         : ['value', ...(result.function === 'sum' || result.function === 'count' ? ['share'] : []), ...(['label', 'original'].includes(result.sort) ? ['change', 'changeRate'] : [])];
-    const relative = ['share', 'rate', 'ratio', 'changeRate'];
-    const signed = ['difference', 'change', 'rate', 'changeRate'];
-    const values = field => result.groups.map(group => valid(group[field]) ? group[field] * (relative.includes(field) ? 100 : 1) : null);
+    const relative = ['share', 'rate', 'ratio', 'changeRate', 'base_share', 'target_share'];
+    const signed = ['difference', 'change', 'rate', 'changeRate', 'share_change'];
+    const values = field => result.groups.map(group => valid(group[field]) ? group[field] * (relative.includes(field) || field === 'share_change' ? 100 : 1) : null);
     const labels = result.groups.map(group => group.group);
     const paired = fields.filter(field => !relative.includes(field) && !signed.includes(field));
     const commonDisplay = displayValues(paired.flatMap(values), result.unit, 'value', [], ['mean', 'median'].includes(result.function));
@@ -327,7 +327,7 @@ export function analysisPresentation(result, locale) {
             return [field, commonDisplay.slice(start, start + labels.length)];
         }
         const percent = relative.includes(field);
-        const unit = percent ? '%' : result.unit === '%' && signed.includes(field) ? '%p' : result.unit;
+        const unit = percent ? '%' : field === 'share_change' || (result.unit === '%' && signed.includes(field)) ? '%p' : result.unit;
         const quantity = signed.includes(field) ? percent ? 'rate' : 'difference' : 'value';
         return [field, displayValues(values(field), unit, quantity)];
     }));

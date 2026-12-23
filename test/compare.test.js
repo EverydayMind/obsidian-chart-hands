@@ -39,9 +39,9 @@ test('period comparison uses common rows, handles absent groups and truncation',
     assert.equal(r.missingGroupRows, 1); assert.equal(r.excludedRows, 1);
     const mean = analyze(ds, { ...spec, function: 'mean', rank_by: 'ratio', limit: 1 }, 'en');
     assert.equal(mean.overall.base, 10); assert.equal(mean.overall.target, 25); assert.equal(mean.rankedBy, 'rate'); assert.equal(mean.truncated, true);
-    assert.throws(() => analyze(ds, { ...spec, columns: ['g'] }, 'en'), /Examples/);
+    assert.throws(() => analyze(ds, { ...spec, columns: ['g'] }, 'en'), /Non-numeric value columns: g/);
     assert.throws(() => analyze(ds, { type: 'compare', columns: ['g', 'v'] }, 'en'), /Examples/);
-    assert.throws(() => analyze(ds, { ...spec, period: { ...spec.period, base: '2026.1', target: '2026-01' } }, 'en'), /different periods/);
+    assert.throws(() => analyze(ds, { ...spec, period: { ...spec.period, base: '2026년', target: '2026' } }, 'en'), /base and target overlap \(2026\)/);
     assert.throws(() => analyze(ds, { ...spec, period: { ...spec.period, base: '2020' } }, 'en'), /2025, 2026/);
     assert.throws(() => analyze(ds, { ...spec, sort: 'label', rank_by: 'rate' }, 'en'), /rank_by/);
 });

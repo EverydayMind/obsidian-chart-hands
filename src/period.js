@@ -34,7 +34,7 @@ export function periodKey(text, { compact = false, weeks = true } = {}) {
     if ((m = s.match(/^(\d{4})[-./](\d{1,2})$/)) || (m = s.match(/^(\d{4})년\s*(\d{1,2})월$/)) || (compact && (m = s.match(/^(\d{4})(\d{2})$/)))) return month(m[1], m[2]) ?? `S:${s}`;
     if ((m = s.match(EN_MONTH_YEAR_RE))) return `M${m[2]}-${EN_MONTHS[m[1].toLowerCase()]}`;
     if ((m = s.match(EN_YEAR_MONTH_RE))) return `M${m[1]}-${EN_MONTHS[m[2].toLowerCase()]}`;
-    if ((m = s.match(/^(\d{4})(?:\s*[- ]\s*|\s*)Q([1-4])$/i)) || (m = s.match(/^(\d{4})년\s*([1-4])분기$/))) return `Q${m[1]}-${m[2]}`;
+    if ((m = s.match(/^(\d{4})(?:\s*[- ]\s*|\s*)Q([1-4])$/i)) || (m = s.match(/^(\d{4})(?:년\s*|\s+)([1-4])분기$/))) return `Q${m[1]}-${m[2]}`;
     if ((m = s.match(/^Q([1-4])\s+(\d{4})$/i))) return `Q${m[2]}-${m[1]}`;
     if ((m = s.match(/^(?:Q([1-4])|([1-4])분기)$/i))) return `Q?-${m[1] || m[2]}`;
     if ((m = s.match(/^(\d{1,2})월$/))) return month('?', m[1]) ?? `S:${s}`;
@@ -45,4 +45,36 @@ export function periodKey(text, { compact = false, weeks = true } = {}) {
     if ((m = s.match(/^H([12])$/i))) return `H?-${m[1]}`;
     if (weeks && (m = s.match(/^(\d{4})[- ]?W(\d{1,2})$/i)) && Number(m[2]) >= 1 && Number(m[2]) <= 53) return `W${m[1]}-${m[2].padStart(2, '0')}`;
     return `S:${s}`;
+}
+
+function utcDay(year, month, day) {
+    const date = new Date(0);
+    date.setUTCFullYear(year, month - 1, day);
+    return +date;
+}
+
+export function periodBounds(key) {
+    const match = key.match(/^([YHQMWD])(\d{4})(?:-(\d{1,2}))?(?:-(\d{2}))?$/);
+    if (!match) return null;
+    const [, kind, year, part, day] = match;
+    if (kind === 'W') {
+        // Weeks are compared only to weeks, so use their ISO year and number directly.
+        const week = Number(year + part);
+        return { start: week, end: week };
+    }
+    const width = { Y: 12, H: 6, Q: 3, M: 1, D: 1 }[kind];
+    const month = part ? (+part - 1) * width + 1 : 1;
+    const start = utcDay(+year, month, day ? +day : 1);
+    return { start, end: day ? start : utcDay(+year, month + width, 0) };
+}
+
+export function periodRangeEnd(text, firstKey) {
+    const key = periodKey(text, { compact: true });
+    const year = firstKey.slice(1, 5);
+    if (/^[MQH]\?-/.test(key)) return key.replace('?', year);
+    if (/^\d{1,2}$/.test(text)) return periodKey(`${year}-${text}`);
+    if (/^\d{1,2}[-./]\d{1,2}$/.test(text)) return periodKey(`${year}-${text}`);
+    if (/^\d{1,2}월\s*\d{1,2}일$/.test(text)) return periodKey(`${year}년 ${text}`);
+    if (/^W\d{1,2}$/i.test(text)) return periodKey(`${year}-${text}`);
+    return key;
 }

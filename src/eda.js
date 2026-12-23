@@ -1,4 +1,4 @@
-import { periodKey } from './period.js';
+import { periodBounds, periodKey, periodRangeEnd } from './period.js';
 import { checkDuplicateLabels, checkSeriesInputs } from './chart-builder.js';
 import { inspectColumn } from './column-roles.js';
 import { defaultReduction, displayGroup, highlightIndices } from './chart-facts.js';
@@ -439,14 +439,154 @@ function percentMeanNote(spec, unit, locale, enabled) {
         : `Used a simple mean because the unit is ${unit}. For shares that can be added, set function to "sum". An overall ratio needs its numerator and denominator.`;
 }
 
-function compare(dataset, spec, locale, meanForPercent) {
+// Two names mean [group, value], unless the first column holds amounts: group names come back in the other period, amounts do not.
+function holdsAmounts(rows, sides, index) {
+    if (!columnFacts(rows, index).strictNumeric) return false;
+    // One row per period leaves nothing to group.
+    if (rows.length === 2) return true;
+    const names = { a: new Set(), b: new Set() };
+    rows.forEach((row, i) => { if (!missing(row[index])) names[sides[i]].add(row[index].trim()); });
+    const shared = [...names.a].filter(name => names.b.has(name)).length;
+    return shared * 2 < Math.min(names.a.size, names.b.size);
+}
+const compareShareFields = ['base_share', 'target_share', 'share_change'];
+const mixedTotalShareNote = [
+    '합계 열(또는 행)이 섞여 있어 비중은 내지 않았습니다. 비중이 필요하면 합계를 빼고 부르세요.',
+    'A total column or row is mixed with other groups. Remove the total to calculate shares.'
+];
+
+function comparePeriods(rows, index, period, locale) {
+    const keys = new Map(), periods = new Map();
+    const rowKeys = rows.map(row => {
+        const raw = row[index];
+        if (!keys.has(raw)) keys.set(raw, periodKey(raw, { compact: true }));
+        const key = keys.get(raw);
+        if (!periods.has(key)) periods.set(key, { key, raw, bounds: periodBounds(key) });
+        return key;
+    });
+    const ordered = entries => entries.sort((a, b) => a.bounds.start - b.bounds.start || a.bounds.end - b.bounds.end);
+    const describe = entries => ({ count: entries.length, first: entries[0].raw, last: entries.at(-1).raw });
+    const span = ({ first, last }) => first === last ? first : `${first}~${last}`;
+    const select = (text, side) => {
+        const key = periodKey(text, { compact: true });
+        if (periods.has(key)) return { key, entries: [periods.get(key)] };
+        const ends = text.trim().split(/\s*(?:[~～〜–—]|\.\.)\s*/);
+        const range = ends.length === 2;
+        const firstKey = range ? periodKey(ends[0], { compact: true }) : key;
+        const lastKey = range ? periodRangeEnd(ends[1], firstKey) : key;
+        const first = periodBounds(firstKey), last = periodBounds(lastKey);
+        const weeks = firstKey.startsWith('W') && lastKey.startsWith('W');
+        if (!first || !last || (!weeks && [firstKey, lastKey].some(k => k.startsWith('W'))) || (weeks && !range)) return { entries: [] };
+        if (range && first.start > last.end) throw edaError(locale,
+            `${side}의 기간 범위가 거꾸로입니다(${text}). 앞 기간을 뒤 기간보다 먼저 주세요.`,
+            `The ${side} range is reversed (${text}). Put the earlier period first.`);
+        const entries = ordered([...periods.values()].filter(({ key, bounds }) => bounds && key.startsWith('W') === weeks && bounds.start >= first.start && bounds.end <= last.end));
+        const twice = entries.findIndex(({ bounds }, i) => i && bounds.start <= entries[i - 1].bounds.end);
+        if (twice > 0) {
+            const both = `${entries[twice - 1].raw}, ${entries[twice].raw}`;
+            throw edaError(locale,
+                `${side}에 서로 겹치는 기간(${both})이 함께 있어 두 번 더하게 됩니다. filter로 한 종류의 기간만 남기세요.`,
+                `${side} covers overlapping periods (${both}), which would be counted twice. Keep one kind of period with filter.`);
+        }
+        return { entries };
+    };
+    const base = select(period.base, 'base'), target = select(period.target, 'target');
+    if (!base.entries.length || !target.entries.length) {
+        const available = [...new Set(rows.map(row => row[index].trim()))].slice(0, 20).join(', ');
+        throw edaError(locale,
+            `base 또는 target에 해당하는 행이 없습니다. 열의 고유값 앞 20개: ${available}. 이 값으로 period를 다시 지정하세요. 기간 범위 "2025-01~2025-10"이나 더 큰 기간 "2025"도 됩니다.`,
+            `No rows match base or target. First 20 distinct values: ${available}. Set period to values from this list. Ranges such as "2025-01~2025-10" and larger periods such as "2025" also work.`);
+    }
+    const baseKeys = new Set(base.entries.map(({ key }) => key));
+    const targetKeys = new Set(target.entries.map(({ key }) => key));
+    const overlap = target.entries.filter(({ key }) => baseKeys.has(key));
+    if (overlap.length) {
+        const shared = span(describe(overlap));
+        throw edaError(locale, `base와 target의 기간이 겹칩니다(${shared}). 겹치지 않게 주세요.`, `base and target overlap (${shared}). Choose non-overlapping periods.`);
+    }
+    const metadata = {
+        ...(base.key && !base.key.startsWith('S:') ? { baseKey: base.key } : {}),
+        ...(target.key && !target.key.startsWith('S:') ? { targetKey: target.key } : {}),
+        ...(base.key && target.key ? {} : { basePeriods: describe(base.entries), targetPeriods: describe(target.entries) })
+    };
+    let note;
+    if (base.entries.length !== target.entries.length) {
+        const baseInfo = describe(base.entries), targetInfo = describe(target.entries);
+        const kinds = new Set([...base.entries, ...target.entries].map(({ key }) => key[0]));
+        const months = kinds.size === 1 && kinds.has('M'), quarters = kinds.size === 1 && kinds.has('Q');
+        const count = n => locale === 'ko' ? `${n}${months ? '개월' : quarters ? '개 분기' : '개 기간'}`
+            : `${n} ${months ? 'month' : quarters ? 'quarter' : 'period'}${n === 1 ? '' : 's'}`;
+        note = locale === 'ko' ? `base는 ${count(baseInfo.count)}(${span(baseInfo)}), target은 ${count(targetInfo.count)}(${span(targetInfo)})입니다.`
+            : `base covers ${count(baseInfo.count)} (${span(baseInfo)}), and target covers ${count(targetInfo.count)} (${span(targetInfo)}).`;
+        const longerSide = baseInfo.count > targetInfo.count ? 'base' : 'target';
+        const [longer, shorter] = longerSide === 'base' ? [base, target] : [target, base];
+        const oneYear = ({ entries }) => new Set(entries.map(({ key }) => key.slice(1, 5))).size === 1 && entries[0].bounds;
+        if ((months || quarters) && oneYear(base) && oneYear(target)) {
+            const year = longer.entries[0].key.slice(1, 5);
+            const matching = shorter.entries.map(({ key }) => `${key[0]}${year}${key.slice(5)}`);
+            const contiguous = +matching.at(-1).slice(6) - +matching[0].slice(6) + 1 === matching.length;
+            if (contiguous && matching.every(key => periods.has(key))) {
+                const format = key => months ? key.slice(1) : `${year}Q${key.slice(6)}`;
+                const suggestion = `${format(matching[0])}~${format(matching.at(-1))}`;
+                note += locale === 'ko' ? ` 같은 ${months ? '달' : '분기'}끼리 견주려면 ${longerSide}를 "${suggestion}"으로 주세요.`
+                    : ` To compare the same ${months ? 'months' : 'quarters'}, set ${longerSide} to "${suggestion}".`;
+            }
+        }
+    }
+    return { metadata, note, sides: rowKeys.map(key => baseKeys.has(key) ? 'a' : targetKeys.has(key) ? 'b' : null) };
+}
+
+function wideCompareFacts(rows, cols, indexes, locale) {
+    const facts = indexes.map(i => columnFacts(rows, i));
+    const textColumns = cols.filter((_, i) => facts[i].invalidRows).join(', ');
+    if (textColumns) throw edaError(locale, `값 열이 아닌 열이 있습니다: ${textColumns}. 숫자 열만 주세요.`, `Non-numeric value columns: ${textColumns}. Use numeric columns only.`);
+    const units = new Set(facts.flatMap(f => f.units));
+    if (units.size > 1) {
+        const noUnit = locale === 'ko' ? '단위 없음' : 'no unit';
+        const names = cols.flatMap((name, i) => facts[i].units.length ? [`${name}(${facts[i].units.map(unit => unit || noUnit).join(', ')})`] : []).join(', ');
+        throw edaError(locale, `단위가 다른 열이 있습니다: ${names}. 같은 단위의 열끼리 비교하세요.`, `Columns have different units: ${names}. Compare columns with the same unit.`);
+    }
+    return { facts, unit: [...units][0] ?? '' };
+}
+
+function compareShares(groups, fn, unit, mixedTotal) {
+    if (fn !== 'sum') return { reason: ['합계를 쓸 때만 비중을 계산합니다.', 'Shares require function: sum.'] };
+    if (['%', '%p', 'pp'].includes(unit)) return { reason: ['이미 백분율이나 퍼센트포인트 단위인 값의 비중은 계산하지 않습니다.', 'Shares are unavailable for percent or percentage-point units.'] };
+    if (mixedTotal) return { reason: mixedTotalShareNote };
+    const negative = ['음수 값이 있어 비중을 계산할 수 없습니다.', 'Shares are unavailable because the selected values include negatives.'];
+    let base = 0, target = 0;
+    for (const { a, b } of groups.values()) {
+        for (const value of a) {
+            if (value < 0) return { reason: negative };
+            base += value;
+        }
+        for (const value of b) {
+            if (value < 0) return { reason: negative };
+            target += value;
+        }
+    }
+    if (groups.size < 2) return { reason: ['비중을 계산하려면 그룹이 두 개 이상 필요합니다.', 'Shares require at least two groups.'] };
+    return { totals: { base: Number.isFinite(base) ? base : null, target: Number.isFinite(target) ? target : null } };
+}
+
+function compare(dataset, spec, locale, meanForPercent, chartDetails) {
     const fail = (ko, en) => { throw new Error(locale === 'ko' ? ko : en); };
     const example = ' {"type":"compare","columns":["부서","실적"],"period":{"column":"연도","base":"2025","target":"2026"}} / {"type":"compare","columns":["부서","실적","목표"]}';
     const englishExample = ' {"type":"compare","columns":["group","value"],"period":{"column":"year","base":"2025","target":"2026"}} / {"type":"compare","columns":["group","value","plan"]}';
+    const wideExample = ' {"type":"compare","columns":["중국","미국","대만"],"period":{"column":"연월","base":"2025-01~2025-10","target":"2026-01~2026-10"}}';
+    const englishWideExample = ' {"type":"compare","columns":["China","USA","Taiwan"],"period":{"column":"month","base":"2025-01~2025-10","target":"2026-01~2026-10"}}';
     const periodMode = Object.hasOwn(spec, 'period'), cols = spec.columns;
-    if (!Array.isArray(cols) || cols.length !== (periodMode ? 2 : 3) || cols.some(c => typeof c !== 'string')) fail(`compare의 열 구성이 맞지 않습니다. 예:${example}`, `Invalid compare columns. Examples:${englishExample}`);
+    const examples = periodMode ? `${wideExample} /${example}` : example;
+    const englishExamples = periodMode ? `${englishWideExample} /${englishExample}` : englishExample;
+    const invalidColumns = () => fail(`compare의 열 구성이 맞지 않습니다. 예:${examples}`, `Invalid compare columns. Examples:${englishExamples}`);
+    if (!validColumns(cols, columnRange('compare', spec))) invalidColumns();
     const p = spec.period;
-    if (periodMode && (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).some(k => !['column', 'base', 'target'].includes(k)) || ['column', 'base', 'target'].some(k => typeof p[k] !== 'string' || !p[k].trim()))) fail(`period에는 column, base, target 문자열이 필요합니다. 예:${example}`, `period requires column, base and target strings. Example:${englishExample}`);
+    if (periodMode && (!p || typeof p !== 'object' || Array.isArray(p) || Object.keys(p).some(k => !['column', 'base', 'target'].includes(k)) || ['column', 'base', 'target'].some(k => typeof p[k] !== 'string' || !p[k].trim()))) fail(`period에는 column, base, target 문자열이 필요합니다. 예:${examples}`, `period requires column, base and target strings. Examples:${englishExamples}`);
+    if (periodMode) {
+        const repeated = cols.find((name, i) => cols.indexOf(name) !== i);
+        if (repeated !== undefined) fail(`columns에 ${repeated} 열이 두 번 있습니다. 열마다 한 번만 주세요.`, `columns lists ${repeated} twice. List each column once.`);
+        if (cols.every(name => name === p.column)) invalidColumns();
+    }
     let fn = spec.function ?? 'sum';
     const sort = spec.sort ?? 'desc', limit = spec.limit ?? 60;
     if (!['sum', 'mean'].includes(fn)) fail('compare function은 sum 또는 mean이어야 합니다. 예: {"function":"mean"}', 'compare function must be sum or mean. Example: {"function":"mean"}');
@@ -455,24 +595,38 @@ function compare(dataset, spec, locale, meanForPercent) {
     if (spec.rank_by !== undefined && !['difference', 'rate', 'ratio'].includes(spec.rank_by)) fail('rank_by는 difference, rate, ratio 중 하나여야 합니다. 예: {"rank_by":"difference"}', 'rank_by must be difference, rate or ratio. Example: {"rank_by":"difference"}');
     if (spec.rank_by !== undefined && ['label', 'original'].includes(sort)) fail('label 또는 original 정렬에는 rank_by를 쓰지 마세요. 예: {"sort":"label"}', 'Do not use rank_by with label or original sorting. Example: {"sort":"label"}');
     const relative = periodMode ? 'rate' : 'ratio', rankedBy = spec.rank_by && spec.rank_by !== 'difference' ? relative : 'difference';
-    const [gi, vi, ri] = cols.map(c => indexOf(dataset, c, locale));
-    let rows = dataset.rows, baseKey, targetKey, pi;
-    if (periodMode) {
-        pi = indexOf(dataset, p.column, locale); baseKey = periodKey(p.base, { compact: true }); targetKey = periodKey(p.target, { compact: true });
-        if (baseKey === targetKey) fail('base와 target은 서로 다른 기간이어야 합니다. 예: {"base":"2025","target":"2026"}', 'base and target must be different periods. Example: {"base":"2025","target":"2026"}');
-        const key = row => periodKey(row[pi], { compact: true });
-        const available = [...new Set(rows.map(row => row[pi].trim()))].slice(0, 20).join(', ');
-        if (!rows.some(row => key(row) === baseKey) || !rows.some(row => key(row) === targetKey)) fail(`base 또는 target에 해당하는 행이 없습니다. 열의 고유값 앞 20개: ${available}. 이 값으로 period를 다시 지정하세요.`, `No rows match base or target. First 20 distinct values: ${available}. Set period to values from this list.`);
-        rows = rows.filter(row => key(row) === baseKey || key(row) === targetKey);
-    }
-    const selected = rows.filter(row => !missing(row[gi]));
-    const vf = checkedFacts(selected, vi, cols[1], locale), rf = periodMode ? null : checkedFacts(selected, ri, cols[2], locale);
-    const unit = vf.units[0] || '', refUnit = rf?.units[0] || '';
+    const valueCols = periodMode ? cols.filter(name => name !== p.column) : cols;
+    const indexes = valueCols.map(c => indexOf(dataset, c, locale));
+    const [gi, vi, ri] = indexes;
+    const periods = periodMode ? comparePeriods(dataset.rows, indexOf(dataset, p.column, locale), p, locale) : null;
+    const rows = periods ? dataset.rows.filter((_, i) => periods.sides[i]) : dataset.rows;
+    const sides = periods?.sides.filter(Boolean);
+    const amounts = periodMode && cols.length === 2 && indexes.length === 2 && columnFacts(rows, vi).strictNumeric && holdsAmounts(rows, sides, gi);
+    const wide = periodMode && (cols.length !== 2 || indexes.length !== 2 || amounts);
+    const selected = wide ? rows : rows.filter(row => !missing(row[gi]));
+    const wideValues = wide ? wideCompareFacts(selected, valueCols, indexes, locale) : null;
+    const vf = wide ? null : checkedFacts(selected, vi, cols[1], locale), rf = periodMode ? null : checkedFacts(selected, ri, cols[2], locale);
+    const unit = wideValues?.unit ?? vf.units[0] ?? '', refUnit = rf?.units[0] || '';
     const meanNote = percentMeanNote(spec, unit, locale, meanForPercent);
     if (meanNote) fn = 'mean';
     if (!periodMode && unit !== refUnit) fail(`값 열 ${cols[1]}(${unit || '단위 없음'})과 기준 열 ${cols[2]}(${refUnit || '단위 없음'})의 단위가 다릅니다. 같은 단위의 열을 쓰세요. 단위 환산은 하지 않습니다.`, `Value column ${cols[1]} (${unit || 'no unit'}) and reference column ${cols[2]} (${refUnit || 'no unit'}) have different units. Use columns with the same unit; units are not converted.`);
     const groups = new Map(); let excluded = 0, missingGroup = 0;
-    for (const row of rows) {
+    if (wide) {
+        const usedRows = new Set();
+        wideValues.facts.forEach(({ parsed }, i) => {
+            const group = { a: [], b: [], rows: [] };
+            parsed.forEach((value, j) => {
+                if (value === null) return;
+                group[sides[j]].push(value);
+                group.rows.push(rows[j]);
+                usedRows.add(rows[j]);
+            });
+            if (group.rows.length) groups.set(valueCols[i], group);
+        });
+        excluded = rows.length - usedRows.size;
+    }
+    else for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
         if (missing(row[gi])) { missingGroup++; continue; }
         const value = number(row[vi]), reference = periodMode ? null : number(row[ri]);
         if (value === null || (!periodMode && reference === null)) { excluded++; continue; }
@@ -480,7 +634,7 @@ function compare(dataset, spec, locale, meanForPercent) {
         if (!groups.has(name)) groups.set(name, { a: [], b: [], rows: [] });
         const g = groups.get(name);
         g.rows.push(row);
-        if (periodMode) (periodKey(row[pi], { compact: true }) === baseKey ? g.a : g.b).push(value);
+        if (periodMode) g[sides[i]].push(value);
         else { g.a.push(value); g.b.push(reference); }
     }
     const onlyA = [], onlyB = [], common = [];
@@ -494,16 +648,34 @@ function compare(dataset, spec, locale, meanForPercent) {
         const denominator = periodMode ? a : b;
         return { ...(periodMode ? { base: a, target: b } : { value: a, reference: b }), difference, [relative]: difference === null || !denominator ? null : finite(periodMode ? difference / Math.abs(denominator) : a / denominator) };
     };
-    let list = common.map(g => ({ group: g.name, ...result(reduce(g.a), reduce(g.b)) }));
+    const groupNames = [...groups.keys()];
+    const mixedTotal = periodMode && groupNames.some(isSummary) && groupNames.some(name => !isSummary(name));
+    const shares = periodMode ? compareShares(groups, fn, unit, mixedTotal) : null;
+    if (chartDetails) Object.assign(chartDetails, { wide, shareReason: shares?.reason });
+    const shareTotals = shares?.totals;
+    const list = common.map(g => {
+        const entry = { group: g.name, ...result(reduce(g.a), reduce(g.b)) };
+        if (shareTotals) {
+            const base_share = entry.base !== null && shareTotals.base ? entry.base / shareTotals.base : null;
+            const target_share = entry.target !== null && shareTotals.target ? entry.target / shareTotals.target : null;
+            Object.assign(entry, { base_share, target_share, share_change: base_share === null || target_share === null ? null : target_share - base_share });
+        }
+        return entry;
+    });
     const zeroBaseCount = periodMode && rankedBy === 'rate' ? list.filter(group => group.base === 0).length : 0;
     if (sort === 'label') list.sort((a, b) => compareNatural(a.group, b.group));
     else if (sort !== 'original') list.sort((a, b) => a[rankedBy] === null ? (b[rankedBy] === null ? compareText(a.group, b.group) : 1) : b[rankedBy] === null ? -1 : (sort === 'desc' ? b[rankedBy] - a[rankedBy] : a[rankedBy] - b[rankedBy]) || compareText(a.group, b.group));
     const allA = common.flatMap(g => g.a), allB = common.flatMap(g => g.b);
     const overall = { ...result(allA.length ? reduce(allA) : null, allB.length ? reduce(allB) : null), method: fn === 'sum' ? 'sum of common groups' : 'mean of rows in common groups' };
-    const shown = list.slice(0, limit), notes = summaryNotes(dataset, locale, common.flatMap(g => g.rows));
+    const commonRows = common.flatMap(g => g.rows);
+    const shown = list.slice(0, limit), notes = summaryNotes(dataset, locale, wide ? new Set(commonRows) : commonRows);
     if (meanNote) notes.push(meanNote);
+    if (amounts) notes.push(locale === 'ko' ? `${cols[0]} 열은 숫자라서 그룹 이름이 아니라 값 열로 읽었습니다.`
+        : `Read ${cols[0]} as a value column, not as group names, because it holds numbers.`);
+    if (periods?.note) notes.push(periods.note);
+    if (mixedTotal) notes.push(mixedTotalShareNote[locale === 'ko' ? 0 : 1]);
     const fields = periodMode ? ['base', 'target', 'difference', 'rate'] : ['value', 'reference', 'difference', 'ratio'];
-    return { type: 'compare', mode: periodMode ? 'period' : 'reference', columns: cols, function: fn, ...(periodMode ? { period: p, ...(!baseKey.startsWith('S:') ? { baseKey } : {}), ...(!targetKey.startsWith('S:') ? { targetKey } : {}) } : {}), ...(unit ? { unit, differenceUnit: unit === '%' ? '%p' : unit } : {}), sort, rankedBy, ...(zeroBaseCount ? { zeroBaseCount } : {}), groups: shown, groupCount: list.length, truncated: list.length > shown.length, ...(list.length > shown.length ? { returnedGroups: shown.length, limit, maxLimit: 100, note: list.length <= 100 ? `Returned the first ${shown.length} of ${list.length} groups. To see all groups, set analysis.limit to ${list.length} (maximum 100).` : `Returned the first ${shown.length} of ${list.length} groups. The maximum analysis.limit is 100; use a smaller CSV to see the remaining groups.` } : {}), overall, ...(onlyA.length ? { onlyInBase: { count: onlyA.length, names: onlyA.slice(0, 20) } } : {}), ...(onlyB.length ? { onlyInTarget: { count: onlyB.length, names: onlyB.slice(0, 20) } } : {}), excludedRows: excluded, missingGroupRows: missingGroup, chart: { labels: shown.map(g => g.group), ...Object.fromEntries(fields.map(field => [field, shown.map(g => g[field])])) }, ...(notes.length ? { notes } : {}) };
+    return { type: 'compare', mode: periodMode ? 'period' : 'reference', columns: cols, function: fn, ...(periodMode ? { period: p, ...periods.metadata } : {}), ...(unit ? { unit, differenceUnit: unit === '%' ? '%p' : unit } : {}), sort, rankedBy, ...(zeroBaseCount ? { zeroBaseCount } : {}), groups: shown, groupCount: list.length, truncated: list.length > shown.length, ...(list.length > shown.length ? { returnedGroups: shown.length, limit, maxLimit: 100, note: list.length <= 100 ? `Returned the first ${shown.length} of ${list.length} groups. To see all groups, set analysis.limit to ${list.length} (maximum 100).` : `Returned the first ${shown.length} of ${list.length} groups. The maximum analysis.limit is 100; use a smaller CSV to see the remaining groups.` } : {}), overall, ...(shareTotals ? { shareTotals } : {}), ...(onlyA.length ? { onlyInBase: { count: onlyA.length, names: onlyA.slice(0, 20) } } : {}), ...(onlyB.length ? { onlyInTarget: { count: onlyB.length, names: onlyB.slice(0, 20) } } : {}), excludedRows: excluded, missingGroupRows: missingGroup, chart: { labels: shown.map(g => g.group), ...Object.fromEntries(fields.map(field => [field, shown.map(g => g[field])])) }, ...(notes.length ? { notes } : {}) };
 }
 
 // Shared by analysis and CSV chart input. Never paginate or shorten cells here.
@@ -571,11 +743,12 @@ const ANALYSIS_RULES = {
 export const CHART_ANALYSIS_TYPES = ['aggregate', 'compare', 'summary', 'pivot'];
 export const ANALYSIS_TYPES = Object.keys(ANALYSIS_RULES);
 const analysisKeys = type => ['type', 'columns', 'filter', ...ANALYSIS_RULES[type].keys];
-const columnRange = (type, spec) => type === 'compare' && Object.hasOwn(spec, 'period') ? { min: 2, max: 2 } : ANALYSIS_RULES[type];
+const columnRange = (type, spec) => type === 'compare' && Object.hasOwn(spec, 'period') ? { min: 1, max: 20 } : ANALYSIS_RULES[type];
 const validColumns = (columns, { min, max }) => Array.isArray(columns) && columns.length >= min && columns.length <= max && columns.every(c => typeof c === 'string');
 
 export function inferAnalysisType(dataset, spec, locale, path = 'analysis', types = ANALYSIS_TYPES) {
     if (!spec || typeof spec !== 'object' || Array.isArray(spec) || spec.type != null) return spec;
+    if (Object.hasOwn(spec, 'period') && types.includes('compare')) return { ...spec, type: 'compare' };
     const selected = selectRows(dataset, spec.filter, locale, `${path}.filter`).map(item => item.row);
     const by = dataset.headers.indexOf(spec.by);
     const exampleRows = selected.length ? selected : dataset.rows;
@@ -596,7 +769,7 @@ export function inferAnalysisType(dataset, spec, locale, path = 'analysis', type
         case 'correlation': return numeric(0) && numeric(1);
         case 'aggregate': return fn === 'count' || (indexes.length === 1 ? fn === undefined : numeric(1));
         case 'pivot': return fn === 'count' || (indexes.length === 3 && numeric(2));
-        case 'compare': return numeric(1) && (indexes.length === 2 || numeric(2));
+        case 'compare': return numeric(1) && numeric(2);
         case 'states': return facts(2).invalidRows > 0;
         default: return true;
         }
@@ -641,7 +814,7 @@ export function analyze(dataset, spec, locale = 'ko', { meanForPercent = false, 
     return result;
 }
 
-function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', meanForPercent = false) {
+function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', meanForPercent = false, chartDetails) {
     if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw edaError(locale,
         `${path}는 객체여야 합니다.`,
         `${path} must be an object.`);
@@ -743,7 +916,7 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', mean
     } else if (spec.type === 'pivot') {
         result = pivot({ ...dataset, rows: selected.map(item => item.row) }, spec, locale, chartType, path);
     } else {
-        result = analyzeSelected({ ...dataset, rows: selected.map(item => item.row) }, spec, locale, { selected, fullDataset: dataset, forChart: Boolean(chartType), meanForPercent, path });
+        result = analyzeSelected({ ...dataset, rows: selected.map(item => item.row) }, spec, locale, { selected, fullDataset: dataset, forChart: Boolean(chartType), meanForPercent, path, chartDetails });
     }
     const scope = {};
     if (['summary', 'aggregate', 'compare', 'rows'].includes(spec.type) && spec.filter !== undefined) scope.matched = matched;
@@ -845,7 +1018,7 @@ function analysisSourceExample(args, locale) {
         defaultField = 'value';
     } else if (analysisType === 'compare') {
         const periodMode = Object.hasOwn(analysis, 'period');
-        fields = periodMode ? ['base', 'target', 'difference', 'rate'] : ['value', 'reference', 'difference', 'ratio'];
+        fields = periodMode ? ['base', 'target', 'difference', 'rate', ...compareShareFields] : ['value', 'reference', 'difference', 'ratio'];
         singleSeries = false;
         defaultField = periodMode ? 'target' : 'value';
     } else {
@@ -1284,15 +1457,24 @@ function resolveAnalysisSource(dataset, args, locale) {
     if (['summary', 'pivot'].includes(spec?.type)) return resolveMatrixSource(dataset, args, locale);
     if (!spec || !['aggregate', 'compare'].includes(spec.type)) fail('source.analysis.type은 aggregate, compare, summary, pivot 중 하나여야 합니다.', 'source.analysis.type must be aggregate, compare, summary or pivot.');
     if (!['bar', 'barh', 'line', 'area', 'combo', 'pie', 'donut', 'funnel', 'radar', 'heatmap', 'waterfall'].includes(args.type)) fail('이 차트 유형에는 source.analysis를 쓸 수 없습니다.', 'This chart type does not support source.analysis.');
-    const result = analyzeSource(dataset, spec, locale, args.type);
+    const chartDetails = {};
+    const result = analyzeSource(dataset, spec, locale, args.type, 'analysis', false, chartDetails);
+    if (result.mode === 'period' && chartDetails.shareReason && args.series.some(s => compareShareFields.includes(s.column))) throw edaError(locale, ...chartDetails.shareReason);
     if (!result.groups.length) fail('분석 결과에 그룹이 없습니다.', 'The analysis returned no groups.');
     const labels = result.groups.map(g => g.group);
     checkDuplicateLabels(labels, locale);
-    const fields = result.type === 'aggregate' ? (['sum', 'count'].includes(result.function) ? ['value', 'share'] : ['value']) : result.mode === 'period' ? ['base', 'target', 'difference', 'rate'] : ['value', 'reference', 'difference', 'ratio'];
+    const fields = result.type === 'aggregate' ? (['sum', 'count'].includes(result.function) ? ['value', 'share'] : ['value'])
+        : result.mode === 'period' ? ['base', 'target', 'difference', 'rate', ...(result.shareTotals ? compareShareFields : [])] : ['value', 'reference', 'difference', 'ratio'];
     for (const s of args.series) if (!fields.includes(s.column)) fail(`분석 결과 필드는 ${fields.join(', ')} 중 하나여야 합니다.`, `Analysis result field must be one of: ${fields.join(', ')}.`);
     if (args.type === 'waterfall' && (result.mode !== 'period' || result.function !== 'sum' || ['%', '%p', 'pp'].includes(result.unit) || result.truncated || args.series.length !== 1 || args.series[0].column !== 'difference' || Object.hasOwn(args, 'measure'))) fail('waterfall은 더할 수 있는 증감(합계 기준, 잘리지 않은 결과)에만 씁니다. 평균이나 비율의 변화는 barh로 그리세요.', 'Use waterfall only for additive changes (sum, untruncated results). Use barh for changes in averages or ratios.');
-    const unitFor = field => ['share', 'rate', 'ratio'].includes(field) ? '%' : field === 'difference' && result.unit === '%' ? '%p' : result.function === 'count' ? '' : result.unit || '';
+    const percentFields = ['share', 'rate', 'ratio', 'base_share', 'target_share'];
+    const unitFor = field => percentFields.includes(field) ? '%' : field === 'share_change' || (field === 'difference' && result.unit === '%') ? '%p' : result.function === 'count' ? '' : result.unit || '';
     const names = { value: result.type === 'aggregate' && result.function === 'count' ? (locale === 'ko' ? '건수' : 'Count') : spec.columns[1] || spec.columns[0], base: spec.period?.base, target: spec.period?.target, difference: locale === 'ko' ? '증감' : 'Change', rate: locale === 'ko' ? '증감률' : 'Change rate', ratio: locale === 'ko' ? '기준 대비' : 'Ratio to reference', reference: spec.columns[2], share: locale === 'ko' ? '비중' : 'Share' };
+    if (result.shareTotals) Object.assign(names, {
+        base_share: `${spec.period.base} ${locale === 'ko' ? '비중' : 'share'}`,
+        target_share: `${spec.period.target} ${locale === 'ko' ? '비중' : 'share'}`,
+        share_change: locale === 'ko' ? '비중 변화' : 'Share change'
+    });
     const normalize = (v, max) => { const s = String(v).replace(/\p{Cc}/gu, ' '); return s.length > max ? `${s.slice(0, max - 1)}…` : s; };
     const units = Object.fromEntries(fields.map(f => [f, unitFor(f)]));
     for (const secondary of [false, true]) {
@@ -1300,12 +1482,15 @@ function resolveAnalysisSource(dataset, args, locale) {
         if (new Set(entries.map(s => units[s.column])).size > 1) fail(`같은 축에 단위가 다른 계열: ${entries.map(s => `${s.column}(${units[s.column] || '단위 없음'})`).join(', ')} — 하나를 secondary로 옮기세요.`, `Series on the same axis have different units: ${entries.map(s => `${s.column}(${units[s.column] || 'no unit'})`).join(', ')}; move one to secondary.`);
     }
     for (const s of args.series) if (args.unit !== undefined && units[s.column] && args.unit !== units[s.column]) fail(`unit이 ${s.column}의 단위와 다릅니다.`, `unit differs from ${s.column} unit; units are not converted.`);
-    const resolved = { ...args, labels, series: args.series.map(({ column, ...rest }) => ({ ...rest, name: rest.name ?? normalize(names[column], 100), quantity: ['share', 'rate', 'ratio', 'difference'].includes(column) ? column : 'value', values: result.groups.map(g => g[column] === null ? null : ['share', 'rate', 'ratio'].includes(column) ? g[column] * 100 : g[column]) })) };
+    const quantityFor = field => ({ base_share: 'share', target_share: 'share', share_change: 'difference' })[field]
+        ?? (['share', 'rate', 'ratio', 'difference'].includes(field) ? field : 'value');
+    const resolved = { ...args, labels, series: args.series.map(({ column, ...rest }) => ({ ...rest, name: rest.name ?? normalize(names[column], 100), quantity: quantityFor(column), values: result.groups.map(g => g[column] === null ? null : percentFields.includes(column) || column === 'share_change' ? g[column] * 100 : g[column]) })) };
     if (['mean', 'median'].includes(result.function)) resolved.averaged = true;
     delete resolved.source;
     const seriesUnits = args.series.map(s => units[s.column]);
     if (args.unit === undefined && new Set(seriesUnits).size === 1 && seriesUnits[0]) resolved.unit = seriesUnits[0];
-    const axis = s => normalize(withAxisUnit(names[s.column], units[s.column], locale), 100);
+    const periodValue = chartDetails.wide ? (locale === 'ko' ? '값' : 'Value') : names.value;
+    const axis = s => normalize(withAxisUnit(['base', 'target'].includes(s.column) ? periodValue : names[s.column], units[s.column], locale), 100);
     if (!['pie', 'donut', 'radar', 'funnel', 'heatmap'].includes(args.type)) {
         const key = args.type === 'barh' ? 'x_title' : 'y_title';
         if (!resolved[key]) resolved[key] = axis(args.series.find(s => !s.secondary) || args.series[0]);
@@ -1364,8 +1549,8 @@ function summaryExtremes(parsed, selected, headers, labelCandidates) {
     return { minAt: describe(minIdx, minCount), maxAt: describe(maxIdx, maxCount) };
 }
 
-function analyzeSelected(dataset, spec, locale, { selected, fullDataset = dataset, forChart = false, meanForPercent = false, path = 'analysis' } = {}) {
-    if (spec.type === 'compare') return compare(dataset, spec, locale, meanForPercent);
+function analyzeSelected(dataset, spec, locale, { selected, fullDataset = dataset, forChart = false, meanForPercent = false, path = 'analysis', chartDetails } = {}) {
+    if (spec.type === 'compare') return compare(dataset, spec, locale, meanForPercent, chartDetails);
     if (spec.type === 'aggregate') {
         if (!Array.isArray(spec.columns) || spec.columns.length < 1 || spec.columns.length > 2 || spec.columns.some(c => typeof c !== 'string')) throw new Error('aggregate needs [group column, value column].');
         if (spec.method !== undefined || spec.bins !== undefined) throw new Error('method and bins do not apply to aggregate.');

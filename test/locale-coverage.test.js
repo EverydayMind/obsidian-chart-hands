@@ -211,6 +211,16 @@ test('every authored Korean source literal is exercised by the Korean output fix
     for (const labels of [['2025-01', '2025-02'], ['2024-01', '2025-01'], ['2025-01-06', '2025-01-13']]) {
         collect(buildChartDefinition({ type: 'line', labels, unit: '원', series: [{ name: '매출', values: [1, 2] }] }));
     }
+    // Period comparison over a wide table: notes, shares and errors.
+    files['wide.csv'] = '월,A,B,합계,비고,비율,감소\n2025-01,1,5,6,x,1%,-1\n2025-02,2,6,8,y,2%,-2\n2025-03,3,7,10,z,3%,-3\n2026-01,4,8,12,x,4%,-4\n2026-02,9,10,19,y,5%,-5';
+    files['wide-quarter.csv'] = '월,A,B\n2025Q1,1,5\n2025Q2,2,6\n2026Q1,4,8';
+    files['wide-overlap.csv'] = '월,A,B\n2025-01,1,5\n2025Q1,2,6\n2026-01,4,8';
+    const wide = (columns, extra = {}, base = '2025', target = '2026') => ({ type: 'compare', columns, period: { column: '월', base, target }, ...extra });
+    for (const analysis of [wide(['A', 'B']), wide(['A', '합계', 'B']), wide(['A'], {}, '2025-03~2025-01'), wide(['비고']), wide(['A', '비율', 'B'])]) await call('eda_analyze', { path: 'wide.csv', analysis });
+    for (const path of ['wide-quarter.csv', 'wide-overlap.csv']) await call('eda_analyze', { path, analysis: wide(['A', 'B']) });
+    for (const analysis of [wide(['A', 'B']), wide(['A', 'B'], { function: 'mean' }), wide(['비율']), wide(['감소', 'A', 'B']), wide(['A'])]) {
+        await call('build_chart', { type: 'bar', source: { path: 'wide.csv', analysis }, series: [{ column: 'share_change' }] });
+    }
     const dir = path.join(__dirname, '..', 'src');
     const missing = [];
     for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js'))) {
