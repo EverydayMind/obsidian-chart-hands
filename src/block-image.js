@@ -171,7 +171,7 @@ export function createBlockImageApi({ parseChartYaml, parseStaticChart, getLocal
         }
         let definition;
         if (language === 'chart-hands-static') {
-            try { definition = parseStaticChart(source); }
+            try { definition = parseStaticChart(source, { locale }); }
             catch { throw new Error(invalidStaticChartMessage(locale)); }
         }
         else definition = parsePlotly(source, parseChartYaml, locale);

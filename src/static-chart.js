@@ -1,4 +1,4 @@
-import { buildChartDefinition, CHART_TYPES } from './chart-builder.js';
+import { buildChartDefinition, CHART_TYPES, validateBuildArgs } from './chart-builder.js';
 import { drawChart } from './block-image.js';
 
 // A distinct internal API for frozen report inputs, not the Markdown renderer.
@@ -13,10 +13,16 @@ const object = (value, keys) => value !== null && typeof value === 'object' && !
 const invalid = () => { throw new Error('Invalid or unsupported static chart data. Use bounded plain JSON without control characters.'); };
 // Plotly interprets HTML-like markup and dollar-delimited math. Encode user text
 // exactly once, so it is displayed literally and cannot activate those paths.
-const literal = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('$').join('&#36;');
+const escapeHtml = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const literal = value => escapeHtml(value).split('$').join('&#36;');
+// One '$' cannot open a math delimiter pair, so single-dollar units keep currency formatting.
+const literalUnit = value => {
+    const escaped = escapeHtml(value);
+    return escaped.indexOf('$') === escaped.lastIndexOf('$') ? escaped : escaped.split('$').join('&#36;');
+};
 
 /** Only plain builder inputs, no arbitrary Plotly definition, markup or external sources. */
-export function parseStaticChart(source, { encodeText = true } = {}) {
+export function parseStaticChart(source, { encodeText = true, locale = 'ko' } = {}) {
     if (typeof source !== 'string' || source.length > 200000) return invalid();
     let args;
     try { args = JSON.parse(source); } catch { return invalid(); }
@@ -49,8 +55,10 @@ export function parseStaticChart(source, { encodeText = true } = {}) {
     }
     if (total > 10000) return invalid();
     if (args.series.some(series => series.quantity !== undefined)) Object.defineProperty(args, 'calculatedValues', { value: true });
+    if (strict) validateBuildArgs(args, locale);
     if (encodeText) {
-        for (const key of ['title', 'x_title', 'y_title', 'y2_title', 'unit', 'caption']) if (args[key] !== undefined) args[key] = literal(args[key]);
+        for (const key of ['title', 'x_title', 'y_title', 'y2_title', 'caption']) if (args[key] !== undefined) args[key] = literal(args[key]);
+        if (args.unit !== undefined) args.unit = literalUnit(args.unit);
         if (args.target?.label !== undefined) args.target.label = literal(args.target.label);
         if (args.highlight?.labels) args.highlight.labels = args.highlight.labels.map(literal);
         for (const key of ['labels', 'parents']) if (args[key] !== undefined) args[key] = args[key].map(literal);
@@ -59,12 +67,12 @@ export function parseStaticChart(source, { encodeText = true } = {}) {
             if (series.text !== undefined) series.text = series.text.map(literal);
         }
     }
-    return buildChartDefinition(args, { mode: strict ? 'strict' : 'legacy' });
+    return buildChartDefinition(args, { mode: 'legacy', locale });
 }
 
 /** Produces PNG bytes in memory only; caller is responsible for source binding and approval. */
-export async function renderStaticChart(source, { document, loadPlotly, signal, timeoutMs = 30000 }) {
-    const definition = parseStaticChart(source);
+export async function renderStaticChart(source, { document, loadPlotly, signal, timeoutMs = 30000, locale = 'ko' }) {
+    const definition = parseStaticChart(source, { locale });
     if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error('Invalid static chart timeout.');
     const layout = { ...definition.layout, width: 700, height: 420 };
     if (layout.xaxis && typeof layout.xaxis === 'object' && Object.hasOwn(layout.xaxis, 'rangeslider')) {

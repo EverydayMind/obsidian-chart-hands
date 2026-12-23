@@ -1194,7 +1194,7 @@ const extractStaticCaption = (source) => {
 };
 const analyzeStaticChart = (source, locale = getLocale()) => {
     try {
-        const definition = parseStaticChart(source, { encodeText: false });
+        const definition = parseStaticChart(source, { encodeText: false, locale });
         const title = definition.layout?.title
             ? agentClip(typeof definition.layout.title === 'string' ? definition.layout.title : definition.layout.title.text, 80)
             : '';
@@ -1438,7 +1438,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         if (!block.closed) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? '차트 펜스를 먼저 닫으세요.' : 'Close the chart fence first.', true);
         if (block.language === 'chart-hands-static') {
             try {
-                return parseStaticChart(block.source, { encodeText: false });
+                return parseStaticChart(block.source, { encodeText: false, locale });
             }
             catch {
                 throw new AgentToolError('INVALID_ARGUMENT', invalidStaticChartMessage(locale), true);
@@ -1503,6 +1503,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         }
         if (args.target !== undefined) {
             if (!replacement) notes.push(locale === 'ko' ? '옛 목표선이 남아 있을 수 있습니다.' : 'The old target line may still be present.');
+            if (!rebuild && definition.data.some(trace => trace.type === 'bar' && Array.isArray(trace.marker?.color))) {
+                notes.push(locale === 'ko'
+                    ? '막대 강조가 이전 목표 기준일 수 있습니다. 그림을 확인하세요.'
+                    : 'The bar emphasis may still follow the previous target. Check the chart.');
+            }
             if (args.title === undefined && rebuild?.title_from === 'facts' && rebuild.target && Number.isFinite(args.target?.value)) {
                 const oldFacts = factsFromDefinition(definition, rebuild.target, rebuild, unit).find(fact => fact.trace === (rebuild.target.series ?? 0) + 1);
                 // Charts built before the series was named keep a title without it: recognize both forms.
@@ -1518,7 +1523,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 ? '차트 아래 사실 줄은 이전 목표 기준일 수 있습니다. factLines와 대조해 고치세요.'
                 : 'The fact lines below the chart may still use the previous target. Check them against factLines and update them.');
         }
-        try { definition = restyleChart(definition, editedArgs, locale, { replacement, unit, previousStyle: rebuild?.style }); }
+        try { definition = restyleChart(definition, editedArgs, locale, { replacement, unit, previousStyle: rebuild?.style, highlight: rebuild?.highlight }); }
         catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
         let recipe = '';
         if (rebuild) {
@@ -2138,7 +2143,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         let staticBlock;
         try {
             if (staticSource.length <= 2000) {
-                parseStaticChart(staticSource);
+                parseStaticChart(staticSource, { locale });
                 staticBlock = `\`\`\`chart-hands-static\n${staticSource}\n\`\`\``;
             }
         }
@@ -2398,7 +2403,7 @@ class ChartHandsPlugin extends obsidian.Plugin {
                 trackRenderChild(this.renderChildren, child, () => { cancelled = true; chart?.destroy(); });
                 ctx.addChild(child);
                 try {
-                    const definition = parseStaticChart(content);
+                    const definition = parseStaticChart(content, { locale: getLocale() });
                     await this.ensureLibraries();
                     if (cancelled || this.unloaded) return;
                     chart = new PlotlyChart(el, definition.data, definition.layout, definition.config);
@@ -2512,7 +2517,7 @@ class ChartHandsPlugin extends obsidian.Plugin {
                     this.abortController ??= new AbortController();
                     const linked = linkSignals(signal ? [signal, this.abortController.signal] : [this.abortController.signal]);
                     try {
-                        return await renderStaticChart(source, { document, loadPlotly: () => loadPlotly(this), signal: linked.signal });
+                        return await renderStaticChart(source, { document, loadPlotly: () => loadPlotly(this), signal: linked.signal, locale: getLocale() });
                     }
                     finally {
                         linked.dispose();

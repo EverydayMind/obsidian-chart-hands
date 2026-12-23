@@ -72,23 +72,29 @@ export function labelHighlighted(data, args, labels) {
 export function fitValueLabels(definition, args, count) {
     const { data, layout } = definition, base = fontSize(args.style);
     const bars = data.filter(trace => trace.type === 'bar').length;
+    const clear = trace => { for (const key of ['text', 'texttemplate', 'textposition', 'cliponaxis']) delete trace[key]; };
+    let dropBars = false;
     for (const [i, trace] of data.entries()) {
         if (!['bar', 'waterfall'].includes(trace.type) || !trace.texttemplate) continue;
         const horizontal = trace.orientation === 'h';
         const room = (horizontal ? plotHeight(layout, args) : WIDTH - 90) / (count * (args.stacked ? 1 : Math.max(1, bars)));
         const texts = Array.isArray(trace.text) ? trace.text : chartDisplay(args)[i].strings;
         const need = horizontal ? (trace.textfont?.size ?? base) * 1.05 : Math.max(0, ...texts.map(text => textWidth(text ?? '', base)));
-        if (need > room) for (const key of ['text', 'texttemplate', 'textposition', 'cliponaxis']) delete trace[key];
+        if (need > room) {
+            if (trace.type === 'bar') dropBars = true;
+            else clear(trace);
+        }
     }
+    if (dropBars) for (const trace of data) if (trace.type === 'bar' && trace.texttemplate) clear(trace);
 }
 
 export function showUnit(definition, args, korean) {
     const { data, layout } = definition, unit = args.unit;
     if (!unit || !['line', 'area', 'bar', 'barh', 'combo', 'waterfall'].includes(args.type)
-        || data.some(trace => trace.texttemplate || trace.yaxis === 'y2')) return;
+        || data.some(trace => (trace.type !== 'waterfall' && trace.texttemplate) || trace.yaxis === 'y2')) return;
     const key = args.type === 'barh' ? 'xaxis' : 'yaxis';
     if (layout[key]?.title?.text) return;
     const written = [args.title, ...args.series.map(entry => entry.name)].some(text => typeof text === 'string'
-        && [...text.matchAll(/[([（［]([^)\]）］]*)[)\]）］]/g)].some(match => match[1].includes(unit)));
+        && [...text.matchAll(/[([（［]([^)\]）］]*)[)\]）］]/g)].some(match => match[1].includes(unit) || match[1].replace(/&#36;/g, '$').includes(unit)));
     if (!written) layout[key] = { ...layout[key], title: { text: korean ? `단위: ${unit}` : unit } };
 }
