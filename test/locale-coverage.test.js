@@ -206,6 +206,11 @@ test('every authored Korean source literal is exercised by the Korean output fix
         assert.match(error.message, /source\.labels/);
         strings.push(error.message);
     }
+    // Date formats hold a line break, which the text of a chart block escapes.
+    const { buildChartDefinition } = await import('../src/chart-builder.js');
+    for (const labels of [['2025-01', '2025-02'], ['2024-01', '2025-01'], ['2025-01-06', '2025-01-13']]) {
+        collect(buildChartDefinition({ type: 'line', labels, unit: '원', series: [{ name: '매출', values: [1, 2] }] }));
+    }
     const dir = path.join(__dirname, '..', 'src');
     const missing = [];
     for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js'))) {

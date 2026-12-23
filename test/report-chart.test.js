@@ -44,7 +44,7 @@ test('target, highlighting, styles and units', () => {
     assert.throws(() => buildChartDefinition({ ...base, highlight: { top: 0 } }));
     assert.throws(() => buildChartDefinition({ ...base, highlight: { labels: ['missing'] } }));
     assert.equal(buildChartDefinition({ ...base, type: 'barh', target: { value: 2 } }).layout.shapes[0].xref, 'x');
-    assert.equal(buildChartDefinition({ ...base, style: 'slides', title: 'Title' }).layout.title.font.size, 26);
+    assert.equal(buildChartDefinition({ ...base, style: 'slides', title: 'Title' }).layout.title.font.size, 22);
     assert.equal(buildChartDefinition({ ...base, style: 'print' }).layout.paper_bgcolor, '#FFFFFF');
     assert.deepEqual(buildChartDefinition({ ...base, unit: '%' }).data[0].text, ['2%', '2%', null]);
     assert.equal(buildChartDefinition({ type: 'indicator', series: [{ values: [3] }], unit: '₩' }).data[0].number.prefix, '₩');

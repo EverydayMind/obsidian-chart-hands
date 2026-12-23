@@ -274,8 +274,10 @@ test('H8 both precision paths use raw decimals and keep calculated values on the
     for (const large of [false, true]) {
         const raw = large ? [...values, ...Array.from({ length: 24 }, (_, i) => i + 300)] : values;
         const args = { type: 'bar', labels: raw.map((_, i) => 'L' + i), series: [{ values: raw }] };
-        assert.deepEqual(chartDisplay(args)[0].strings, displayGroup(raw).strings);
-        assert.deepEqual(buildChartDefinition(args).data[0].text.slice(0, 3), ['172.4', '117.4', '200.3']);
+        const { strings } = chartDisplay(args)[0];
+        assert.deepEqual(strings, displayGroup(raw).strings);
+        assert.deepEqual(strings.slice(0, 3), ['172.4', '117.4', '200.3']);
+        assert.deepEqual(buildChartDefinition(args).data[0].text, large ? undefined : strings);
         assert.equal(chartFacts(args).series[0].min.display, '117.4');
     }
     const tiny = [0.124, 0.201];

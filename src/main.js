@@ -1338,13 +1338,13 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const provenance = extractProvenance(block.source);
         const { rebuild } = readRebuild(block.source, normalizeAgentPath, locale);
         const notes = [];
-        let editedArgs = args, unit = '';
+        let editedArgs = args, unit = rebuild?.unit ?? '';
         let replacement;
-        if (args.target !== undefined) {
+        const current = typeof definition.layout?.title === 'string' ? definition.layout.title : definition.layout?.title?.text;
+        if (args.target !== undefined || args.style !== undefined && rebuild?.target) {
             const axis = rebuild?.type === 'barh' ? 'xaxis' : 'yaxis';
             const axisTitle = definition.layout?.[axis]?.title;
             const axisUnit = /\(([^()]+)\)$/.exec(typeof axisTitle === 'string' ? axisTitle : axisTitle?.text)?.[1];
-            const current = typeof definition.layout?.title === 'string' ? definition.layout.title : definition.layout?.title?.text;
             const targetText = rebuild?.title_from === 'facts' && /(?:목표 (.+?) (?:대비|미달)|(?:below|vs) target (.+?) ·)/.exec(current);
             const titleUnit = targetText ? parseCell(targetText[1] ?? targetText[2])?.unit : undefined;
             const annotations = definition.layout?.annotations;
@@ -1358,6 +1358,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             replacement = findBuiltTarget(definition, rebuild, units);
             unit = replacement?.unit ?? rebuild?.unit ?? axisUnit ?? titleUnit ?? '';
+        }
+        if (args.target !== undefined) {
             if (!replacement) notes.push(locale === 'ko' ? '옛 목표선이 남아 있을 수 있습니다.' : 'The old target line may still be present.');
             if (args.title === undefined && rebuild?.title_from === 'facts' && rebuild.target && Number.isFinite(args.target?.value)) {
                 const oldFacts = factsFromDefinition(definition, rebuild.target, rebuild, unit).find(fact => fact.trace === (rebuild.target.series ?? 0) + 1);

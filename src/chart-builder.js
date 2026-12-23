@@ -1,6 +1,8 @@
 // Builds a Plotly chart definition for the build_chart agent tool. Pure: no DOM, no Obsidian API.
 import { PALETTE } from './chart-guide.js';
 import { chartDisplay, displayGroup, highlightIndices, joinUnit } from './chart-facts.js';
+import { labelAxis, looksNumeric } from './axis-format.js';
+import { fitRows, fitValueLabels, isKoreanChart, labelHighlighted, showUnit, targetSide, titlePlace, topMargin } from './chart-look.js';
 
 export const CHART_TYPES = [
     'line', 'area', 'bar', 'barh', 'combo', 'scatter', 'bubble',
@@ -489,7 +491,7 @@ const buildLayout = (args, data, clean) => {
     if (!clean) {
         return layout;
     }
-    applyBaseStyle(layout, type, secondary, Boolean(title));
+    applyBaseStyle(layout, type, secondary);
     if (type === 'radar') {
         layout.polar = {
             radialaxis: { visible: true, gridcolor: PALETTE.grid, linecolor: PALETTE.grid },
@@ -512,11 +514,11 @@ const buildLayout = (args, data, clean) => {
     return layout;
 };
 
-function applyBaseStyle(layout, type, secondary, title) {
-    layout.margin = { ...layout.margin, l: 50, r: 30, t: 90, b: 50, autoexpand: true };
+function applyBaseStyle(layout, type, secondary) {
+    layout.margin = { ...layout.margin, l: 50, r: 30, b: 50, autoexpand: true };
     layout.font = { ...layout.font, color: PALETTE.text };
-    if (title) {
-        layout.title.font = { ...layout.title.font, color: PALETTE.title, size: 18 };
+    if (layout.title && typeof layout.title === 'object') {
+        layout.title = { ...layout.title, font: { ...layout.title.font, color: PALETTE.title } };
     }
     if (!NO_AXES.includes(type)) {
         const grid = { automargin: true, showgrid: true, gridcolor: PALETTE.grid, griddash: 'dot', showline: false, zeroline: false };
@@ -536,29 +538,70 @@ function applyBaseStyle(layout, type, secondary, title) {
 const REPORT_STYLES = ['report', 'print', 'slides'];
 function applyReportStyle(layout, style, colors = PRINT_COLORS) {
     layout.font = { ...layout.font, family: '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif', size: style === 'slides' ? 16 : 13 };
-    if (layout.title && typeof layout.title === 'object') {
-        // A left-anchored title gets a small pad so it does not touch the figure edge (static PNGs show the edge).
-        Object.assign(layout.title, { x: 0, xanchor: 'left', pad: { ...layout.title.pad, l: 8 }, font: { ...layout.title.font, color: PALETTE.title, size: style === 'slides' ? 26 : 20 } });
-    }
     if (style === 'print') {
         layout.colorway = colors;
         layout.paper_bgcolor = layout.plot_bgcolor = '#FFFFFF';
     }
 }
 
-function targetParts(target, horizontal, axis, style, unit, locale, printColor = PRINT_COLORS[0]) {
+function applyLabelAxis(layout, data, labels, type, korean, clean) {
+    const numeric = values => values.some(value => value != null && looksNumeric(String(value)));
+    if (['line', 'area', 'bar', 'combo', 'waterfall'].includes(type)) {
+        const settings = labelAxis(labels, { bars: data.some(trace => trace.type === 'bar'), ordered: type === 'waterfall', korean });
+        if (settings && (clean || settings.type === 'category')) Object.assign(layout.xaxis, settings);
+    }
+    else if (type === 'heatmap' || type === 'funnel') {
+        if (type === 'heatmap' && numeric(labels)) layout.xaxis.type = 'category';
+        if (numeric(data[0].y)) layout.yaxis.type = 'category';
+    }
+    else if ((type === 'box' || type === 'violin') && numeric(data.map(trace => trace.name))) {
+        layout.xaxis.type = 'category';
+    }
+    else if (type === 'radar' && numeric(labels)) {
+        layout.polar ??= {};
+        layout.polar.angularaxis = { ...layout.polar.angularaxis, type: 'category' };
+    }
+}
+
+function placeTitle(layout, style) {
+    const { font, ...placement } = titlePlace(style);
+    // A left-anchored title gets a small pad so it does not touch the figure edge (static PNGs show the edge).
+    if (REPORT_STYLES.includes(style)) Object.assign(placement, { x: 0, xanchor: 'left', pad: { ...layout.title.pad, l: 8 } });
+    layout.title = { ...layout.title, ...placement, font: { ...layout.title.font, ...font } };
+}
+
+function applyChartLook(layout, type, style, legendNames) {
+    if (layout.title?.text) placeTitle(layout, style);
+    if (!['treemap', 'sunburst', 'indicator'].includes(type)) {
+        layout.margin = { ...layout.margin, t: topMargin({ title: layout.title?.text, legendNames, style }) };
+    }
+    if (type === 'barh' && layout.legend && legendNames.length > 1) {
+        layout.legend = { ...layout.legend, traceorder: 'reversed' };
+    }
+}
+
+const titleText = title => (typeof title === 'string' ? title : title?.text);
+
+function spaceAxisTitles(layout) {
+    for (const [key, standoff] of [['xaxis', 12], ['yaxis', 10], ['yaxis2', 10]]) {
+        const title = layout[key]?.title, text = titleText(title);
+        if (text) layout[key] = { ...layout[key], title: { ...(typeof title === 'object' ? title : null), text, standoff } };
+    }
+}
+
+function targetParts(target, horizontal, axis, style, unit, locale, side, printColor = PRINT_COLORS[0]) {
     const line = { dash: 'dot', color: style === 'print' ? printColor : PALETTE.highlight };
     const { value, label } = target;
     const shape = horizontal
         ? { type: 'line', xref: 'x', x0: value, x1: value, yref: 'paper', y0: 0, y1: 1, line }
         : { type: 'line', xref: 'paper', x0: 0, x1: 1, yref: axis, y0: value, y1: value, line };
-    const position = horizontal ? { xref: 'x', x: value, yref: 'paper', y: 1 } : { xref: 'paper', x: 1, xanchor: 'right', yref: axis, y: value };
+    const position = horizontal ? { xref: 'x', x: value, yref: 'paper', y: 1 } : { xref: 'paper', x: side === 'left' ? 0 : 1, xanchor: side, yref: axis, y: value };
     const annotation = { ...position, yanchor: 'bottom', showarrow: false, text: label ?? (locale === 'ko' ? '목표' : 'Target') + ' ' + joinUnit(value, unit) };
     return { shape, annotation };
 }
 
-function addTarget(layout, target, horizontal, axis, style, unit, locale) {
-    const { shape, annotation } = targetParts(target, horizontal, axis, style, unit, locale);
+function addTarget(layout, target, horizontal, axis, style, unit, locale, side) {
+    const { shape, annotation } = targetParts(target, horizontal, axis, style, unit, locale, side);
     layout.shapes = [...(layout.shapes || []), shape];
     layout.annotations = [...(layout.annotations || []), annotation];
 }
@@ -572,16 +615,20 @@ export function findBuiltTarget(definition, rebuild, units) {
     const layout = definition.layout;
     if (!rebuild?.target || !Array.isArray(layout?.shapes) || !Array.isArray(layout?.annotations)) return null;
     const shapeIndices = new Set(), annotations = new Map();
+    const horizontal = rebuild.type === 'barh';
+    const axis = definition.data?.[rebuild.target.series ?? 0]?.yaxis ?? 'y';
     for (const [style, color] of [['report', undefined], ['print', PRINT_COLORS[0]], ['print', GRAYS[0]]]) {
-        const { shape } = targetParts(rebuild.target, rebuild.type === 'barh', 'y', style, '', 'en', color);
+        const { shape } = targetParts(rebuild.target, horizontal, axis, style, '', 'en', 'right', color);
         layout.shapes.forEach((part, i) => { if (sameTargetPart(part, shape)) shapeIndices.add(i); });
     }
     for (const unit of units) {
         for (const locale of ['ko', 'en']) {
-            const { annotation } = targetParts(rebuild.target, rebuild.type === 'barh', 'y', 'report', unit, locale);
-            layout.annotations.forEach((part, i) => {
-                if (!annotations.has(i) && sameTargetPart(part, annotation)) annotations.set(i, unit);
-            });
+            for (const side of horizontal ? ['right'] : ['right', 'left']) {
+                const { annotation } = targetParts(rebuild.target, horizontal, axis, 'report', unit, locale, side);
+                layout.annotations.forEach((part, i) => {
+                    if (!annotations.has(i) && sameTargetPart(part, annotation)) annotations.set(i, unit);
+                });
+            }
         }
     }
     if (shapeIndices.size !== 1 || annotations.size !== 1) return null;
@@ -629,6 +676,27 @@ function printTraceColors(data) {
     data.forEach(recolor);
 }
 
+function restyleLabelAxis(data, layout, unit, locale) {
+    if (['type', 'range', 'tickformat', 'dtick', 'tick0', 'tickvals', 'tickmode'].some(key => Object.hasOwn(layout.xaxis, key))) return;
+    if (!data.every(trace => (trace.type === 'bar' && trace.orientation !== 'h'
+        || ['line', 'area'].includes(trace.type)
+        || (trace.type ?? 'scatter') === 'scatter' && (String(trace.mode ?? '').includes('lines') || trace.stackgroup || trace.fill === 'tozeroy'))
+        && Array.isArray(trace.x) && trace.x.every(label => typeof label === 'string'))) return;
+    const labels = data[0].x;
+    if (data.some(trace => trace.x.length !== labels.length || trace.x.some((label, i) => label !== labels[i]))) return;
+    const korean = isKoreanChart({ title: titleText(layout.title), x_title: titleText(layout.xaxis.title), y_title: titleText(layout.yaxis.title), unit, series: data }, locale);
+    applyLabelAxis(layout, data, labels, 'combo', korean, true);
+}
+
+// The names in a legend that sits above the plot; anywhere else it needs no room there.
+function topLegendNames(data, layout) {
+    if (layout.showlegend === false || layout.legend?.orientation !== 'h' || !(layout.legend.y >= 1)) return [];
+    const visible = data.map((trace, i) => ({ trace, i })).filter(({ trace }) => trace.showlegend !== false && trace.visible !== false
+        && !['heatmap', 'treemap', 'sunburst', 'indicator'].includes(trace.type));
+    if (visible.length < 2 && !layout.showlegend && !visible.some(({ trace }) => trace.showlegend || trace.type === 'pie')) return [];
+    return visible.flatMap(({ trace, i }) => trace.type === 'pie' ? trace.labels ?? [] : [trace.name ?? `trace ${i}`]);
+}
+
 // Edit the parsed definition directly. No trace is reconstructed from builder arguments.
 export function restyleChart(definition, args, locale, { replacement, unit = '', previousStyle } = {}) {
     const error = (ko, en) => fail(locale === 'ko' ? ko : en);
@@ -646,16 +714,32 @@ export function restyleChart(definition, args, locale, { replacement, unit = '',
     }
     const horizontalBar = trace => trace.type === 'bar' && trace.orientation === 'h';
     const horizontal = data.every(horizontalBar);
+    const type = horizontal ? 'barh' : types[0];
+    const sideFor = value => targetSide(data, 'y', value, Math.max(...data.map(trace => trace.y?.length ?? 0)), layout.barmode === 'stack');
+    const untitled = !titleText(layout.title);
     if (args.title !== undefined) layout.title = { ...(typeof layout.title === 'object' ? layout.title : null), text: args.title };
     if (args.style !== undefined) {
         if (!REPORT_STYLES.includes(args.style)) error('from_chart의 style은 report, print, slides 중 하나여야 합니다.', 'from_chart style must be report, print or slides.');
-        layout.xaxis ??= {};
-        layout.yaxis ??= {};
+        if (typeof layout.title === 'string') layout.title = { text: layout.title };
+        layout.xaxis = { ...layout.xaxis };
+        layout.yaxis = { ...layout.yaxis };
         const points = data.every(trace => (trace.type ?? 'scatter') === 'scatter' && !String(trace.mode ?? '').includes('lines') && !trace.stackgroup);
-        applyBaseStyle(layout, horizontal ? 'barh' : points ? 'scatter' : 'bar', false, layout.title && typeof layout.title === 'object');
+        applyBaseStyle(layout, horizontal ? 'barh' : points ? 'scatter' : 'bar', false);
         applyReportStyle(layout, args.style, GRAYS);
+        restyleLabelAxis(data, layout, unit, locale);
         if (args.style === 'print') printTraceColors(data);
+        applyChartLook(layout, type, args.style, topLegendNames(data, layout));
+        spaceAxisTitles(layout);
         if (Array.isArray(layout.annotations) && layout.annotations.some(isBuilderCaption)) layout.margin.b = Math.max(layout.margin.b, 90);
+    }
+    const style = args.style ?? previousStyle;
+    if (args.style === undefined && args.title && untitled) {
+        // A chart built without a title has no room for one.
+        const t = topMargin({ title: args.title, legendNames: topLegendNames(data, layout), style });
+        if (layout.margin?.t < t) {
+            layout.margin = { ...layout.margin, t };
+            placeTitle(layout, style);
+        }
     }
     if (args.target !== undefined) {
         const { target } = args;
@@ -665,13 +749,22 @@ export function restyleChart(definition, args, locale, { replacement, unit = '',
             error('target의 값 또는 계열이 잘못되었습니다.', 'Invalid target value or series.');
         }
         const onX = horizontalBar(data[target.series ?? 0]);
-        const { shape, annotation } = targetParts(target, onX, 'y', args.style ?? previousStyle, unit, locale, GRAYS[0]);
+        const side = onX || style === 'plain' ? 'right' : sideFor(target.value);
+        const { shape, annotation } = targetParts(target, onX, 'y', style, unit, locale, side, GRAYS[0]);
         if (replacement) {
             layout.shapes = layout.shapes.map((part, i) => i === replacement.shapeIndex ? shape : part);
             layout.annotations = layout.annotations.map((part, i) => i === replacement.annotationIndex ? annotation : part);
         } else {
             layout.shapes = [...(layout.shapes || []), shape];
             layout.annotations = [...(layout.annotations || []), annotation];
+        }
+    }
+    else if (args.style !== undefined && replacement) {
+        const annotation = layout.annotations[replacement.annotationIndex];
+        if (annotation.xref === 'paper') {
+            const side = sideFor(annotation.y);
+            layout.annotations = layout.annotations.map((part, i) => i === replacement.annotationIndex
+                ? { ...part, x: side === 'left' ? 0 : 1, xanchor: side } : part);
         }
     }
     if (args.caption !== undefined) {
@@ -721,12 +814,18 @@ export const buildChartDefinition = (args, { mode = 'strict', locale = 'ko' } = 
         data[0].text = type === 'heatmap' ? displays.map(entry => entry.strings) : displays[0].strings;
     }
     const layout = buildLayout(args, data, clean);
+    const korean = isKoreanChart(args, locale);
+    applyLabelAxis(layout, data, labels, type, korean, clean);
     if (REPORT_STYLES.includes(args.style)) {
         applyReportStyle(layout, args.style);
         if (args.style === 'print') {
             if (type === 'heatmap') data[0].colorscale = [[0, '#F9FAFB'], [1, '#111827']];
             data.forEach((trace, i) => { if (trace.type === 'bar') trace.marker = { ...trace.marker, color: layout.colorway[i % 5], ...(data.filter(t => t.type === 'bar').length > 1 ? { pattern: { shape: ['', '/', 'x', '.'][i % 4] } } : {}) }; });
         }
+    }
+    if (clean) {
+        const legendNames = !layout.legend ? [] : data[0].type === 'pie' ? labels : data.map(trace => trace.name);
+        applyChartLook(layout, type, args.style, legendNames);
     }
     if (args.unit) {
         const prefix = /^[₩$€£¥]$/.test(args.unit);
@@ -748,7 +847,8 @@ export const buildChartDefinition = (args, { mode = 'strict', locale = 'ko' } = 
     }
     if (args.target && type !== 'indicator') {
         const axis = series[args.target.series ?? 0]?.secondary ? 'y2' : 'y';
-        addTarget(layout, args.target, type === 'barh', axis, args.style, args.unit || '', locale);
+        const side = clean && type !== 'barh' ? targetSide(data, axis, args.target.value, labels.length, args.stacked) : 'right';
+        addTarget(layout, args.target, type === 'barh', axis, args.style, args.unit || '', locale, side);
     }
     if (args.highlight) {
         const highlightColor = args.style === 'print' ? '#111827' : PALETTE.highlight;
@@ -769,6 +869,14 @@ export const buildChartDefinition = (args, { mode = 'strict', locale = 'ko' } = 
             data[i].marker = { ...data[i].marker, color: labels.map((_, n) => chosen.has(n) ? highlightColor : mutedColor) };
         }
     }
+    const definition = { data, layout, config };
+    if (clean) {
+        labelHighlighted(data, args, labels);
+        fitRows(definition, args, type === 'heatmap' ? series.length : labels.length);
+        fitValueLabels(definition, args, labels.length);
+        showUnit(definition, args, korean);
+        spaceAxisTitles(layout);
+    }
     if (args.caption) addCaption(layout, args.caption);
-    return { data, layout, config };
+    return definition;
 };
