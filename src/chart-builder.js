@@ -18,7 +18,8 @@ const SECONDARY_AXIS = ['line', 'area', 'bar', 'combo'];
 const RANGE_SLIDER = ['line', 'area', 'bar', 'combo', 'scatter', 'bubble'];
 const MEASURES = ['relative', 'total', 'absolute'];
 
-const SERIES_COLORS = [PALETTE.primary, PALETTE.series2, PALETTE.series3, PALETTE.highlight, PALETTE.neutral];
+// Neighbours in this order, and the last next to the first (a donut), stay apart for colour-blind readers.
+const SERIES_COLORS = [PALETTE.primary, PALETTE.series2, PALETTE.series3, PALETTE.highlight, PALETTE.neutral, '#D97706', '#BE185D', '#0891B2'];
 const PRINT_COLORS = ['#111827', '#4B5563', '#9CA3AF', '#D1D5DB', '#6B7280'];
 const LINE_DASHES = ['solid', 'dash', 'dot', 'dashdot'];
 const MARKER_SYMBOLS = ['circle', 'square', 'diamond', 'triangle-up'];
@@ -858,8 +859,9 @@ export const buildChartDefinition = (args, { mode = 'strict', locale = 'ko' } = 
             const bars = data.filter(trace => trace.type === 'bar');
             // One bar series: highlight colour vs grey. Several: each series keeps its own colour on the chosen
             // categories and a pale tint of it elsewhere, so the series stay distinguishable.
+            const colors = args.style === 'print' ? PRINT_COLORS : SERIES_COLORS;
             bars.forEach((trace, n) => {
-                const base = bars.length === 1 ? highlightColor : typeof trace.marker?.color === 'string' ? trace.marker.color : (args.style === 'print' ? PRINT_COLORS : SERIES_COLORS)[n % 5];
+                const base = bars.length === 1 ? highlightColor : typeof trace.marker?.color === 'string' ? trace.marker.color : colors[n % colors.length];
                 const faded = bars.length === 1 ? mutedColor : tint(base);
                 trace.marker = { ...trace.marker, color: labels.map((_, i) => chosen.has(i) ? base : faded) };
             });
