@@ -16,7 +16,7 @@ const invalid = () => { throw new Error('Invalid or unsupported static chart dat
 const literal = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').split('$').join('&#36;');
 
 /** Only plain builder inputs, no arbitrary Plotly definition, markup or external sources. */
-export function parseStaticChart(source) {
+export function parseStaticChart(source, { encodeText = true } = {}) {
     if (typeof source !== 'string' || source.length > 200000) return invalid();
     let args;
     try { args = JSON.parse(source); } catch { return invalid(); }
@@ -49,13 +49,15 @@ export function parseStaticChart(source) {
     }
     if (total > 10000) return invalid();
     if (args.series.some(series => series.quantity !== undefined)) Object.defineProperty(args, 'calculatedValues', { value: true });
-    for (const key of ['title', 'x_title', 'y_title', 'y2_title', 'unit', 'caption']) if (args[key] !== undefined) args[key] = literal(args[key]);
-    if (args.target?.label !== undefined) args.target.label = literal(args.target.label);
-    if (args.highlight?.labels) args.highlight.labels = args.highlight.labels.map(literal);
-    for (const key of ['labels', 'parents']) if (args[key] !== undefined) args[key] = args[key].map(literal);
-    for (const series of args.series) {
-        if (series.name !== undefined) series.name = literal(series.name);
-        if (series.text !== undefined) series.text = series.text.map(literal);
+    if (encodeText) {
+        for (const key of ['title', 'x_title', 'y_title', 'y2_title', 'unit', 'caption']) if (args[key] !== undefined) args[key] = literal(args[key]);
+        if (args.target?.label !== undefined) args.target.label = literal(args.target.label);
+        if (args.highlight?.labels) args.highlight.labels = args.highlight.labels.map(literal);
+        for (const key of ['labels', 'parents']) if (args[key] !== undefined) args[key] = args[key].map(literal);
+        for (const series of args.series) {
+            if (series.name !== undefined) series.name = literal(series.name);
+            if (series.text !== undefined) series.text = series.text.map(literal);
+        }
     }
     return buildChartDefinition(args, { mode: strict ? 'strict' : 'legacy' });
 }
