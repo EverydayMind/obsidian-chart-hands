@@ -51,7 +51,7 @@ If the request gives the values, or they are fixed facts such as the number of d
    - what the data shows (quote the numbers from the fact list as they are)
    - possible causes (only when the notes or data give evidence; say where)
    - what still needs checking
-   For a document that will be exported to HWPX, insert the result's `staticBlock` instead of `reportSnippet` (a plotly block in the same note can block the export). Use the note name and folder the user asked for, and end the file name with `.md`. Write to the note through the editing tools and their approval step. Showing a block in the chat is not the same as writing it into the note.
+   For a document that will be exported to HWPX, insert the result's `staticBlock` instead of `reportSnippet` (it is short and easy to copy exactly). Leave plotly blocks that are already in the note as they are and check with `check_export` that they become images. Use the note name and folder the user asked for, and end the file name with `.md`. Write to the note through the editing tools and their approval step. Showing a block in the chat is not the same as writing it into the note.
 
 ## Existing charts
 

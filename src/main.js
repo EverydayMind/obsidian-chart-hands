@@ -10,6 +10,7 @@ import { unitCheckLines } from './unit-check.js';
 import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
+import { BLOCK_IMAGE_API, createBlockImageApi } from './block-image.js';
 import { captionIndices, captionPlacer, placeCaptions } from './caption-placement.js';
 import { titlePlacer } from './title-placement.js';
 import { droppedLabelAxes } from './label-guard.js';
@@ -2006,6 +2007,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     : `Next: if the user asked for the chart in a note, insert ${snippet} into that note with an edit tool; a chart shown only in the reply is not saved.`;
         };
         const staticUse = snippet => `renders in notes too; put it in place of ${snippet} in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX`;
+        const missingStaticLine = snippet => locale === 'ko'
+            ? `staticBlock을 만들지 못했습니다(${staticBlockMissing === 'too_long' ? 'JSON이 2,000자를 넘음' : '지원하지 않는 입력'}). HWPX로 내보낼 노트에는 ${snippet}을 넣고 check_export로 그림이 되는지 확인하세요. PPTX의 create_deck에 쓰려면 ${staticBlockMissing === 'too_long' ? `${reduce} 줄여` : '지원하는 입력으로'} 다시 만드세요.`
+            : `Could not make staticBlock (${staticBlockMissing === 'too_long' ? 'JSON exceeds 2,000 characters' : 'unsupported input'}). Insert ${snippet} in the note for HWPX and run check_export to see if it can be drawn as an image. For PPTX create_deck, ${staticBlockMissing === 'too_long' ? `reduce ${reduceEn} and build again` : 'build again with supported input'}.`;
         const filledKeys = ['analysis.type', 'type', 'series'].filter(key => Object.hasOwn(filled, key));
         let fillLine;
         if (filled.type || filled['analysis.type']) {
@@ -2038,21 +2042,19 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             ...(rankNote ? [rankNote] : []),
             ...(normalizedArgs?.includes('source.x → source.labels') ? [locale === 'ko' ? 'source.x 요청 → source.labels 적용 (범주 열 별칭).' : 'source.x requested → source.labels applied (category column alias).'] : []),
             ...(ignoredArgs.length ? [`${locale === 'ko' ? '쓰이지 않아 무시한 인자' : 'Ignored unused arguments'}: ${ignoredArgs.join(', ')}`] : []),
-            ...(staticBlock
-                ? [locale === 'ko'
-                    ? 'staticBlock도 노트에서 차트로 그려집니다. HWPX Exporter의 에이전트 내보내기(export_note)는 plotly 블록을 차트로 담지 못하고(캡처 설정에 따라 거절하거나 코드로 남김) staticBlock은 그림으로 담습니다. PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.'
-                    : 'staticBlock also renders as a chart in notes. HWPX Exporter\'s agent export (export_note) cannot carry a plotly block as a chart (depending on capture settings it refuses the note or keeps the block as code); it renders staticBlock as an image. For PPTX, create_deck takes staticBlock as slides[].chart.']
-                : [locale === 'ko'
-                    ? `HWPX·PPTX로 내보낼 때만 정적 블록이 필요합니다: ${staticBlockMissing === 'too_long' ? `JSON이 2,000자를 넘습니다. ${reduce} 줄이세요.` : '지원하지 않는 입력입니다.'}`
-                    : `A static block is needed only for HWPX/PPTX export: ${staticBlockMissing === 'too_long' ? `JSON exceeds 2,000 characters; reduce ${reduceEn}.` : 'unsupported input.'}`]),
-            ...lines
         ];
+        const exportLine = snippet => staticBlock
+            ? locale === 'ko'
+                ? 'staticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.'
+                : 'staticBlock also renders as a chart in notes. In a note that will be exported to HWPX insert staticBlock: it is short and easy to copy exactly. HWPX Exporter also draws plotly blocks as images (check_export tells which). For PPTX, create_deck takes staticBlock as slides[].chart.'
+            : missingStaticLine(snippet);
+        const resultText = snippet => [...textLines, exportLine(snippet), ...lines, nextStep(snippet)].join('\n');
         let block = `\`\`\`plotly\n${yaml}\n\`\`\``;
         const sourcePrefix = locale === 'ko' ? '자료: ' : 'Source: ';
         const caption = source ? args.caption ?? args.sourceCaption : undefined;
         const reportSnippet = [block, ...(lines.length ? [lines.map(line => `- ${line}`).join('\n')] : []), ...(caption ? [caption.startsWith(sourcePrefix) ? caption : `${sourcePrefix}${caption}`] : [])].join('\n\n');
         const result = {
-            content: [{ type: 'text', text: [...textLines, nextStep('reportSnippet')].join('\n') }],
+            content: [{ type: 'text', text: resultText('reportSnippet') }],
             structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { staticBlock, staticBlockUse: staticUse('reportSnippet') } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(appliedArgs.length ? { normalizedArgs: appliedArgs } : {}), ...(Object.keys(filled).length ? { filled } : {}), ...(source ? { source } : {}), ...(source?.labelPrefix ? { labelPrefix: source.labelPrefix } : {}), facts, ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
             ...(source ? { _meta: { 'dev.agentinterop/resource': { path: source.path } } } : {})
         };
@@ -2064,7 +2066,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         }
         if (resultLength(result.content, result.structuredContent) > DATA_RESULT_CHARS) {
             if (source?.analysis?.type === 'pivot') throw new AgentToolError('RESULT_TOO_LARGE', pivotSizeError('source.analysis.filter', locale), true);
-            result.content[0].text = [...textLines, nextStep('block')].join('\n');
+            result.content[0].text = resultText('block');
             if (staticBlock) result.structuredContent.staticBlockUse = staticUse('block');
             delete result.structuredContent.reportSnippet;
             Object.assign(result.structuredContent, { block, snippetOmitted: 'too_long' });
@@ -2359,6 +2361,24 @@ class ChartHandsPlugin extends obsidian.Plugin {
                     }
                 }
             }), configurable: true, enumerable: false, writable: false });
+            const blockImage = createBlockImageApi({
+                parseChartYaml, parseStaticChart, getLocale,
+                document: typeof document === 'undefined' ? undefined : document, loadPlotly: () => loadPlotly(this)
+            });
+            Object.defineProperty(this, BLOCK_IMAGE_API, { value: Object.freeze({
+                ...blockImage,
+                render: async (language, source, signal) => {
+                    this.abortController ??= new AbortController();
+                    if (this.unloaded) this.abortController.abort();
+                    const linked = linkSignals(signal ? [signal, this.abortController.signal] : [this.abortController.signal]);
+                    try {
+                        return await blockImage.render(language, source, linked.signal);
+                    }
+                    finally {
+                        linked.dispose();
+                    }
+                }
+            }), configurable: true, enumerable: false, writable: false });
             this.app.workspace.onLayoutReady(() => {
                 if (!this.unloaded) {
                     rememberActive();
@@ -2431,6 +2451,7 @@ ${error.message}`, 8000);
         }
         delete this[AGENT_CAPABILITY_PROVIDER];
         delete this[STATIC_CHART_API];
+        delete this[BLOCK_IMAGE_API];
         this.app.workspace.trigger(PROVIDERS_CHANGED_EVENT);
         if (this.renderChildren) releaseRenderChildren(this.renderChildren);
         liveCharts.forEach(ref => {

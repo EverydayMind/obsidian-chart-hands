@@ -230,6 +230,36 @@ test('every authored Korean source literal is exercised by the Korean output fix
     for (const column of ['수출_억달러', '제품']) {
         await call('build_chart', { type: 'bar', source: { path: 'unit.csv', labels: '월' }, series: [{ column, name: 'Exports' }] });
     }
+    // Chart blocks as images: every refusal of the source, and a drawing that fails.
+    const { createBlockImageApi } = await import('../src/block-image.js');
+    const { parseStaticChart } = await import('../src/static-chart.js');
+    const { parse } = require('yaml');
+    const imageApi = ({ plotly = {}, timers = { setTimeout, clearTimeout }, parseChartYaml = parse } = {}) => createBlockImageApi({
+        parseChartYaml, parseStaticChart, getLocale: () => 'ko',
+        document: { body: { appendChild() {} }, createElement: () => ({ style: {}, remove() {} }), defaultView: { ...timers, atob } },
+        loadPlotly: () => ({ newPlot() {}, purge() {}, ...plotly })
+    });
+    const chartJson = (data, extra = {}) => JSON.stringify({ data, ...extra });
+    const nested = Array.from({ length: 25 }).reduce(value => [value], 1);
+    const aliases = Array.from({ length: 6 }).reduce(value => Array(10).fill(value), 1);
+    for (const [language, source] of [
+        ['plotly', chartJson([{ y: [1] }], { frames: [] })], ['plotly', 'data: ['], ['plotly', '[]'], ['plotly', chartJson([])], ['plotly', chartJson([1])],
+        ['plotly', chartJson([{ type: 'scattergl', y: [1] }])], ['plotly', chartJson([{ y: nested }])],
+        ['plotly', chartJson([{ y: [1] }], { layout: { annotations: Array(201).fill({ text: 'a' }) } })],
+        ['plotly', chartJson([{ y: Array(10001).fill(1) }])], ['mermaid', ''], ['plotly', 'x'.repeat(200001)], ['chart-hands-static', '{}']
+    ]) {
+        const checked = imageApi().check(language, source);
+        assert.equal(checked.ok, false, source.slice(0, 60));
+        collect(checked);
+    }
+    collect(imageApi({ parseChartYaml: () => ({ data: [{ y: [() => 1] }] }) }).check('plotly', ''));
+    collect(imageApi({ parseChartYaml: () => ({ data: [{ y: [1] }], config: { aliases } }) }).check('plotly', ''));
+    const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    const huge = `data:image/png;base64,${Buffer.concat([signature, Buffer.alloc(8 * 1024 * 1024)]).toString('base64')}`;
+    for (const options of [
+        { plotly: { toImage: () => 'data:,' } }, { plotly: { toImage: () => huge } },
+        { plotly: { newPlot: () => new Promise(() => {}) }, timers: { setTimeout: callback => { setImmediate(callback); return 0; }, clearTimeout() {} } }
+    ]) await assert.rejects(imageApi(options).render('plotly', chartJson([{ y: [1] }])), error => { strings.push(error.message); return true; });
     const dir = path.join(__dirname, '..', 'src');
     const missing = [];
     for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js'))) {

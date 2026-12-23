@@ -95,7 +95,9 @@ test('W2 emitted bar and barh arguments build percentage charts and explain the 
             assert.equal(JSON.parse(json).unit, '%');
         } else {
             assert.equal(built.structuredContent.staticBlockMissing, 'too_long');
-            assert.match(message(built), /JSON exceeds 2,000 characters; reduce source\.analysis\.filter/);
+            assert.match(message(built), /JSON exceeds 2,000 characters/);
+            assert.match(message(built), /run check_export/);
+            assert.match(message(built), /For PPTX create_deck, reduce source\.analysis\.filter/);
         }
     }
 });

@@ -323,7 +323,7 @@ test('K10 rejects both oversized forms with the applicable limit and true merged
     const lines = factLines(facts);
     const content = [{ type: 'text', text: [
         'Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.',
-        'HWPX·PPTX로 내보낼 때만 정적 블록이 필요합니다: JSON이 2,000자를 넘습니다. labels·series 값 개수를 줄이세요.',
+        'staticBlock을 만들지 못했습니다(JSON이 2,000자를 넘음). HWPX로 내보낼 노트에는 block을 넣고 check_export로 그림이 되는지 확인하세요. PPTX의 create_deck에 쓰려면 labels·series 값 개수를 줄여 다시 만드세요.',
         ...lines,
         '다음 단계: 노트에 넣으라는 요청이면 편집 도구로 block을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다.',
         block

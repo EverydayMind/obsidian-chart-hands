@@ -452,11 +452,11 @@ test('build_chart offers a data-only static block for compatible report inputs',
     const result = await provider.callTool('build_chart', args);
     assert.match(result.structuredContent.staticBlock, /^```chart-hands-static\n/);
     assert.equal(result.structuredContent.staticBlockUse, 'renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX');
-    assert.ok(text(result).split('\n').includes("staticBlock also renders as a chart in notes. HWPX Exporter's agent export (export_note) cannot carry a plotly block as a chart (depending on capture settings it refuses the note or keeps the block as code); it renders staticBlock as an image. For PPTX, create_deck takes staticBlock as slides[].chart."));
+    assert.ok(text(result).split('\n').includes('staticBlock also renders as a chart in notes. In a note that will be exported to HWPX insert staticBlock: it is short and easy to copy exactly. HWPX Exporter also draws plotly blocks as images (check_export tells which). For PPTX, create_deck takes staticBlock as slides[].chart.'));
     assert.ok(text(result).endsWith('Next: if the user asked for the chart in a note, insert it into that note with an edit tool: staticBlock if that note will be exported to HWPX, otherwise reportSnippet. A chart shown only in the reply is not saved.'));
     const koResult = await provide('', 'ko').callTool('build_chart', args);
     assert.equal(koResult.structuredContent.staticBlockUse, 'renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX');
-    assert.ok(text(koResult).split('\n').includes('staticBlock도 노트에서 차트로 그려집니다. HWPX Exporter의 에이전트 내보내기(export_note)는 plotly 블록을 차트로 담지 못하고(캡처 설정에 따라 거절하거나 코드로 남김) staticBlock은 그림으로 담습니다. PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.'));
+    assert.ok(text(koResult).split('\n').includes('staticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.'));
     assert.ok(text(koResult).endsWith('다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다.'));
     const source = result.structuredContent.staticBlock.split('\n')[1];
     assert.deepEqual(JSON.parse(source), args);

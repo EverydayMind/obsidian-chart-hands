@@ -1,6 +1,5 @@
 import { buildChartDefinition, CHART_TYPES } from './chart-builder.js';
-import { captionIndices, placeCaptions } from './caption-placement.js';
-import { titlePlacer } from './title-placement.js';
+import { drawChart } from './block-image.js';
 
 // A distinct internal API for frozen report inputs, not the Markdown renderer.
 export const STATIC_CHART_API = Symbol.for('dev.chart-hands.static-chart-v1');
@@ -61,86 +60,18 @@ export function parseStaticChart(source) {
     return buildChartDefinition(args, { mode: strict ? 'strict' : 'legacy' });
 }
 
-/** Keep the caller responsive even if Plotly or its loader never settles. */
-function waitFor(promise, signal, deadline, timers) {
-    return new Promise((resolve, reject) => {
-        let done = false;
-        const finish = (callback, value) => {
-            if (done) return;
-            done = true; timers.clearTimeout(timer); signal?.removeEventListener('abort', aborted); callback(value);
-        };
-        const aborted = () => finish(reject, signal.reason ?? new Error('Chart rendering cancelled.'));
-        const timer = timers.setTimeout(() => finish(reject, new Error('Static chart rendering timed out.')), Math.max(0, deadline - Date.now()));
-        signal?.addEventListener('abort', aborted, { once: true });
-        if (signal?.aborted) aborted();
-        Promise.resolve(promise).then(value => finish(resolve, value), error => finish(reject, error));
-    });
-}
-
 /** Produces PNG bytes in memory only; caller is responsible for source binding and approval. */
 export async function renderStaticChart(source, { document, loadPlotly, signal, timeoutMs = 30000 }) {
     const definition = parseStaticChart(source);
-    const placeTitle = titlePlacer(definition.layout);
     if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error('Invalid static chart timeout.');
-    const deadline = Date.now() + timeoutMs;
-    const timers = document.defaultView;
-    if (!timers) throw new Error('Static chart requires a window.');
-    const assertLive = () => {
-        signal?.throwIfAborted();
-        if (Date.now() >= deadline) throw new Error('Static chart rendering timed out.');
-    };
-    assertLive();
-    const plotly = await waitFor(loadPlotly(), signal, deadline, timers);
-    assertLive();
-    const container = document.createElement('div');
-    Object.assign(container.style, { position: 'fixed', left: '-10000px', top: '0', width: '700px', height: '420px', pointerEvents: 'none' });
-    document.body.appendChild(container);
-    const purge = () => { try { plotly.purge(container); } catch { /* Plotly may not have finished initializing. */ } };
-    const waitForStage = async operation => {
-        let pending = true;
-        const tracked = Promise.resolve(operation).then(value => { pending = false; return value; }, error => { pending = false; throw error; });
-        try { return await waitFor(tracked, signal, deadline, timers); }
-        catch (error) {
-            // A timed-out Plotly operation may still initialize resources later.
-            // Clean up again after it settles, without awaiting or retrying it.
-            if (pending) void tracked.then(purge, purge);
-            throw error;
-        }
-    };
-    try {
-        const layout = { ...definition.layout, width: 700, height: 420 };
-        if (layout.xaxis && typeof layout.xaxis === 'object' && Object.hasOwn(layout.xaxis, 'rangeslider')) {
-            layout.xaxis = { ...layout.xaxis };
-            delete layout.xaxis.rangeslider;
-        }
-        await waitForStage(plotly.newPlot(container, definition.data, layout, { staticPlot: true, responsive: false, displayModeBar: false, showSendToCloud: false }));
-        assertLive();
-        const indices = captionIndices(definition.layout);
-        if (typeof plotly.relayout === 'function' && container._fullLayout && typeof container.querySelector === 'function') {
-            try {
-                const isLive = () => {
-                    assertLive();
-                    return true;
-                };
-                await waitForStage(placeTitle(plotly, container, isLive));
-                await waitForStage(placeCaptions(plotly, container, indices, isLive));
-            }
-            catch (error) {
-                assertLive();
-                console.error(error);
-            }
-            assertLive();
-        }
-        const url = await waitForStage(plotly.toImage(container, { format: 'png', width: 700, height: 420, scale: 10 / 7 }));
-        assertLive();
-        if (typeof url !== 'string' || !url.startsWith('data:image/png;base64,') || url.length > 12_000_000) throw new Error('Invalid chart image.');
-        const binary = document.defaultView.atob(url.slice(22));
-        assertLive();
-        const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
-        assertLive();
-        if (bytes.length < 8 || [137, 80, 78, 71, 13, 10, 26, 10].some((value, index) => bytes[index] !== value)) throw new Error('Invalid chart image.');
-        return { bytes, width: 1000, height: 600 };
-    } finally {
-        try { purge(); } finally { container.remove(); }
+    const layout = { ...definition.layout, width: 700, height: 420 };
+    if (layout.xaxis && typeof layout.xaxis === 'object' && Object.hasOwn(layout.xaxis, 'rangeslider')) {
+        layout.xaxis = { ...layout.xaxis };
+        delete layout.xaxis.rangeslider;
     }
+    const bytes = await drawChart(definition, {
+        document, loadPlotly, signal, timeoutMs, layout, width: 700, height: 420, scale: 10 / 7, urlLimit: 12_000_000,
+        config: { staticPlot: true, responsive: false, displayModeBar: false, showSendToCloud: false }
+    });
+    return { bytes, width: 1000, height: 600 };
 }
