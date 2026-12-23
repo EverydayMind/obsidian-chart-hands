@@ -1311,9 +1311,10 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     if (sourceLabels && !points) resolved.labels = sourceLabels;
     if (needsLabels) checkDuplicateLabels(resolved.labels, locale);
     const x = points ? column(xIndex, true) : undefined;
+    const normalize = (s, max) => { const v = String(s).replace(/\p{Cc}/gu, ' '); return v.length > max ? `${v.slice(0, max - 1)}…` : v; };
     resolved.series = args.series.map(({ column: name, sizeColumn, ...rest }, i) => {
         const { value, size } = seriesIndexes[i];
-        return { ...rest, values: column(value, true), ...(points ? { x } : {}), ...(size !== undefined ? { size: column(size, true) } : {}), ...(points && sourceLabels && rest.text === undefined ? { text: sourceLabels.map(label) } : {}) };
+        return { ...rest, ...(args.series.length > 1 && rest.name === undefined ? { name: normalize(name, 100) } : {}), values: column(value, true), ...(points ? { x } : {}), ...(size !== undefined ? { size: column(size, true) } : {}), ...(points && sourceLabels && rest.text === undefined ? { text: sourceLabels.map(label) } : {}) };
     });
     const seriesUnits = args.series.map(s => units[s.column] || '');
     for (const secondary of [false, true]) {
@@ -1322,13 +1323,21 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     }
     if (args.unit !== undefined) for (const s of args.series) if (units[s.column] && units[s.column] !== args.unit) fail(`unit "${args.unit}"이 열 ${s.column}의 단위 "${units[s.column]}"과 다릅니다. 표시 단위만 바꾸는 환산은 하지 않습니다.`, `unit "${args.unit}" differs from column ${s.column} unit "${units[s.column]}"; units are not converted.`);
     if (args.unit === undefined && new Set(seriesUnits).size === 1 && seriesUnits[0]) resolved.unit = seriesUnits[0];
-    const normalize = (s, max) => { const v = String(s).replace(/\p{Cc}/gu, ' '); return v.length > max ? `${v.slice(0, max - 1)}…` : v; };
-    const axisTitle = s => normalize(withAxisUnit(s.column, units[s.column], locale), 100);
+    const axisTitle = entries => {
+        const first = entries[0];
+        if (entries.length === 1 || points) return normalize(withAxisUnit(first.column, units[first.column], locale), 100);
+        const suffixes = entries.map(s => s.column.includes('_') ? s.column.slice(s.column.lastIndexOf('_') + 1) : '');
+        // A shared ending such as "_2026" or "_Q3" is a period, not a unit.
+        const shared = suffixes[0] && suffixes.every(s => s === suffixes[0]) && !/^(?:\d|[QW]\d)/i.test(suffixes[0]) ? suffixes[0] : '';
+        const unit = units[first.column] || shared;
+        return normalize(withAxisUnit(locale === 'ko' ? '값' : 'Value', unit, locale), 100);
+    };
     if (!['pie', 'donut', 'treemap', 'sunburst', 'radar', 'indicator', 'funnel', 'heatmap'].includes(args.type)) {
         const key = ['barh', 'histogram'].includes(args.type) ? 'x_title' : 'y_title';
-        if (!resolved[key]) resolved[key] = axisTitle(args.series.find(s => !s.secondary) || args.series[0]);
-        const secondary = args.series.find(s => s.secondary);
-        if (secondary && !resolved.y2_title) resolved.y2_title = axisTitle(secondary);
+        const primary = args.series.filter(s => !s.secondary);
+        if (!resolved[key]) resolved[key] = axisTitle(primary.length ? primary : [args.series[0]]);
+        const secondary = args.series.filter(s => s.secondary);
+        if (secondary.length && !resolved.y2_title) resolved.y2_title = axisTitle(secondary);
         if (['scatter', 'bubble'].includes(args.type) && !resolved.x_title) resolved.x_title = normalize(withAxisUnit(source.x, units[source.x], locale), 100);
     }
     const filter = source.filter?.length ? source.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ') : '';

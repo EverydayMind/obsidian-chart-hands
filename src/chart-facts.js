@@ -441,9 +441,9 @@ export function factLines(facts, locale = 'ko') {
         const rank = rankLine(facts, ko, number);
         lines.push(scoped(`${ko ? `실제 강조 ${count}` : `${count} highlighted`}: ${rank ?? facts.highlighted.slice(0, 3).join(', ')}`));
     }
-    if (series?.change?.display) lines.push(scoped(`${series.change.from}→${series.change.to} ${series.change.display}`));
     // With several series these lines describe one of them (the target, else the first): name it as a heatmap names its row.
     const seriesName = facts.series?.length > 1 && series?.name ? `${series.name} · ` : '';
+    if (series?.change?.display) lines.push(scoped(`${seriesName}${series.change.from}→${series.change.to} ${series.change.display}`));
     for (const [key, label] of [['max', ko ? '최댓값' : 'Maximum'], ['min', ko ? '최솟값' : 'Minimum']]) {
         const item = series?.[key] ?? facts[key];
         if (item && typeof item === 'object') lines.push(scoped(`${label}: ${item.row ? `${item.row} · ` : seriesName}${item.label} ${item.display}`));

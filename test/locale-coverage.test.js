@@ -285,6 +285,18 @@ test('every authored Korean source literal is exercised by the Korean output fix
         assert.fail('Expected an ambiguous column error');
     }
     catch (error) { strings.push(error.message); }
+    files['axis-matrix.csv'] = 'date,item,value\n2026-01-05,A,1\n2026-01-05,B,2\n2026-01-12,A,3\n2026-01-12,B,4';
+    files['axis-wide.csv'] = 'name,a,b,c\nA,1,2,3\nB,4,5,6';
+    files['axis-scatter.csv'] = 'name,x,y,size\nA,1,2,-1\nB,2,3,2\nC,3,4,3';
+    files['axis-leading.csv'] = 'name,value\n001,1\n002,\n003,3';
+    for (const args of [
+        { path: 'axis-matrix.csv', goal: 'matrix', values: ['value'] },
+        { path: 'axis-wide.csv', goal: 'matrix' },
+        { path: 'axis-scatter.csv', goal: 'relationship', values: ['x', 'y', 'size'] },
+        { path: 'axis-leading.csv', goal: 'comparison' },
+        { path: 'percent.csv', goal: 'comparison', values: ['value'] },
+        { path: 'axis-wide.csv', goal: 'summary', values: ['a'] }
+    ]) await call('suggest_chart', args);
     const dir = path.join(__dirname, '..', 'src');
     const missing = [];
     for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js'))) {

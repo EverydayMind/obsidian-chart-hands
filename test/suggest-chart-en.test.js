@@ -329,7 +329,7 @@ test('E7 & E8 edge cases: month-name period role, compare without period caution
     const noPeriodEn = (await pEn.callTool('suggest_chart', { path: 'dept.csv', goal: 'compare' })).structuredContent;
     assert.ok(noPeriodEn.candidates[0].cautions.includes('Period column year is present, so the aggregate combines periods (mean). Pass period to compare periods.'));
     const noPeriodKo = (await pKo.callTool('suggest_chart', { path: 'dept.csv', goal: 'compare' })).structuredContent;
-    assert.ok(noPeriodKo.candidates[0].cautions.includes('기간 열 year이 있어 집계가 여러 기간을 합칩니다(mean). 기간별로 비교하려면 period를 주세요.'));
+    assert.ok(noPeriodKo.candidates[0].cautions.includes('기간 열(year)이 있어 집계가 여러 기간을 합칩니다(mean). 기간별로 비교하려면 period를 주세요.'));
 
     // E8 with explicit args.period and long category names -> barh + sum + valid build_chart
     const longRes = (await pEn.callTool('suggest_chart', {

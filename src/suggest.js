@@ -1073,10 +1073,14 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
     let effectiveFilter = args.filter ? [...args.filter] : undefined;
     let filteredDataset = baseFilteredDataset;
     let inferredFilter;
-    if (parsed.inferredFilter.length && !parsed.confirm.length) {
-        const combined = [...(args.filter ?? []), ...parsed.inferredFilter].slice(0, 4);
-        const included = parsed.inferredFilter.slice(0, Math.max(0, 4 - (args.filter?.length ?? 0)));
-        const excluded = parsed.inferredFilter.slice(included.length);
+    const uniqueInferred = [];
+    for (const condition of parsed.inferredFilter) {
+        if (![...(args.filter ?? []), ...uniqueInferred].some(existing => existing.column === condition.column && existing.op === condition.op && existing.value === condition.value)) uniqueInferred.push(condition);
+    }
+    if (uniqueInferred.length && !parsed.confirm.length) {
+        const combined = [...(args.filter ?? []), ...uniqueInferred].slice(0, 4);
+        const included = uniqueInferred.slice(0, Math.max(0, 4 - (args.filter?.length ?? 0)));
+        const excluded = uniqueInferred.slice(included.length);
         const reselected = selectRows(dataset, combined, locale, 'filter');
         inferredFilter = {
             applied: reselected.length ? included : [],
@@ -1229,13 +1233,13 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         if (summaryCaution) localCautions.push(summaryCaution);
         if (labelCol?.facts.leadingZeros) {
             localCautions.push(t(locale,
-                `열 ${labelCol.name}에 앞자리 0이 있어 범주로 분류했습니다.`,
+                `열(${labelCol.name})에 앞자리 0이 있어 범주로 분류했습니다.`,
                 `Column ${labelCol.name} has leading zeros and was classified as a category.`));
         }
         for (const vc of valueCols) {
             if (vc.missingRows > 0) {
                 localCautions.push(t(locale,
-                    `열 ${vc.name}에 결측이 ${vc.missingRows}행 있습니다.`,
+                    `열(${vc.name})에 결측이 ${vc.missingRows}행 있습니다.`,
                     `Column ${vc.name} has ${vc.missingRows} missing row(s).`));
             }
         }
@@ -1293,7 +1297,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                 ...(hint.gauge ? { gauge: true } : {}),
                 style
             }, 'indicator', 1);
-            addCandidate('indicator', t(locale, `${vc.name}의 요약 지표를 게이지로 보여줍니다.`, `Shows the summary indicator for ${vc.name} as a gauge.`), build);
+            addCandidate('indicator', t(locale, `열(${vc.name})의 요약 지표를 게이지로 보여줍니다.`, `Shows the summary indicator for ${vc.name} as a gauge.`), build);
             return { labelCol, valueCols, candidates: localCandidates, needs: localNeeds, cautions: localCautions, notes: localNotes, referenceCandidates: localRefCandidates };
         }
 
@@ -1325,7 +1329,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
             if (!labelCol) {
                 if (mixedYearCols.length) {
                     localCautions.push(t(locale,
-                        `기간 열 ${mixedYearCols[0].name}에 연도가 있는 값과 없는 값이 섞여 있어 자동 후보에서 뺐습니다.`,
+                        `기간 열(${mixedYearCols[0].name})에 연도가 있는 값과 없는 값이 섞여 있어 자동 후보에서 뺐습니다.`,
                         `Period column ${mixedYearCols[0].name} mixes values with and without a year and was excluded from automatic candidates.`));
                 }
                 localNeeds.push('label');
@@ -1493,7 +1497,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                             }
                             const periodCaution = comparePeriodCols.length && !hasAppliedPeriod
                                 ? [t(locale,
-                                    `기간 열 ${comparePeriodCols[0].name}이 있어 집계가 여러 기간을 합칩니다(${fn}). 기간별로 비교하려면 period를 주세요.`,
+                                    `기간 열(${comparePeriodCols[0].name})이 있어 집계가 여러 기간을 합칩니다(${fn}). 기간별로 비교하려면 period를 주세요.`,
                                     `Period column ${comparePeriodCols[0].name} is present, so the aggregate combines periods (${fn}). Pass period to compare periods.`)]
                                 : [];
                             const makeBuild = (type, sort) => attachExtras({
@@ -1733,9 +1737,9 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                     const hasNegSize = sizeCol.facts.parsed.some(v => v !== null && v < 0);
                     if (hasNegSize) {
                         const negCaution = t(locale,
-                            `크기 열 ${sizeCol.name}에 음수가 있어 bubble을 제외하고 scatter만 추천합니다.`,
+                            `크기 열(${sizeCol.name})에 음수가 있어 bubble을 제외하고 scatter만 추천합니다.`,
                             `Size column ${sizeCol.name} has negative values; excluding bubble and recommending scatter only.`);
-                        addCandidate('scatter', t(locale, `${xCol.name}과 ${yCol.name}의 관계를 산점도로 보여줍니다.`, `Plots the relationship between ${xCol.name} and ${yCol.name}.`), {
+                        addCandidate('scatter', t(locale, `${xCol.name}·${yCol.name}의 관계를 산점도로 보여줍니다.`, `Plots the relationship between ${xCol.name} and ${yCol.name}.`), {
                             type: 'scatter',
                             source: rawSource(pointExtra),
                             series: [{ column: yCol.name }],
@@ -1750,7 +1754,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                         });
                     }
                 } else {
-                    addCandidate('scatter', t(locale, `${xCol.name}과 ${yCol.name}의 관계를 산점도로 보여줍니다.`, `Shows the relationship between ${xCol.name} and ${yCol.name}.`), {
+                    addCandidate('scatter', t(locale, `${xCol.name}·${yCol.name}의 관계를 산점도로 보여줍니다.`, `Shows the relationship between ${xCol.name} and ${yCol.name}.`), {
                         type: 'scatter',
                         source: rawSource(pointExtra),
                         series: [{ column: yCol.name }],
@@ -1892,7 +1896,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                 if (!pCol) {
                     if (mixedYearCols.length) {
                         localCautions.push(t(locale,
-                            `기간 열 ${mixedYearCols[0].name}에 연도가 있는 값과 없는 값이 섞여 있어 자동 후보에서 뺐습니다.`,
+                            `기간 열(${mixedYearCols[0].name})에 연도가 있는 값과 없는 값이 섞여 있어 자동 후보에서 뺐습니다.`,
                             `Period column ${mixedYearCols[0].name} mixes values with and without a year and was excluded from automatic candidates.`));
                     }
                     if (periodCols.length > 1) {
@@ -2003,11 +2007,29 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                 ...mentionedPeriodCols,
                 ...mentionedCategoryCols
             ].filter((c, i, arr) => arr.findIndex(x => x.name === c.name) === i);
-            const fallbackAxes = axisCandidates.length >= 2
-                ? axisCandidates.slice(0, 2)
-                : (valueCols.length === 1 && (periodCols.length + categoryCols.length) >= 2 && rowCount > (periodCols[0]?.distinct ?? categoryCols[0]?.distinct ?? 0))
-                    ? [...periodCols, ...categoryCols].slice(0, 2)
-                    : [];
+            const fallbackAxes = [];
+            const oneToOne = (a, b) => {
+                const ai = filteredDataset.headers.indexOf(a.name), bi = filteredDataset.headers.indexOf(b.name);
+                const forward = new Map(), reverse = new Map();
+                for (const row of filteredDataset.rows) {
+                    if ((forward.has(row[ai]) && forward.get(row[ai]) !== row[bi]) || (reverse.has(row[bi]) && reverse.get(row[bi]) !== row[ai])) return false;
+                    forward.set(row[ai], row[bi]);
+                    reverse.set(row[bi], row[ai]);
+                }
+                return true;
+            };
+            const take = candidates => {
+                for (const col of candidates) {
+                    if (fallbackAxes.length === 2) break;
+                    if (!fallbackAxes.some(axis => axis.name === col.name || oneToOne(axis, col))) fallbackAxes.push(col);
+                }
+            };
+            take(axisCandidates);
+            if (valueCols.length === 1 && (periodCols.length + categoryCols.length) >= 2 && rowCount > (periodCols[0]?.distinct ?? categoryCols[0]?.distinct ?? 0)) {
+                if (!fallbackAxes.length) take([...periodCols, ...categoryCols].slice(0, 1));
+                const remaining = fallbackAxes[0]?.role === 'period' ? [...categoryCols, ...periodCols] : [...periodCols, ...categoryCols];
+                take(remaining);
+            }
             if (fallbackAxes.length === 2 && valueCols.length === 1) {
                 const periodAxis = fallbackAxes.find(c => c.role === 'period');
                 const otherAxis = fallbackAxes.find(c => c !== periodAxis);
@@ -2015,7 +2037,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                 const seriesCol = periodAxis ? otherAxis : fallbackAxes[1];
                 const valCol = valueCols[0];
                 const fn = aggregateFunctionForUnit(valCol.unit) ?? 'mean';
-                addCandidate('heatmap', t(locale, `${xCol.name}×${seriesCol.name} 기준 ${valCol.name}을 피벗 히트맵으로 보여줍니다.`, `Shows ${valCol.name} pivoted by ${xCol.name} and ${seriesCol.name} as a heatmap.`), {
+                addCandidate('heatmap', t(locale, `${xCol.name}×${seriesCol.name}별 ${valCol.name} 값을 히트맵으로 보여줍니다.`, `Shows ${valCol.name} pivoted by ${xCol.name} and ${seriesCol.name} as a heatmap.`), {
                     type: 'heatmap',
                     source: analysisSource({
                         type: 'pivot',
@@ -2051,7 +2073,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                         `수치 열이 ${valueCols.length}개라 앞 12개만 사용했습니다.`,
                         `${valueCols.length} numeric columns found; using the first 12.`)] : [];
                     valueCols = used;
-                    addCandidate('heatmap', t(locale, `${labelCol.name}과 ${used.length}개 지표를 히트맵으로 비교합니다.`, `Compares ${labelCol.name} across ${used.length} metrics as a heatmap.`), {
+                    addCandidate('heatmap', t(locale, `${labelCol.name}별 지표 ${used.length}개를 히트맵으로 비교합니다.`, `Compares ${labelCol.name} across ${used.length} metrics as a heatmap.`), {
                         type: 'heatmap',
                         source: rawSource({ labels: labelCol.name }),
                         series: used.map(c => ({ column: c.name, name: c.name })),
