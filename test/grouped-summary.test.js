@@ -201,7 +201,9 @@ test('D2d: build_chart draws a grouped summary as bar, barh or heatmap with a st
     const threeArgs = (await three.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns, by: '응답자구분', function: 'mean' } })).structuredContent.chartArgs;
     for (const type of ['bar', 'barh', 'heatmap']) assert.ok((await three.callTool('build_chart', { ...threeArgs, type })).structuredContent.staticBlock, `three groups ${type}`);
     const share = await p.callTool('build_chart', { ...analysis.structuredContent.chartArgs, series: [{ column: 'share' }] });
-    assert.equal(text(share), 'series: summary에는 column이 value인 계열 하나를 주세요. 예: [{"column":"value"}]');
+    const [, source, series] = /^series: summary에는 column이 value인 계열 하나를 주세요\. 예: source:(\{.*\}),series:(\[.*\])$/.exec(text(share));
+    const retried = await p.callTool('build_chart', { ...analysis.structuredContent.chartArgs, source: JSON.parse(source), series: JSON.parse(series) });
+    assert.equal(retried.structuredContent.valid, true, text(retried));
     const pie = await p.callTool('build_chart', { ...analysis.structuredContent.chartArgs, type: 'pie' });
     assert.match(text(pie), /bar, barh, line, area, heatmap/);
 });

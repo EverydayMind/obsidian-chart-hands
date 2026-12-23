@@ -218,7 +218,12 @@ function tableMoneyUnit(headers, excludeNames) {
     return found;
 }
 
-function resolveColumnMoneyUnit(columnName, headers, cellUnit) {
+function columnOrigin(dataset, column) {
+    return dataset.columnOrigins?.[dataset.headers.indexOf(column)] ?? { column, headers: dataset.headers ?? [] };
+}
+
+function resolveColumnMoneyUnit(name, dataset, cellUnit) {
+    const { column: columnName, headers } = columnOrigin(dataset, name);
     if (cellUnit) {
         const parsed = readMoneyUnit(cellUnit);
         return parsed ? { column: columnName, unit: parsed, fromOther: false } : null;
@@ -231,29 +236,32 @@ function resolveColumnMoneyUnit(columnName, headers, cellUnit) {
     return { column: other.column, unit: other.unit, fromOther: true };
 }
 
-function resolveWideCompareMoneyUnit(valueCols, headers, cellUnit) {
+function resolveWideCompareMoneyUnit(valueCols, dataset, cellUnit) {
     if (cellUnit) {
         const parsed = readMoneyUnit(cellUnit);
-        return parsed ? { column: valueCols[0], unit: parsed, fromOther: false } : null;
+        return parsed ? { column: columnOrigin(dataset, valueCols[0]).column, unit: parsed, fromOther: false } : null;
+    }
+    const byTable = new Map();
+    for (const name of valueCols) {
+        const { column, headers } = columnOrigin(dataset, name);
+        if (!byTable.has(headers)) byTable.set(headers, []);
+        byTable.get(headers).push(column);
     }
     let found = null;
-    for (const col of valueCols) {
-        const unit = columnMoneyUnit(col);
-        if (unit) {
-            if (!found) {
-                found = { column: col, unit, fromOther: false };
-            }
-            else if (found.unit.currency !== unit.currency || !sameFactor(found.unit.factor, unit.factor)) {
-                return null;
-            }
+    for (const [headers, columns] of byTable) {
+        const stated = [];
+        for (const column of columns) {
+            const unit = columnMoneyUnit(column);
+            if (unit) stated.push({ column, unit, fromOther: false });
+            else if (hasOtherUnitSuffix(column)) return null;
         }
-        else if (hasOtherUnitSuffix(col)) {
-            return null;
+        const other = stated.length ? null : tableMoneyUnit(headers, new Set(columns));
+        for (const candidate of other ? [{ ...other, fromOther: true }] : stated) {
+            if (found && (found.unit.currency !== candidate.unit.currency || !sameFactor(found.unit.factor, candidate.unit.factor))) return null;
+            if (!found || found.fromOther && !candidate.fromOther) found = candidate;
         }
     }
-    if (found) return found;
-    const other = tableMoneyUnit(headers, new Set(valueCols));
-    return other ? { column: other.column, unit: other.unit, fromOther: true } : null;
+    return found;
 }
 
 function significantDigits(value) {
@@ -398,7 +406,6 @@ function resolveAxisUnit(callerArgs, secondary) {
 
 function seriesItems(dataset, callerArgs, resolvedArgs) {
     const analysis = resolvedArgs.analysisResult;
-    const headers = dataset.headers ?? [];
     const callerSeries = Array.isArray(callerArgs.series) ? callerArgs.series : [];
     const resolvedSeries = Array.isArray(resolvedArgs.series) ? resolvedArgs.series : [];
     if (!analysis) {
@@ -406,7 +413,7 @@ function seriesItems(dataset, callerArgs, resolvedArgs) {
             const col = entry?.column;
             if (typeof col !== 'string') return null;
             const cellUnit = resolvedArgs.sourceUnits?.[col] || '';
-            const colInfo = resolveColumnMoneyUnit(col, headers, cellUnit);
+            const colInfo = resolveColumnMoneyUnit(col, dataset, cellUnit);
             const example = lastFiniteValue([resolvedSeries[i]]);
             return colInfo && example !== null
                 ? { seriesCol: col, colInfo, secondary: Boolean(entry.secondary), example }
@@ -421,7 +428,7 @@ function seriesItems(dataset, callerArgs, resolvedArgs) {
         const col = analysis.columns[2];
         if (typeof col !== 'string') return [];
         const cellUnit = analysis.unit || '';
-        const colInfo = resolveColumnMoneyUnit(col, headers, cellUnit);
+        const colInfo = resolveColumnMoneyUnit(col, dataset, cellUnit);
         const example = lastFiniteValue(resolvedSeries);
         return colInfo && example !== null
             ? [{ seriesCol: col, colInfo, secondary: Boolean(entry.secondary), example }]
@@ -434,7 +441,7 @@ function seriesItems(dataset, callerArgs, resolvedArgs) {
         return callerSeries.map((entry, i) => {
             if (entry?.column !== 'value') return null;
             const cellUnit = resolvedArgs.sourceUnits?.value || analysis.unit || '';
-            const colInfo = resolveColumnMoneyUnit(col, headers, cellUnit);
+            const colInfo = resolveColumnMoneyUnit(col, dataset, cellUnit);
             const example = lastFiniteValue([resolvedSeries[i]]);
             return colInfo && example !== null
                 ? { seriesCol: col, colInfo, secondary: Boolean(entry.secondary), example }
@@ -457,12 +464,12 @@ function seriesItems(dataset, callerArgs, resolvedArgs) {
             let seriesCol;
             if (isWide) {
                 seriesCol = valueCols[0];
-                colInfo = resolveWideCompareMoneyUnit(valueCols, headers, cellUnit);
+                colInfo = resolveWideCompareMoneyUnit(valueCols, dataset, cellUnit);
             }
             else {
                 seriesCol = field === 'reference' ? analysis.columns[2] : analysis.columns[1];
                 if (typeof seriesCol !== 'string') return null;
-                colInfo = resolveColumnMoneyUnit(seriesCol, headers, cellUnit);
+                colInfo = resolveColumnMoneyUnit(seriesCol, dataset, cellUnit);
             }
             const example = lastFiniteValue([resolvedSeries[i]]);
             return colInfo && example !== null

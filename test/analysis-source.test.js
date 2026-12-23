@@ -157,7 +157,7 @@ test('WP-1: analysis source rejection examples round-trip through build_chart wi
 
     const cases = [
         {
-            name: 'aggregate omitted function + share series (forbidden labels)',
+            name: 'aggregate omitted function + share series with redundant labels', normalized: 'source.labels → (dropped)',
             bad: { type: 'donut', source: { path: 'sales.csv', labels: '부서', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'share', name: '비중' }] },
             expected: { type: 'donut', source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'share', name: '비중' }] }
         },
@@ -222,12 +222,12 @@ test('WP-1: analysis source rejection examples round-trip through build_chart wi
             expected: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'value' }] }
         },
         {
-            name: 'source.filter appended after existing analysis.filter',
+            name: 'source.filter appended after existing analysis.filter', normalized: 'source.filter → source.analysis.filter',
             bad: { type: 'bar', source: { path: 'sales.csv', filter: [{ column: '부서', op: 'eq', value: 'A' }], analysis: { type: 'aggregate', columns: ['부서', '실적'], filter: [{ column: '연도', op: 'eq', value: '2025' }] } }, series: [{ column: 'value' }] },
             expected: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'aggregate', columns: ['부서', '실적'], filter: [{ column: '연도', op: 'eq', value: '2025' }, { column: '부서', op: 'eq', value: 'A' }] } }, series: [{ column: 'value' }] }
         },
         {
-            name: 'second Markdown table preserves table: 2 and filter',
+            name: 'second Markdown table preserves table: 2 and filter', normalized: 'source.filter → source.analysis.filter',
             bad: { type: 'bar', source: { path: 'notes.md', table: 2, filter: [{ column: '연도', op: 'eq', value: '2025' }], analysis: { type: 'aggregate', columns: ['부서', '실적'] } }, series: [{ column: 'value' }] },
             expected: { type: 'bar', source: { path: 'notes.md', table: 2, analysis: { type: 'aggregate', columns: ['부서', '실적'], filter: [{ column: '연도', op: 'eq', value: '2025' }] } }, series: [{ column: 'value' }] }
         }
@@ -237,6 +237,12 @@ test('WP-1: analysis source rejection examples round-trip through build_chart wi
         const p = makeProvider(locale);
         for (const c of cases) {
             const rejected = await p.callTool('build_chart', c.bad);
+            if (c.normalized) {
+                assert.equal(rejected.isError, undefined, rejected.content[0].text);
+                assert.ok(rejected.structuredContent.normalizedArgs.includes(c.normalized));
+                assert.deepEqual(traceValues(rejected), traceValues(await p.callTool('build_chart', c.expected)));
+                continue;
+            }
             assert.equal(rejected.isError, true, `${locale} ${c.name}: expected rejection`);
             assert.equal(rejected.structuredContent.code, 'INVALID_ARGUMENT', `${locale} ${c.name}`);
             const msg = rejected.content[0].text;
@@ -259,10 +265,10 @@ test('WP-1: analysis source rejection examples round-trip through build_chart wi
         assert.doesNotMatch(missingSeries.content[0].text, /\blabels\b/);
 
         // Filter overflow (>4 combined): do not merge, append guidance
-        const f = { column: '연도', op: 'ne', value: '2000' };
+        const filters = Array.from({ length: 5 }, (_, i) => ({ column: '연도', op: 'ne', value: String(2000 + i) }));
         const overflow = await p.callTool('build_chart', {
             type: 'bar',
-            source: { path: 'sales.csv', filter: [f, f], analysis: { type: 'aggregate', columns: ['부서', '실적'], filter: [f, f, f] } },
+            source: { path: 'sales.csv', filter: filters.slice(3), analysis: { type: 'aggregate', columns: ['부서', '실적'], filter: filters.slice(0, 3) } },
             series: [{ column: 'value' }]
         });
         assert.equal(overflow.isError, true);
