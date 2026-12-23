@@ -64,7 +64,9 @@ test('W7 static PNG fits the title before export, including a chart without a ca
         createElement: () => ({ style: {}, remove() {} }) };
     const plotly = {
         async newPlot(container, _data, layout) {
-            chart = fixture(layout, 1000, 1);
+            assert.equal(layout.width, 700);
+            assert.equal(layout.height, 420);
+            chart = fixture(layout, layout.width, 1);
             Object.assign(container, chart.gd);
         },
         relayout: (...args) => chart.plotly.relayout(...args),
@@ -78,6 +80,8 @@ test('W7 static PNG fits the title before export, including a chart without a ca
         purge() {}
     };
     const image = await renderStaticChart(source, { document, loadPlotly: async () => plotly });
+    assert.equal(image.width, 1000);
+    assert.equal(image.height, 600);
     assert.deepEqual(Buffer.from(image.bytes), png);
     assert.equal(JSON.parse(source).title, text);
 });

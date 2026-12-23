@@ -35,7 +35,8 @@ export function parseStaticChart(source) {
     if (args.style !== undefined && !['clean', 'plain', 'report', 'print', 'slides'].includes(args.style)) return invalid();
     for (const key of ['stacked', 'range_slider', 'averaged']) if (args[key] !== undefined && typeof args[key] !== 'boolean') return invalid();
     if (args.bins !== undefined && (!Number.isInteger(args.bins) || args.bins < 1 || args.bins > 200)) return invalid();
-    if (!Array.isArray(args.series) || args.series.length < 1 || args.series.length > 12) return invalid();
+    const maxSeries = args.type === 'heatmap' ? 30 : 12;
+    if (!Array.isArray(args.series) || args.series.length < 1 || args.series.length > maxSeries) return invalid();
     let total = 0;
     for (const series of args.series) {
         if (!object(series, SERIES_KEYS) || !numberArray(series.values) || !series.values.length) return invalid();
@@ -92,7 +93,7 @@ export async function renderStaticChart(source, { document, loadPlotly, signal, 
     const plotly = await waitFor(loadPlotly(), signal, deadline, timers);
     assertLive();
     const container = document.createElement('div');
-    Object.assign(container.style, { position: 'fixed', left: '-10000px', top: '0', width: '1000px', height: '600px', pointerEvents: 'none' });
+    Object.assign(container.style, { position: 'fixed', left: '-10000px', top: '0', width: '700px', height: '420px', pointerEvents: 'none' });
     document.body.appendChild(container);
     const purge = () => { try { plotly.purge(container); } catch { /* Plotly may not have finished initializing. */ } };
     const waitForStage = async operation => {
@@ -107,7 +108,12 @@ export async function renderStaticChart(source, { document, loadPlotly, signal, 
         }
     };
     try {
-        await waitForStage(plotly.newPlot(container, definition.data, { ...definition.layout, width: 1000, height: 600 }, { staticPlot: true, responsive: false, displayModeBar: false, showSendToCloud: false }));
+        const layout = { ...definition.layout, width: 700, height: 420 };
+        if (layout.xaxis && typeof layout.xaxis === 'object' && Object.hasOwn(layout.xaxis, 'rangeslider')) {
+            layout.xaxis = { ...layout.xaxis };
+            delete layout.xaxis.rangeslider;
+        }
+        await waitForStage(plotly.newPlot(container, definition.data, layout, { staticPlot: true, responsive: false, displayModeBar: false, showSendToCloud: false }));
         assertLive();
         const indices = captionIndices(definition.layout);
         if (typeof plotly.relayout === 'function' && container._fullLayout && typeof container.querySelector === 'function') {
@@ -125,7 +131,7 @@ export async function renderStaticChart(source, { document, loadPlotly, signal, 
             }
             assertLive();
         }
-        const url = await waitForStage(plotly.toImage(container, { format: 'png', width: 1000, height: 600, scale: 1 }));
+        const url = await waitForStage(plotly.toImage(container, { format: 'png', width: 700, height: 420, scale: 10 / 7 }));
         assertLive();
         if (typeof url !== 'string' || !url.startsWith('data:image/png;base64,') || url.length > 12_000_000) throw new Error('Invalid chart image.');
         const binary = document.defaultView.atob(url.slice(22));

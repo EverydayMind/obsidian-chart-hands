@@ -41,8 +41,11 @@ test('render fixes size, returns PNG bytes and cleans up even after failure', as
         toImage: async () => `data:image/png;base64,${png.toString('base64')}`, purge: () => { purged++; } };
     const result = await renderStaticChart(source, { document, loadPlotly: async () => plotly });
     assert.deepEqual(result.bytes, Uint8Array.from(png));
+    assert.equal(result.width, 1000);
+    assert.equal(result.height, 600);
     assert.deepEqual(seen.data[0].y, [0.125, 0.42]);
-    assert.equal(seen.layout.width, 1000);
+    assert.equal(seen.layout.width, 700);
+    assert.equal(seen.layout.height, 420);
     assert.equal(seen.config.staticPlot, true);
     assert.equal(attached, 0);
     assert.equal(purged, 1);

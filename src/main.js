@@ -11,6 +11,7 @@ import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
 import { captionIndices, captionPlacer, placeCaptions } from './caption-placement.js';
 import { titlePlacer } from './title-placement.js';
+import { droppedLabelAxes } from './label-guard.js';
 import { getLocale, initLocale } from './locale.js';
 import { describeAgentAssets, hostSkillStatusLine, readAgentAsset } from './agent-skills.js';
 import { blockInsertion, cursorTableFinder } from './data-panel-model.js';
@@ -248,6 +249,23 @@ class PlotlyChart {
             .then(async () => {
                 if (this.destroyed) {
                     // The chart was destroyed while newPlot was running: release what it just made.
+                    Plotly.purge(gd);
+                    return gd;
+                }
+                try {
+                    const axes = droppedLabelAxes(gd, this.layout);
+                    if (axes.length && typeof Plotly.relayout === 'function') {
+                        const update = {};
+                        for (const axis of axes) {
+                            update[`${axis}.type`] = 'category';
+                        }
+                        await Plotly.relayout(gd, update);
+                    }
+                }
+                catch (error) {
+                    console.error(error);
+                }
+                if (this.destroyed) {
                     Plotly.purge(gd);
                     return gd;
                 }

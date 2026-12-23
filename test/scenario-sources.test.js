@@ -134,9 +134,10 @@ test('H1 pivot enforces series, cell, result character and static format boundar
     checks(edge);
     assert.equal(definition(edge).data[0].z.flat().length, 1500);
     assert.equal(edge.structuredContent.staticBlockMissing, 'too_long');
-    const unsupported = await build(grid(1, 13), 'heatmap');
-    checks(unsupported);
-    assert.equal(unsupported.structuredContent.staticBlockMissing, 'unsupported');
+    const supported = await build(grid(1, 13), 'heatmap');
+    checks(supported);
+    assert.equal(supported.structuredContent.staticBlockMissing, undefined);
+    assert.ok(supported.structuredContent.staticBlock);
     for (const csv of [grid(1, 31), grid(51, 30), grid(50, 30, i => String(100000000000000 + i))]) {
         const result = await build(csv, 'heatmap');
         assert.equal(result.isError, true);
