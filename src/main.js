@@ -12,7 +12,7 @@ import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
 import { BLOCK_IMAGE_API, createBlockImageApi, invalidStaticChartMessage } from './block-image.js';
-import { captionIndices, captionPlacer, placeCaptions } from './caption-placement.js';
+import { captionPlacer, captionsPlacer } from './caption-placement.js';
 import { titlePlacer } from './title-placement.js';
 import { droppedLabelAxes } from './label-guard.js';
 import { getLocale, initLocale } from './locale.js';
@@ -211,7 +211,6 @@ class PlotlyChart {
         this.fit = normalizeFit(fit);
         this.data = data;
         this.layout = cloneLayout(layout);
-        this.captionIndices = captionIndices(this.layout);
         // Plotly 4 shows an "Upload to Cloud" button by default; keep it hidden unless asked for.
         this.config = Object.assign({ showSendToCloud: false }, config);
         this.gd = el.ownerDocument.createElement('div');
@@ -224,10 +223,11 @@ class PlotlyChart {
         this.syncPrintBox = this.syncPrintBox.bind(this);
         this.afterPlot = this.afterPlot.bind(this);
         const placeTitle = titlePlacer(this.layout);
+        const placeCaptions = captionsPlacer(this.layout);
         const isLive = () => !this.destroyed;
         this.captions = captionPlacer(async () => {
             const titlePlaced = await placeTitle(Plotly, this.gd, isLive);
-            const captionsPlaced = await placeCaptions(Plotly, this.gd, this.captionIndices, isLive);
+            const captionsPlaced = await placeCaptions(Plotly, this.gd, isLive);
             return titlePlaced && captionsPlaced;
         });
         this.ref = new WeakRef(this);

@@ -5,7 +5,7 @@ import { defaultReduction, displayGroup, highlightIndices } from './chart-facts.
 import { commonLabelPrefix } from './label-prefix.js';
 import { analyzeStates } from './eda-states.js';
 import { formatAnalysis, formatConditions } from './source-line.js';
-import { columnStatedUnit } from './unit-check.js';
+import { columnMoneyUnit, columnStatedUnit } from './unit-check.js';
 // Small, bounded CSV analysis engine. Analysis results contain no renderer-specific values.
 const MAX_ROWS = 100000;
 const MAX_COLUMNS = 100;
@@ -45,7 +45,43 @@ export function parseDataset(source) {
 export const compareText = new Intl.Collator('ko').compare;
 export const compareNatural = new Intl.Collator('ko', { numeric: true }).compare;
 const missing = value => value.trim() === '';
-const withAxisUnit = (name, unit, locale) => unit ? `${name}${locale !== 'ko' && /[A-Za-z0-9)]$/.test(name) ? ' ' : ''}(${unit})` : name;
+const TRAILING_BRACKET_RE = /(?:\(([^()]+)\)|\[([^[\]]+)\]|（([^（）]+)）|［([^［］]+)］)$/;
+const normUnit = text => String(text).replace(/&#36;/g, '$').replace(/\s+/g, '');
+const trailingBracket = text => {
+    const match = TRAILING_BRACKET_RE.exec(String(text).trim());
+    return match ? (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').trim() : '';
+};
+const columnUnitText = name => columnMoneyUnit(name)?.text || columnStatedUnit(name) || '';
+const stripColumnUnit = (name, unit) => {
+    const trimmed = String(name).trim();
+    if (!unit) return trimmed;
+    const target = normUnit(unit);
+    if (normUnit(trimmed) === target) return trimmed;
+    const bracket = trailingBracket(trimmed);
+    if (bracket && normUnit(bracket) === target) return trimmed;
+    const underscore = trimmed.lastIndexOf('_');
+    if (underscore > 0 && normUnit(trimmed.slice(underscore + 1)) === target) {
+        const base = trimmed.slice(0, underscore).trim();
+        if (base) return base;
+    }
+    for (let i = trimmed.length - 1; i > 0; i--) {
+        if (/\s/.test(trimmed[i]) && normUnit(trimmed.slice(i + 1)) === target) {
+            const base = trimmed.slice(0, i).trim();
+            if (base) return base;
+        }
+    }
+    return trimmed;
+};
+const withAxisUnit = (name, unit, locale) => {
+    if (!unit) return name;
+    const trimmed = String(name).trim();
+    const target = normUnit(unit);
+    if (normUnit(trimmed) === target) return trimmed;
+    const bracket = trailingBracket(trimmed);
+    if (bracket && normUnit(bracket) === target) return trimmed;
+    return `${trimmed}${locale !== 'ko' && /[A-Za-z0-9)]$/.test(trimmed) ? ' ' : ''}(${unit})`;
+};
+const columnAxisTitle = (column, unit, locale) => withAxisUnit(stripColumnUnit(column, unit), unit, locale);
 const NUM = '(?:\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d*)?|\\.\\d+)';
 const UNIT = /(?:%p|%|백만원|천원|만원|억원|조원|원|달러|개소|건|명|개|회|곳|톤|kg|km|thousand|million|billion|people|units|cases|items|USD|EUR|KRW|JPY|GBP|pcs|bn|mn|pp|K|k|M|B)/.source;
 const CUR = /(?:[₩$€¥£]|USD|EUR|KRW|JPY|GBP)/.source;
@@ -1334,22 +1370,31 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     }
     if (args.unit !== undefined) for (const s of args.series) if (units[s.column] && units[s.column] !== args.unit) fail(`unit "${args.unit}"이 열 ${s.column}의 단위 "${units[s.column]}"과 다릅니다. 표시 단위만 바꾸는 환산은 하지 않습니다.`, `unit "${args.unit}" differs from column ${s.column} unit "${units[s.column]}"; units are not converted.`);
     if (args.unit === undefined && new Set(seriesUnits).size === 1 && seriesUnits[0]) resolved.unit = seriesUnits[0];
-    const axisTitle = entries => {
+    const axisTitle = (entries, primary) => {
         const first = entries[0];
-        if (entries.length === 1 || points) return normalize(withAxisUnit(first.column, units[first.column], locale), 100);
+        if (entries.length === 1 || points) {
+            const unit = units[first.column] || columnUnitText(first.column) || (primary ? args.unit || '' : '');
+            const named = entries.length === 1 && typeof first.name === 'string' && first.name.trim();
+            return normalize(named ? withAxisUnit(named, unit, locale) : columnAxisTitle(first.column, unit, locale), 100);
+        }
+        const brackets = entries.map(s => trailingBracket(s.column));
+        const sharedBracket = brackets[0] && brackets.every(b => b === brackets[0]) && periodKey(brackets[0]).startsWith('S:') ? brackets[0] : '';
         const suffixes = entries.map(s => s.column.includes('_') ? s.column.slice(s.column.lastIndexOf('_') + 1) : '');
         // A shared ending such as "_2026" or "_Q3" is a period, not a unit.
         const shared = suffixes[0] && suffixes.every(s => s === suffixes[0]) && !/^(?:\d|[QW]\d)/i.test(suffixes[0]) ? suffixes[0] : '';
-        const unit = units[first.column] || shared;
+        const unit = units[first.column] || sharedBracket || shared;
         return normalize(withAxisUnit(locale === 'ko' ? '값' : 'Value', unit, locale), 100);
     };
     if (!['pie', 'donut', 'treemap', 'sunburst', 'radar', 'indicator', 'funnel', 'heatmap'].includes(args.type)) {
         const key = ['barh', 'histogram'].includes(args.type) ? 'x_title' : 'y_title';
         const primary = args.series.filter(s => !s.secondary);
-        if (!resolved[key]) resolved[key] = axisTitle(primary.length ? primary : [args.series[0]]);
+        if (!resolved[key]) resolved[key] = axisTitle(primary.length ? primary : [args.series[0]], primary.length > 0);
         const secondary = args.series.filter(s => s.secondary);
-        if (secondary.length && !resolved.y2_title) resolved.y2_title = axisTitle(secondary);
-        if (['scatter', 'bubble'].includes(args.type) && !resolved.x_title) resolved.x_title = normalize(withAxisUnit(source.x, units[source.x], locale), 100);
+        if (secondary.length && !resolved.y2_title) resolved.y2_title = axisTitle(secondary, false);
+        if (['scatter', 'bubble'].includes(args.type) && !resolved.x_title) {
+            const xUnit = units[source.x] || columnUnitText(source.x);
+            resolved.x_title = normalize(columnAxisTitle(source.x, xUnit, locale), 100);
+        }
     }
     const filter = formatConditions(source.filter, locale);
     const sourceCaption = source.join ? joinedSourceLine(source, selected.length, locale, { filter })
@@ -1467,10 +1512,12 @@ function resolveMatrixSource(dataset, args, locale) {
     if ((isPivot && args.type !== 'heatmap') || groupCategories) {
         const horizontal = args.type === 'barh';
         const category = groupCategories ? spec.by : spec.columns[0];
+        const rawColumn = column !== 'share' && result.function !== 'count';
         const value = column === 'share' ? (locale === 'ko' ? '집단 안 비율' : 'Share within group')
             : groupCategories ? spec.columns[0] : result.function === 'count' ? (locale === 'ko' ? '건수' : 'Count') : spec.columns[2];
+        const valueUnit = rawColumn ? (unit || columnUnitText(value) || args.unit || '') : unit;
         resolved[horizontal ? 'y_title' : 'x_title'] ??= label(category);
-        resolved[horizontal ? 'x_title' : 'y_title'] ??= label(withAxisUnit(value, unit, locale));
+        resolved[horizontal ? 'x_title' : 'y_title'] ??= label(rawColumn ? columnAxisTitle(value, valueUnit, locale) : withAxisUnit(value, valueUnit, locale));
     }
     const conditions = formatConditions(spec.filter, locale);
     const filter = conditions ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${conditions}` : '';
@@ -1538,12 +1585,23 @@ function resolveAnalysisSource(dataset, args, locale) {
     const seriesUnits = args.series.map(s => units[s.column]);
     if (args.unit === undefined && new Set(seriesUnits).size === 1 && seriesUnits[0]) resolved.unit = seriesUnits[0];
     const periodValue = chartDetails.wide ? (locale === 'ko' ? '값' : 'Value') : names.value;
-    const axis = s => normalize(withAxisUnit(['base', 'target'].includes(s.column) ? periodValue : names[s.column], units[s.column], locale), 100);
+    const axis = (entries, primary) => {
+        const s = entries[0];
+        const isColumnField = (s.column === 'value' && !(result.type === 'aggregate' && result.function === 'count'))
+            || s.column === 'reference'
+            || (['base', 'target'].includes(s.column) && !chartDetails.wide);
+        const raw = ['base', 'target'].includes(s.column) ? periodValue : names[s.column];
+        if (!isColumnField) return normalize(withAxisUnit(raw, units[s.column], locale), 100);
+        const unit = units[s.column] || columnUnitText(raw) || (primary ? args.unit || '' : '');
+        const named = entries.length === 1 && typeof s.name === 'string' && s.name.trim();
+        return normalize(named ? withAxisUnit(named, unit, locale) : columnAxisTitle(raw, unit, locale), 100);
+    };
     if (!['pie', 'donut', 'radar', 'funnel', 'heatmap'].includes(args.type)) {
         const key = args.type === 'barh' ? 'x_title' : 'y_title';
-        if (!resolved[key]) resolved[key] = axis(args.series.find(s => !s.secondary) || args.series[0]);
-        const secondary = args.series.find(s => s.secondary);
-        if (secondary && !resolved.y2_title) resolved.y2_title = axis(secondary);
+        const primary = args.series.filter(s => !s.secondary);
+        if (!resolved[key]) resolved[key] = axis(primary.length ? primary : [args.series[0]], primary.length > 0);
+        const secondary = args.series.filter(s => s.secondary);
+        if (secondary.length && !resolved.y2_title) resolved.y2_title = axis(secondary, false);
     }
     const summary = formatAnalysis({
         type: result.type,

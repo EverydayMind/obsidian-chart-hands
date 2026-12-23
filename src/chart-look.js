@@ -1,4 +1,4 @@
-import { chartDisplay } from './chart-facts.js';
+import { chartDisplay, unitParts } from './chart-facts.js';
 
 const WIDTH = 700, HEIGHT = 420;
 const MIN_ROW_SIZE = 8;
@@ -8,6 +8,19 @@ const HANGUL = /[가-힣]/;
 
 const textWidth = (text, size) => size * [...String(text)].reduce((sum, char) => sum
     + (/[\u1100-\uFFDC]/.test(char) ? 1 : /[.,\s]/.test(char) ? 0.3 : 0.58), 0);
+
+const axisTitleText = axis => (typeof axis?.title === 'string' ? axis.title : axis?.title?.text);
+const normalizeUnit = text => String(text).replace(/&#36;/g, '$').replace(/\s+/g, '');
+const axisHasUnit = (title, unit) => typeof title === 'string' && Boolean(unit)
+    && [...title.matchAll(/[([（［]([^)\]）］]*)[)\]）］]/g)].some(match => normalizeUnit(match[1]) === normalizeUnit(unit));
+const axisUnitTitle = (unit, korean) => (korean ? `단위: ${unit}` : unit);
+
+function stripUnit(text, unit) {
+    if (typeof text !== 'string' || !text || !unit) return text;
+    const [prefix, suffix] = unitParts(unit);
+    if ((prefix && !text.startsWith(prefix)) || (suffix && !text.endsWith(suffix))) return text;
+    return text.slice(prefix.length, suffix ? text.length - suffix.length : text.length);
+}
 
 // The chart's own words decide its language; the app language only when it has no title to go by.
 export const isKoreanChart = (args, locale) => [args.title, args.x_title, args.y_title, args.y2_title, args.unit, ...(args.series ?? []).map(entry => entry?.name)]
@@ -69,23 +82,134 @@ export function labelHighlighted(data, args, labels) {
     });
 }
 
-export function fitValueLabels(definition, args, count) {
+export function fitValueLabels(definition, args, count, korean = isKoreanChart(args)) {
     const { data, layout } = definition, base = fontSize(args.style);
     const bars = data.filter(trace => trace.type === 'bar').length;
     const clear = trace => { for (const key of ['text', 'texttemplate', 'textposition', 'cliponaxis']) delete trace[key]; };
+    const displays = chartDisplay(args);
+    const maxWidth = texts => Math.max(0, ...texts.map(text => textWidth(text ?? '', base)));
     let dropBars = false;
+    const barPlans = [];
     for (const [i, trace] of data.entries()) {
         if (!['bar', 'waterfall'].includes(trace.type) || !trace.texttemplate) continue;
         const horizontal = trace.orientation === 'h';
         const room = (horizontal ? plotHeight(layout, args) : WIDTH - 90) / (count * (args.stacked ? 1 : Math.max(1, bars)));
-        const texts = Array.isArray(trace.text) ? trace.text : chartDisplay(args)[i].strings;
-        const need = horizontal ? (trace.textfont?.size ?? base) * 1.05 : Math.max(0, ...texts.map(text => textWidth(text ?? '', base)));
-        if (need > room) {
-            if (trace.type === 'bar') dropBars = true;
-            else clear(trace);
+        const hasText = Array.isArray(trace.text);
+        const texts = hasText ? trace.text : displays[i].strings;
+        const need = horizontal ? (trace.textfont?.size ?? base) * 1.05 : maxWidth(texts);
+        if (trace.type === 'waterfall') {
+            if (need > room) clear(trace);
+            continue;
+        }
+        if (horizontal) {
+            if (need > room) dropBars = true;
+            continue;
+        }
+        const entry = displays[i];
+        const displayedUnit = hasText
+            ? (entry.quantity === 'difference' && entry.unit === '%' ? '%p' : entry.unit)
+            : (args.unit || '');
+        const axisKey = trace.yaxis === 'y2' ? 'yaxis2' : 'yaxis';
+        barPlans.push({ trace, hasText, texts, displayedUnit, axisKey, room, overflow: need > room });
+    }
+    if (!dropBars && barPlans.some(plan => plan.overflow)) {
+        const axesToStrip = new Set(barPlans.filter(plan => plan.overflow).map(plan => plan.axisKey));
+        const titlesToWrite = new Map();
+        const strips = [];
+        for (const axisKey of axesToStrip) {
+            const members = barPlans.filter(plan => plan.axisKey === axisKey);
+            const title = axisTitleText(layout[axisKey]);
+            const untitled = !title;
+            const unitsOnAxis = new Set();
+            for (const plan of members) {
+                if (!plan.displayedUnit) { dropBars = true; break; }
+                const bareTexts = plan.texts.map(text => stripUnit(text, plan.displayedUnit));
+                if (maxWidth(bareTexts) > plan.room) { dropBars = true; break; }
+                if (!untitled && !axisHasUnit(title, plan.displayedUnit)) { dropBars = true; break; }
+                unitsOnAxis.add(plan.displayedUnit);
+                strips.push({ plan, bareTexts });
+            }
+            if (dropBars) break;
+            if (untitled) {
+                if (unitsOnAxis.size !== 1) { dropBars = true; break; }
+                titlesToWrite.set(axisKey, [...unitsOnAxis][0]);
+            }
+        }
+        if (!dropBars) {
+            for (const { plan, bareTexts } of strips) {
+                if (plan.hasText) plan.trace.text = bareTexts;
+                else plan.trace.texttemplate = stripUnit(plan.trace.texttemplate, plan.displayedUnit);
+            }
+            for (const [axisKey, unit] of titlesToWrite) {
+                layout[axisKey] = { ...layout[axisKey], title: { text: axisUnitTitle(unit, korean) } };
+            }
         }
     }
     if (dropBars) for (const trace of data) if (trace.type === 'bar' && trace.texttemplate) clear(trace);
+}
+
+export function padNegativeHorizontalBars(definition) {
+    const { data, layout } = definition;
+    if (!Array.isArray(data) || !layout || layout.barmode === 'stack') return;
+    if (layout.xaxis?.range !== undefined || layout.xaxis?.autorange === false) return;
+    const bars = data.filter(trace => trace?.type === 'bar' && trace.orientation === 'h'
+        && trace.texttemplate && trace.textposition === 'outside' && Array.isArray(trace.x));
+    if (!bars.length) return;
+    const base = layout.font?.size ?? fontSize();
+    const tickSize = layout.yaxis?.tickfont?.size ?? base;
+    const categories = data.flatMap(trace => Array.isArray(trace?.y) ? trace.y : []);
+    const categoryWidth = categories.length ? Math.max(...categories.map(cat => textWidth(cat ?? '', tickSize))) : 0;
+    const yTitleRoom = axisTitleText(layout.yaxis) ? Math.round(tickSize * 1.9) : 0;
+    const leftMargin = Math.min(WIDTH * 0.45, Math.max(layout.margin?.l ?? 50, categoryWidth + 24 + yTitleRoom));
+    const rightMargin = layout.margin?.r ?? 30;
+    const plotWidth = Math.max(180, WIDTH - leftMargin - rightMargin);
+    let maxVal = 0;
+    let rightLabelWidth = 0;
+    const negatives = [];
+    for (const trace of bars) {
+        const size = trace.textfont?.size ?? base;
+        const hasText = Array.isArray(trace.text);
+        trace.x.forEach((value, i) => {
+            if (!Number.isFinite(value)) return;
+            const label = hasText ? trace.text[i] : String(value).replace(/^-/, '−');
+            if (typeof label !== 'string' || !label) return;
+            const width = textWidth(label, size);
+            if (value > maxVal) {
+                maxVal = value;
+                rightLabelWidth = width + 10;
+            }
+            else if (value === maxVal && value > 0) {
+                rightLabelWidth = Math.max(rightLabelWidth, width + 10);
+            }
+            if (value < 0) negatives.push({ value, width: width + 16 });
+        });
+    }
+    if (!negatives.length) return;
+    for (const shape of layout.shapes ?? []) {
+        if (shape?.type === 'line' && shape.xref === 'x' && Number.isFinite(shape.x0)) maxVal = Math.max(maxVal, shape.x0);
+    }
+    for (const trace of data) {
+        if (trace?.type === 'bar' && trace.orientation === 'h' && Array.isArray(trace.x)) {
+            for (const value of trace.x) if (Number.isFinite(value) && value > maxVal) maxVal = value;
+        }
+    }
+    const effectiveWidth = Math.max(120, plotWidth - Math.min(rightLabelWidth, plotWidth * 0.3));
+    let low = Infinity;
+    for (const { value, width } of negatives) {
+        const neededWidth = Math.min(width, effectiveWidth * 0.45);
+        const bound = value - (neededWidth / (effectiveWidth - neededWidth)) * (maxVal - value);
+        if (Number.isFinite(bound) && bound < low) low = bound;
+    }
+    if (!Number.isFinite(low) || low >= 0) return;
+    const includeValue = Number(low.toPrecision(4));
+    const existing = Array.isArray(layout.xaxis?.autorangeoptions?.include) ? layout.xaxis.autorangeoptions.include : [];
+    const existingNeg = existing.filter(value => Number.isFinite(value) && value < 0);
+    const nonNeg = existing.filter(value => !Number.isFinite(value) || value >= 0);
+    const minNeg = existingNeg.length ? Math.min(includeValue, ...existingNeg) : includeValue;
+    layout.xaxis = {
+        ...layout.xaxis,
+        autorangeoptions: { ...layout.xaxis?.autorangeoptions, include: [...nonNeg, minNeg] }
+    };
 }
 
 export function showUnit(definition, args, korean) {
@@ -96,5 +220,5 @@ export function showUnit(definition, args, korean) {
     if (layout[key]?.title?.text) return;
     const written = [args.title, ...args.series.map(entry => entry.name)].some(text => typeof text === 'string'
         && [...text.matchAll(/[([（［]([^)\]）］]*)[)\]）］]/g)].some(match => match[1].includes(unit) || match[1].replace(/&#36;/g, '$').includes(unit)));
-    if (!written) layout[key] = { ...layout[key], title: { text: korean ? `단위: ${unit}` : unit } };
+    if (!written) layout[key] = { ...layout[key], title: { text: axisUnitTitle(unit, korean) } };
 }
