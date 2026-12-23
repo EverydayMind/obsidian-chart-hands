@@ -641,8 +641,9 @@ function addCaption(layout, caption) {
     layout.annotations = [...(layout.annotations || []), { xref: 'paper', yref: 'paper', x: 0, y: -0.2, xanchor: 'left', yanchor: 'top', showarrow: false, text: caption, font: { size: 11, color: '#6B7280' } }];
     layout.margin = { ...layout.margin, b: Math.max(layout.margin?.b || 0, 90) };
 }
+// The height may have been changed by hand to clear the labels; the caption is placed below them anyway.
 export const isBuilderCaption = annotation => annotation?.xref === 'paper' && annotation.yref === 'paper'
-    && annotation.x === 0 && annotation.y === -0.2 && annotation.xanchor === 'left' && annotation.yanchor === 'top'
+    && annotation.x === 0 && typeof annotation.y === 'number' && annotation.y >= -1 && annotation.y < 0 && annotation.xanchor === 'left' && annotation.yanchor === 'top'
     && annotation.showarrow === false && annotation.font?.size === 11 && annotation.font.color === '#6B7280';
 
 const GRAYS = ['#222222', '#555555', '#888888', '#BBBBBB', '#707070'];

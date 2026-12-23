@@ -23,6 +23,11 @@ test('caption selection and placement computation', () => {
     assert.deepEqual(captionTarget(360, [], 17, 100), { yshift: -8, margin: 100 });
 });
 
+test('a caption moved down or up by hand is still the caption, one inside the plot is not', () => {
+    const caption = y => ({ xref: 'paper', yref: 'paper', x: 0, y, xanchor: 'left', yanchor: 'top', showarrow: false, text: 'Source: a.csv', font: { size: 11, color: '#6B7280' } });
+    assert.deepEqual(captionIndices({ annotations: [caption(-0.2), caption(-0.22), caption(-0.35), caption(0), caption(0.5), caption(-1.5), caption('-0.2'), caption(undefined)] }), [0, 1, 2]);
+});
+
 test('measurement includes rendered text below the plot and excludes caption and hover text', () => {
     const gd = plotFixture();
     const element = (bottom, options = {}) => ({
