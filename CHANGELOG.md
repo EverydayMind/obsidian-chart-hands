@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.0
+
+- `plotly` and `chart-hands-static` blocks can be drawn to a PNG in memory for other plugins (`Symbol.for('dev.chart-hands.block-image-v1')`: `check` and `render`), without the note being open. Maps, WebGL traces, images and anything that would load a resource are refused with the reason. The static chart API v1 is unchanged.
+- `compare` with `period` takes the value columns of a wide table, periods inside a column, ranges and larger periods; it reports how many periods each side covers, each group's share of both periods and the change in percentage points. Overlapping periods and columns with different units are refused.
+- `source.join` (`join` in `eda_analyze`) puts the columns of a second CSV or note table next to the first by a key column. Months match in any spelling. A key that occurs in several rows of the joined table is refused.
+- Date axes for months and days, category axes for labels Plotly would misread. Charts in notes with such labels are switched to categories after drawing unless the author set the axis.
+- Static images are laid out at 700×420 and exported at 10/7 scale (still 1000×600 pixels), without a range slider. Static heatmaps take up to 30 rows.
+- Title, legend and axis-title spacing, target label position, value labels of narrow bars, negative horizontal bars and outer scatter labels. Long source captions wrap to the figure width.
+- Drafted titles and fact lines name the period, the series, the drawn field and the target in words. The visible source line is written in words; the comment line keeps the exact arguments.
+- `build_chart` says how an axis unit and a column unit convert when they differ, reads analysis arguments that have only one meaning and says how it read them.
+- `read_charts` lists, checks and compares `chart-hands-static` blocks.
+- Heatmap suggestions use two independent axes; a new target recomputes the emphasized bars.
+- Tool descriptions changed; tool names are unchanged.
+
 ## 0.14.0
 
 - Data view in the right sidebar: profile a note table or CSV (rows and columns, column summaries, rows whose cell count differs from the header, total-row candidates, jump to the line) and chart it.

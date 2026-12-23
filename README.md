@@ -55,6 +55,8 @@ You don't name chart types or write YAML. Verbex calls the Chart Hands tools for
 | "Make a monthly export trend chart for an approval document." | A line chart in the `report` style, with a title drafted from the facts (first and last month, change between them). |
 | "Using the table in this note, compare 2025 and 2026 by department, highlight the three largest declines and insert the chart below the table." | The Markdown table is read directly. `eda_analyze` computes each department's change, and `build_chart` charts that result and highlights the three largest declines. |
 | "Make a donut of export shares by country for January to October 2026." | The country columns are summed by `summary` over those months, and the shares in the donut come from that result. |
+| "Compare January–October 2026 exports by country with the same months of 2025, with each country's share." | One `compare` call sums both periods and gives each country's change, rate and share, which `build_chart` can chart. |
+| "Put the DRAM price and memory exports in one chart from these two CSV files." | The rows of both files are matched by month, and the answer says which months have no partner. |
 | "Draw a heatmap of inventory days by item and week." | `pivot` turns the long table (one row per item and week) into an item × week grid. |
 | "Show the average localization rate as a gauge with a 30% target." | A `summary` gives the mean, and the `indicator` draws it as a gauge with the target as its threshold and the gap in %p. |
 | "Do the numbers in this note's chart match the CSV?" | `read_charts` with `compare` matches each point to the CSV row and lists the values that differ, such as "2026-03: chart 183.2, data 138.2". |
@@ -125,14 +127,14 @@ Verbex inserts this snippet below the table, and the agent can add its interpret
 - **Charts already in your notes stay right.** `read_charts` can compare a chart with its source data, return the recipe to rebuild it from updated data, and `build_chart` can restyle an existing chart without changing its numbers.
 - **Nothing changes without you.** Chart Hands tools only read. Verbex writes to a note only through its change review, with a checkpoint you can roll back.
 - **Tools appear when a request needs them.** Verbex shows the Chart Hands tools only when a request is about charts or data. Results carry ready-to-run arguments (`build` in `suggest_chart`, `chartArgs` in `eda_analyze`), and errors name the offending argument and show a corrected example.
-- **Charts can go into documents too.** `build_chart` also returns a `staticBlock` that a compatible HWPX Exporter renders into an HWPX document.
+- **Charts can go into documents too.** HWPX Exporter 0.9.36 or later draws both `plotly` and `chart-hands-static` blocks into the HWPX document as pictures.
 
 ### Tips
 
 - After installing or updating Chart Hands, approve its tools in Verbex under **Settings › Tool management › Tool approval**. Verbex offers the tools to the model only after that.
 - The model sometimes shows the chart in the reply but doesn't insert it into the note. If that happens, press **NEXT**: it sends "Go ahead" and the model continues. If the reply already says the change was applied, don't press NEXT, or the chart may be inserted a second time.
 - Say what the chart is for ("for a report", "for slides", "for black-and-white printing"), so the agent can choose the `report`, `slides` or `print` style.
-- For a note you will export to HWPX, say so ("for the HWPX report"). The agent then inserts the `staticBlock` version of the chart. With HWPX Exporter's render capture on, a `plotly` block in the same note can stop the agent export.
+- For a note you will export to HWPX, say so ("for the HWPX report"). The agent then inserts the `staticBlock` version, which looks the same in the note and in the document. Interactive `plotly` charts are drawn into the document too, except those with maps, WebGL traces or embedded pictures.
 
 ## Writing a `plotly` block
 
