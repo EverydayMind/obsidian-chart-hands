@@ -159,6 +159,22 @@ test('every authored Korean source literal is exercised by the Korean output fix
     const counted = await call('eda_analyze', { path: 'pivot-count.csv', analysis: countPivot });
     await call('build_chart', counted.structuredContent.chartArgs);
     await call('build_chart', { ...counted.structuredContent.chartArgs, labels: ['A'] });
+    // Arguments read by their meaning, the refusals that stay, and the titles about a decline and a cut-off chart.
+    files['readings.csv'] = 'item,month,value,other\nB,2026-01,3,1\nA,2026-02,1,2\nC,2026-02,,3';
+    const readings = { path: 'readings.csv' };
+    const pivoted = { type: 'pivot', columns: ['item', 'month', 'value'], function: 'sum' };
+    const summed = { type: 'aggregate', columns: ['item', 'value'] };
+    const conditions = Array.from({ length: 5 }, (_, i) => ({ column: 'item', op: 'ne', value: `none${i}` }));
+    for (const args of [
+        { type: 'heatmap', source: { ...readings, analysis: { ...pivoted, sort: 'original' } }, series: [{ column: 'value' }] },
+        { type: 'heatmap', source: { ...readings, sort: { column: 'item' }, analysis: pivoted }, series: [{ column: 'value' }] },
+        { type: 'bar', source: { ...readings, sort: { column: 'value' }, analysis: summed }, series: [{ column: 'value' }] },
+        { type: 'bar', source: { ...readings, filter: conditions.slice(0, 2), analysis: { ...summed, filter: conditions.slice(2) } }, series: [{ column: 'value' }] },
+        { type: 'scatter', source: { ...readings, labels: 'item', x: 'other', sort: { column: 'item' } }, series: [{ column: 'value', text: ['A', 'B', 'C'] }] },
+        { type: 'bar', source: { ...readings, labels: 'item', sort: { column: 'other', order: 'desc' }, limit: 2 }, series: [{ column: 'value' }] }
+    ]) await call('build_chart', args);
+    files['decline.csv'] = 'group,year,value\nA,2025,10\nA,2026,4\nB,2025,10\nB,2026,9';
+    await call('build_chart', { type: 'bar', source: { path: 'decline.csv', analysis: { type: 'compare', columns: ['group', 'value'], period: { column: 'year', base: '2025', target: '2026' } } }, series: [{ column: 'rate' }] });
     await call('eda_analyze', { path: 'pivot-count.csv', analysis: { type: 'summary', columns: ['answer'], by: 'group' } });
     await call('build_chart', { type: 'bar', source: { path: 'grouped-many.csv', analysis: {
         type: 'summary', columns: ['A'], by: 'g', filter: [{ column: 'g', op: 'ne', value: '그룹13' }]

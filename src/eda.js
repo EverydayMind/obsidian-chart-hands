@@ -85,6 +85,7 @@ const columnAxisTitle = (column, unit, locale) => withAxisUnit(stripColumnUnit(c
 const NUM = '(?:\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d*)?|\\.\\d+)';
 const UNIT = /(?:%p|%|백만원|천원|만원|억원|조원|원|달러|개소|건|명|개|회|곳|톤|kg|km|thousand|million|billion|people|units|cases|items|USD|EUR|KRW|JPY|GBP|pcs|bn|mn|pp|K|k|M|B)/.source;
 const CUR = /(?:[₩$€¥£]|USD|EUR|KRW|JPY|GBP)/.source;
+const PERIOD_UNIT = /개월|월|일|년|주|분기/.source;
 const SYM = '[₩$€¥£]';
 const SCALE = /(?:thousand|million|billion|bn|mn|K|k|M|B)/.source;
 // "$120K" keeps the symbol and the scale as one unit ("$K"); word scales keep their space ("$ million").
@@ -115,7 +116,7 @@ export function parseCell(text) {
 
 export function labelStatesValue(label, value, unit) {
     const numeric = `${NUM}(?:[eE][+-]?\\d+)?`;
-    const suffix = `(?:${UNIT}|개월|월|일|년|주|분기${unit ? `|${unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}` : ''})`;
+    const suffix = `(?:${UNIT}|${PERIOD_UNIT}${unit ? `|${unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}` : ''})`;
     const token = new RegExp(`(?<![\\p{L}\\p{N}_,.])(?:[+−-]?(?:${CUR})?[ \\t]*${numeric}(?:[ \\t]*${suffix})?)(?![\\p{L}\\p{N}_%]|[.,]\\d)`, 'gu');
     return [...label.matchAll(token)].some(([text]) => {
         const cell = parseCell(text);
