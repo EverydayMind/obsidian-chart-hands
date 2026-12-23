@@ -203,7 +203,7 @@ test('titles report only missing values or truncated scopes and retain mixed lab
         const max = ko ? '서울 120억원으로 가장 큼' : 'Seoul highest at 120 USD';
         assert.equal(await title({ filter: [{ column: 'value', op: 'gte', value: '80' }] }), max);
         assert.equal(await title({ filter: [{ column: 'name', op: 'ne', value: '2026-10' }] }), `${max} · ${ko ? '표시 3항목 중 유효 2항목' : '3 items shown, 2 items valid'}`);
-        assert.equal(await title({ limit: 3 }), `${max} · ${ko ? '전체 4항목 중 3항목 표시, 유효 2항목' : '3 of 4 items shown, 2 valid'}`);
+        assert.equal(await title({ limit: 3 }), `${ko ? '표시한 항목 중' : 'of those shown,'} ${max} · ${ko ? '전체 4항목 중 3항목 표시, 유효 2항목' : '3 of 4 items shown, 2 valid'}`);
         const mixed = ok(await p.callTool('build_chart', { type: 'bar', labels: ['2026-10', 'A'], series: [{ values: [2, 1] }] }));
         assert.equal(mixed.titleDraft, ko ? '2026-10 2로 가장 큼' : '2026-10 highest at 2');
         const heat = ok(await provider({ [path]: 'week,item,days\n2026-W28,Germanium,55.1\n2026-W29,Germanium,23.4' }, 'en').callTool('build_chart', { type: 'heatmap', unit: 'days', source: { path, analysis: { type: 'pivot', columns: ['week', 'item', 'days'], function: 'mean' } }, series: [{ column: 'value' }] }));

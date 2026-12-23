@@ -1294,7 +1294,7 @@ const comparisonSummary = (traces, locale) => {
         ? `${traces.length}계열 · 비교 ${points}점 · 다른 값 ${differences}개${preview} · 차트에만 ${chartOnly}개 · 자료에만 ${dataOnly}개`
         : `${traces.length} trace(s) · ${points} compared · ${differences} different${preview} · ${chartOnly} chart-only · ${dataOnly} data-only`;
 };
-const factsFromDefinition = (definition, target, rebuild, targetUnit = '', beforeLimit) => definition.data.flatMap((trace, index) => {
+const factsFromDefinition = (definition, target, rebuild, targetUnit = '', beforeLimit, averaged = ['mean', 'median'].includes(rebuild?.source.analysis?.function)) => definition.data.flatMap((trace, index) => {
     const type = trace.type === 'bar' && trace.orientation === 'h' ? 'barh' : trace.type ?? 'scatter';
     let [labels, values] = tracePoints(trace);
     if (['histogram', 'box', 'violin'].includes(type)) values = trace.y ?? trace.x;
@@ -1323,7 +1323,7 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '', befor
             : rebuild.source.labels ?? analysis?.columns?.[0] ?? (points ? undefined : rebuild.source.x),
         beforeLimit,
         valueSorted: ['compare', 'aggregate', 'summary'].includes(analysis?.type) && !['label', 'original'].includes(analysis.sort)
-            || rebuild.source.sort?.column === rebuild.series[index]?.column
+            || rebuild.source.sort !== undefined && rebuild.source.sort.column !== (rebuild.source.labels ?? rebuild.source.x)
     } : undefined;
     if (args.target && !points && !['indicator', 'histogram', 'box', 'violin'].includes(factType)) {
         const axis = trace.yaxis ?? 'y';
@@ -1339,8 +1339,8 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '', befor
             return analysis && field === 'share' ? 'share' : 'value';
         }
         args.series[0].quantity = readQuantity(index);
-        args.calculatedValues = ['summary', 'pivot'].includes(analysis?.type);
-        args.averaged = ['mean', 'median'].includes(analysis?.function);
+        args.calculatedValues = Boolean(analysis);
+        args.averaged = averaged;
         const displays = chartDisplay({ ...args, series: [...args.series, ...sameAxis] });
         return [{ trace: index + 1, ...chartFacts(args, { ...meta, displays }) }];
     }
@@ -1546,16 +1546,18 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 const several = definition.data.length > 1;
                 const limitText = / · (?:전체 ([\d,]+)(?:항목|곳) 중 [\d,]+(?:항목|곳) 표시|[\d,]+ of ([\d,]+) items shown)(?:, [^·]+)?$/.exec(current);
                 const beforeLimit = limitText ? Number((limitText[1] ?? limitText[2]).replace(/,/g, '')) : undefined;
-                const targetFact = (target, ownUnit) => factsFromDefinition(definition, target, rebuild, ownUnit, beforeLimit)
+                const targetFact = (target, ownUnit, averaged) => factsFromDefinition(definition, target, rebuild, ownUnit, beforeLimit, averaged)
                     .find(fact => fact.trace === (target.series ?? 0) + 1);
-                const generatedUnit = [...new Set([unit, ...units])].find(candidate => {
-                    const oldFacts = targetFact(rebuild.target, candidate);
+                // Without a function in the saved arguments the data decided between a sum and a mean.
+                const reductions = rebuild.source.analysis && rebuild.source.analysis.function === undefined ? [false, true] : [undefined];
+                const generated = [...new Set([unit, ...units])].flatMap(candidate => reductions.map(averaged => [candidate, averaged])).find(([candidate, averaged]) => {
+                    const oldFacts = targetFact(rebuild.target, candidate, averaged);
                     return oldFacts && ['ko', 'en'].some(lang => [several, false].some(named =>
                         [titleDraft(oldFacts, lang, named), legacyTargetTitle(oldFacts, lang, named)].some(draft => draft && current === factTitle(draft))));
                 });
-                if (generatedUnit !== undefined) {
-                    unit = generatedUnit;
-                    const nextFacts = targetFact(args.target, unit);
+                if (generated) {
+                    unit = generated[0];
+                    const nextFacts = targetFact(args.target, ...generated);
                     const title = nextFacts && factTitle(titleDraft(nextFacts, locale, several));
                     if (title) editedArgs = { ...args, title };
                     else notes.push(locale === 'ko' ? '새 목표로 제목을 만들 수 없습니다. 제목을 확인하세요.' : 'Could not generate a title for the new target. Check the title.');
@@ -2129,6 +2131,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 labelColumn: args.labelColumn ?? requestedSource.labels,
                 beforeLimit: args.beforeLimit,
                 valueSorted: args.valueSorted,
+                sortOrder: args.sortOrder,
+                sortedSeries: requestedSource.sort ? callerArgs.series.findIndex(entry => entry.column === requestedSource.sort.column) : -1,
                 xUnit: args.sourceUnits?.[requestedSource.x]
             };
             const labels = args.labels ?? args.series[0].x ?? [];

@@ -233,7 +233,7 @@ function perLabel(entry, labels, scope, presentation, options) {
 }
 
 // The facts as data for the caller, without the marks that only the wording needs. The host refuses hidden properties.
-export function publicFacts({ periodLabels: _periodLabels, ...facts }) {
+export function publicFacts({ periodLabels: _periodLabels, wholeEnd: _wholeEnd, ...facts }) {
     return facts.series ? { ...facts, series: facts.series.map(({ callerName: _callerName, ...series }) => series) } : facts;
 }
 
@@ -310,6 +310,12 @@ export function chartFacts(args, meta = {}) {
         });
         facts.scope = facts.series.find(series => series.index === targetIndex).scope;
     }
+    if (beforeLimit > labels.length) {
+        // A list cut to its first rows holds the extreme of the whole set only at the end it was sorted by.
+        const field = args.seriesFields?.[0] ?? 'value';
+        const sorted = analysis ? analysis.type === 'compare' ? analysis.rankedBy === field : ['value', 'share'].includes(field) : meta.sortedSeries === 0;
+        facts.wholeEnd = sorted && { desc: 'max', asc: 'min' }[analysis ? analysis.sort : meta.sortOrder] || 'none';
+    }
     if (args.highlight) {
         const index = type === 'combo' ? entries.findIndex((entry, i) => (entry.kind ?? (i === 0 ? 'bar' : 'line')) === 'bar') : 0;
         facts.highlighted = highlightIndices(args.highlight, labels, entries[index].values, args.target).map(i => labels[i]);
@@ -324,7 +330,8 @@ export function chartFacts(args, meta = {}) {
 
 function compareFacts(analysis, series) {
     const { overall, mode, period, groupCount } = analysis;
-    const unit = analysis.unit || (['base', 'target', 'difference'].includes(series?.field) ? series.unit : '');
+    // The difference of two percentages is in points; the two sides are still percentages.
+    const unit = analysis.unit || (['base', 'target', 'value', 'reference', 'difference'].includes(series?.field) ? series.unit.replace(/^%p$/, '%') : '');
     const valueKeys = mode === 'period' ? ['base', 'target'] : ['value', 'reference'];
     const values = valueKeys.map(key => overall[key]);
     const displays = groupedDisplay(values, undefined, [], ['mean', 'median'].includes(analysis.function));
@@ -414,27 +421,31 @@ function compareLine(facts, ko, words) {
     return undefined;
 }
 
+const amongShown = (facts, ko) => ko ? `표시한 ${facts.place ? '곳' : '항목'} 중 ` : 'of those shown, ';
+
 function compareTitle(facts, ko, periods, label) {
-    const first = facts.series?.[0];
+    const first = facts.series?.[0], end = facts.wholeEnd;
     if (periods && first?.count) {
         const { field, min, max } = first;
         if (['rate', 'difference', 'share_change'].includes(field) && (min.value !== 0 || max.value !== 0)) {
             const name = first.name || (ko ? { rate: '증감률', difference: '증감', share_change: '비중 변화' }
                 : { rate: 'Change rate', difference: 'Change', share_change: 'Share change' })[field];
-            const decline = max.value <= 0;
+            const decline = end === 'min' ? min.value < 0 : max.value <= 0;
+            const among = end && end !== (decline ? 'min' : 'max') ? amongShown(facts, ko) : '';
             const item = decline ? min : max;
             const basis = /대비|(?<![\p{L}\p{N}_])vs(?![\p{L}\p{N}_])/iu.test(name) ? '' : ko ? `(${periods.base} 대비)` : ` vs ${periods.base}`;
             const overall = facts.compare.overall.display[field];
             const tail = overall ? (ko ? `, 전체 ${overall}` : `, overall ${overall}`) : '';
-            return ko ? `${periods.target} ${name}${basis}: ${label(item.label)} ${item.display}${ro(item.display)} ${decline ? '가장 크게 줄어듦' : '가장 큼'}${tail}`
-                : `${periods.target} ${name}${basis}: ${label(item.label)} ${decline ? 'fell most' : 'highest'} at ${item.display}${tail}`;
+            return ko ? `${periods.target} ${name}${basis}: ${among}${label(item.label)} ${item.display}${ro(item.display)} ${decline ? '가장 크게 줄어듦' : '가장 큼'}${tail}`
+                : `${periods.target} ${name}${basis}: ${among}${label(item.label)} ${decline ? 'fell most' : 'highest'} at ${item.display}${tail}`;
         }
         if (['base_share', 'target_share'].includes(field)) {
             const side = field === 'base_share' ? 'base' : 'target';
             const title = first.callerName ? first.name : ko ? '비중' : 'share';
             const prefix = first.callerName && [periods[side], facts.compare.period[side]].some(period => title.includes(period)) ? '' : `${periods[side]} `;
-            return ko ? `${prefix}${title}: ${label(max.label)} ${max.display}${ro(max.display)} 가장 큼`
-                : `${prefix}${title}: ${label(max.label)} highest at ${max.display}`;
+            const among = end ? amongShown(facts, ko) : '';
+            return ko ? `${prefix}${title}: ${among}${label(max.label)} ${max.display}${ro(max.display)} 가장 큼`
+                : `${prefix}${title}: ${among}${label(max.label)} highest at ${max.display}`;
         }
     }
     return compareLine(facts, ko, periods);
@@ -504,8 +515,13 @@ export function titleDraft(facts, locale = 'ko', several = undefined) {
         const range = `${first.label}~${last.label}`;
         return scoped(`${seriesName}${label(range)} ${first.display}→${last.display}${ko ? '' : ' '}(${totalChange.display})`);
     }
-    const max = series?.max ?? facts.max;
-    if (max && typeof max === 'object') return scoped(ko ? `${max.row ? `${max.row} · ` : seriesName}${label(max.label)} ${max.display}${ro(max.display)} 가장 큼` : `${max.row ? `${max.row} · ` : seriesName}${label(max.label)} highest at ${max.display}`);
+    const lowest = facts.wholeEnd === 'min' && series?.min;
+    const extreme = lowest || (series?.max ?? facts.max);
+    if (extreme && typeof extreme === 'object') {
+        const among = !lowest && facts.wholeEnd && facts.wholeEnd !== 'max' ? amongShown(facts, ko) : '';
+        const subject = `${extreme.row ? `${extreme.row} · ` : seriesName}${among}${label(extreme.label)}`;
+        return scoped(ko ? `${subject} ${extreme.display}${ro(extreme.display)} ${lowest ? '가장 작음' : '가장 큼'}` : `${subject} ${lowest ? 'lowest' : 'highest'} at ${extreme.display}`);
+    }
     return undefined;
 }
 

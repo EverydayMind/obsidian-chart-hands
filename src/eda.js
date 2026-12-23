@@ -1417,7 +1417,11 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         const { role: sortRole, period } = inspectColumn(selectedDataset, i, { weeks: true });
         const columnKind = sortRole === 'empty' ? role(i) : sortRole;
         if (!['period', 'numeric', 'empty'].includes(columnKind)) {
-            if (!points || (source.limit ?? selected.length) < selected.length) {
+            // Names given in the sorted order would land on the wrong points, unless they can be matched with source.labels.
+            const rowNames = labelsIndex === undefined ? undefined : selected.map(({ row }) => row[labelsIndex].trim()).sort();
+            const misplaced = args.series.some(({ text }) => Array.isArray(text) && text.length === selected.length
+                && !(rowNames && text.map(name => String(name).trim()).sort().every((name, j) => name === rowNames[j])));
+            if (!points || misplaced || (source.limit ?? selected.length) < selected.length) {
                 const { input } = example('source.sort.column');
                 fail(`source.sort.column ${source.sort.column}: 값 순서는 숫자 열, 시간 순서는 기간 열을 쓰세요. 예: ${input}`, `source.sort.column ${source.sort.column}: use a numeric column for value order or a period column for chronological order. Example: ${input}`);
             }

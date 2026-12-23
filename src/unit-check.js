@@ -469,7 +469,9 @@ function seriesItems(dataset, callerArgs, resolvedArgs) {
             else {
                 seriesCol = field === 'reference' ? analysis.columns[2] : analysis.columns[1];
                 if (typeof seriesCol !== 'string') return null;
-                colInfo = resolveColumnMoneyUnit(seriesCol, dataset, cellUnit);
+                // Both columns must have the same unit, so either one can state it.
+                colInfo = resolveColumnMoneyUnit(seriesCol, dataset, cellUnit)
+                    ?? (analysis.mode === 'reference' ? resolveWideCompareMoneyUnit(analysis.columns.slice(1), dataset, cellUnit) : null);
             }
             const example = lastFiniteValue([resolvedSeries[i]]);
             return colInfo && example !== null
