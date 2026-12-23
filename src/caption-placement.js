@@ -2,7 +2,8 @@ import { isBuilderCaption } from './chart-builder.js';
 
 const ENTITY_OR_CHAR = /&(?:#\d+|#x[\da-f]+|[a-z]+);|./giu;
 const BREAK_AFTER = /^[/·,]$/;
-const UNWRAPPABLE = /[<>$\r\n]/u;
+// A tag, MathJax or a line break of its own; a lone comparison sign is plain text.
+const UNWRAPPABLE = /<[^<>]*>|[$\r\n]/u;
 const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 const RIGHT_PAD = 8;
 const MAX_LINES = 4;
@@ -193,6 +194,7 @@ export function captionsPlacer(layout) {
             && placed.plotWidth === full.width
             && entries.every(({ index }) => placed.texts.get(index) === currentText(index));
         if (!matchesPlaced) {
+            const { width } = figure, plotWidth = full.width;
             const baseBottom = originalBottom ?? placed?.baseBottom ?? full.margin?.b ?? 0;
             const restore = {};
             for (const entry of entries) {
@@ -248,10 +250,10 @@ export function captionsPlacer(layout) {
             if (!isLive()) return true;
             const ok = await placeCaptions(plotly, gd, indices, isLive);
             if (!ok) return false;
-            const finalFigure = gd.querySelector?.('.svg-container > .main-svg')?.getBoundingClientRect?.();
+            // The widths the lines were made for: after a resize in the meantime the next run starts over.
             placed = {
-                width: finalFigure?.width ?? figure.width,
-                plotWidth: gd._fullLayout?.width,
+                width,
+                plotWidth,
                 baseBottom,
                 texts: new Map(entries.map(({ index }) => [index, currentText(index)]))
             };

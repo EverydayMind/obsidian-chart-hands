@@ -619,3 +619,19 @@ test('WP-8 from_chart accepts hand-edited same-type kind in rebuild comment and 
         type: 'line', source: { path: csv, labels: 'month' }, series: [{ column: 'v' }], title: 'Updated'
     });
 });
+
+test('a target added to a saved chart takes its unit from the axis title, not a year or a state', async () => {
+    const target = async (text, series, value) => {
+        const files = { [csv]: text, [note]: '' };
+        const p = provider(files, { locale: 'ko' });
+        const built = await p.callTool('build_chart', { type: 'bar', title: '제목', style: 'report', source: { path: csv, labels: '월' }, series: [series] });
+        ok(built);
+        files[note] = chartBlock(built);
+        const edited = await p.callTool('build_chart', { from_chart: { path: note, chart: 1 }, target: { value } });
+        ok(edited);
+        return checkedDefinition(edited).layout.annotations.map(part => part.text).filter(part => part.startsWith('목표'));
+    };
+    assert.deepEqual(await target('월,매출\n1월,50\n2월,60', { column: '매출', name: '매출(2025)' }, 100), ['목표 100']);
+    assert.deepEqual(await target('월,매출\n1월,50\n2월,60', { column: '매출', name: '매출(잠정)' }, 100), ['목표 100']);
+    assert.deepEqual(await target('월,중량[kg]\n1월,5kg\n2월,7kg', { column: '중량[kg]' }, 6), ['목표 6kg']);
+});

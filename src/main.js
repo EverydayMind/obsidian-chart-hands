@@ -1,5 +1,5 @@
 import * as obsidian from 'obsidian';
-import { parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
+import { axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { GUIDE_TOPICS } from './chart-guide.js';
@@ -1511,7 +1511,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const targetTrace = definition.data[rebuild?.target?.series ?? 0];
             const axis = rebuild?.type === 'barh' ? 'xaxis' : `yaxis${targetTrace?.yaxis === 'y2' ? '2' : ''}`;
             const axisTitle = definition.layout?.[axis]?.title;
-            const axisUnit = /\(([^()]+)\)$/.exec(typeof axisTitle === 'string' ? axisTitle : axisTitle?.text)?.[1];
+            const axisUnit = axisTitleUnit(typeof axisTitle === 'string' ? axisTitle : axisTitle?.text);
             const titleUnits = [];
             if (rebuild?.title_from === 'facts' && typeof current === 'string') {
                 const targetName = /^(?:.*(?:, | · ))?(.+?) (?:대비|미달) | (?:below|vs) (.+?)(?: · |$)/.exec(current);

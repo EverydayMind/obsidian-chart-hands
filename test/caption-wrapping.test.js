@@ -117,8 +117,8 @@ test('wrapCaption breaks Korean, English, paths and entities cleanly and caps at
     assert.equal(capped.split('<br>').length, 4);
     assert.ok(capped.split('<br>')[3].includes('word11'));
 
-    // Unwrappable captions (<, >, $, newline) are left untouched.
-    for (const raw of ['<b>bold</b> caption text', 'price > 100 dollars', 'total $100 billion', 'line1\nline2']) {
+    // Unwrappable captions (a tag, $, newline) are left untouched.
+    for (const raw of ['<b>bold</b> caption text', 'cost <5 and price> 100 dollars', 'total $100 billion', 'line1\nline2']) {
         assert.equal(wrapCaption(raw, 50, width), raw);
     }
 });
@@ -244,4 +244,29 @@ test('drawChart wraps long captions in both plotly and chart-hands-static blocks
     await api.render('plotly', plotlyBlock);
     assert.ok(plotlyHost.getDrawn().gd.layout.annotations[0].text.includes('<br>'));
     assert.equal(plotlyHost.getDrawn().gd.layout.annotations[0].align, 'left');
+});
+
+test('comparison signs in a source line are plain text, and a tag of its own is left alone', async () => {
+    const width = text => text.length * 10;
+    const filtered = 'Source: a/long/path/to/some/data.csv · 12 rows · filter revenue > 100, cost < 5';
+    assert.equal(wrapCaption(filtered, 300, width).replaceAll('<br>', '').replaceAll(' ', ''), filtered.replaceAll(' ', ''));
+    assert.match(wrapCaption(filtered, 300, width), /<br>/);
+    const tagged = filtered.replace('data.csv', '<b>data.csv</b>');
+    assert.equal(wrapCaption(tagged, 300, width), tagged);
+});
+
+test('a resize while the lines are being placed makes the next run start over from the original text', async () => {
+    const text = '자료: 반도체_월별_수출.csv · 12행 · 조건 품목=메모리 · 서로 다른 단위는 함께 그리지 않았습니다';
+    const layout = { annotations: [baseCaption(text)], margin: { b: 90 } };
+    const { gd, plotly } = fakeChart(layout, 320);
+    const place = captionsPlacer(layout);
+    const relayout = plotly.relayout;
+    plotly.relayout = async (...args) => {
+        await relayout(...args);
+        if (args[1]['margin.b'] !== undefined || args[1]['annotations[0].yshift'] !== undefined) gd._fullLayout.width = 1200;
+    };
+    await place(plotly, gd);
+    assert.match(gd.layout.annotations[0].text, /<br>/);
+    await place(plotly, gd);
+    assert.equal(gd.layout.annotations[0].text, text);
 });

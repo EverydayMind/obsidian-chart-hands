@@ -757,7 +757,6 @@ export function restyleChart(definition, args, locale, { replacement, unit = '',
         }
         applyChartLook(layout, type, args.style, topLegendNames(data, layout));
         spaceAxisTitles(layout);
-        padNegativeHorizontalBars({ data, layout });
         if (Array.isArray(layout.annotations) && layout.annotations.some(isBuilderCaption)) layout.margin.b = Math.max(layout.margin.b, 90);
     }
     const style = args.style ?? previousStyle;
@@ -811,6 +810,8 @@ export function restyleChart(definition, args, locale, { replacement, unit = '',
                 ? { ...part, x: side === 'left' ? 0 : 1, xanchor: side } : part);
         }
     }
+    // After the target line, which may be the largest value on the axis.
+    if (args.style !== undefined) padNegativeHorizontalBars({ data, layout });
     if (args.caption !== undefined) {
         if (typeof args.caption !== 'string' || args.caption.length > 200 || /\p{Cc}/u.test(args.caption)) error('caption에는 200자 이하의 한 줄을 주세요.', 'caption must be one line of up to 200 characters.');
         if (Array.isArray(layout.annotations)) layout.annotations = layout.annotations.filter(annotation => !isBuilderCaption(annotation));

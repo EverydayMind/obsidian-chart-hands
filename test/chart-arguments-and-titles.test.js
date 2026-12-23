@@ -244,3 +244,17 @@ test('wide period comparisons combine the money units of their original tables',
         assert.equal(/단위 확인 필요.*기준_억달러/.test(result.content[0].text), sameUnit);
     }
 });
+
+test('an axis title states one unit, the one the values have', async () => {
+    const title = async (csv, args) => {
+        const columns = csv.split('\n')[0].split(',').slice(1);
+        const result = await provider({ [path]: csv }).callTool('build_chart', { type: 'bar', title: '제목', style: 'report', source: { path, labels: '월' }, series: columns.map(column => ({ column })), ...args });
+        ok(result);
+        return definition(result).layout.yaxis.title.text;
+    };
+    assert.equal(await title('월,수출액(USD)\n1월,$120\n2월,$130'), '수출액(USD)');
+    assert.equal(await title('월,매출\n1월,5억원\n2월,6억원', { series: [{ column: '매출', name: '매출(만원)' }] }), '매출(억원)');
+    assert.equal(await title('월,매출\n1월,5억원\n2월,6억원', { series: [{ column: '매출', name: '매출(잠정)' }] }), '매출(잠정)(억원)');
+    assert.equal(await title('월,계획(잠정),실적(잠정)\n1월,5,6\n2월,6,7', { unit: '억원' }), '값(억원)');
+    assert.equal(await title('월,계획(GW),실적(GW)\n1월,5,6\n2월,6,7'), '값(GW)');
+});

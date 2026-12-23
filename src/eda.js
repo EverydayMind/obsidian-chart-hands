@@ -52,6 +52,12 @@ const trailingBracket = text => {
     return match ? (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').trim() : '';
 };
 const columnUnitText = name => columnMoneyUnit(name)?.text || columnStatedUnit(name) || '';
+const STATE_WORD = /^(?:잠정치?|추정치?|확정치?|예상|전망|계획|실적|누계|합계|평균|provisional|estimated?|forecast|actual|planned?|total|average)$/i;
+// The bracket at the end of an axis title, unless it holds a period or a state such as (2025) or (잠정).
+export const axisTitleUnit = title => {
+    const text = typeof title === 'string' ? trailingBracket(title) : '';
+    return text && periodKey(text).startsWith('S:') && !STATE_WORD.test(text) ? text : undefined;
+};
 const stripColumnUnit = (name, unit) => {
     const trimmed = String(name).trim();
     if (!unit) return trimmed;
@@ -79,6 +85,13 @@ const withAxisUnit = (name, unit, locale) => {
     if (normUnit(trimmed) === target) return trimmed;
     const bracket = trailingBracket(trimmed);
     if (bracket && normUnit(bracket) === target) return trimmed;
+    if (bracket && columnUnitText(`x(${bracket})`)) {
+        const [stated, actual] = [bracket, unit].map(text => columnStatedUnit(`x(${text})`) ?? normUnit(text));
+        if (stated === actual) return trimmed;
+        // The values are never converted, so the name's own unit cannot be right.
+        const base = trimmed.replace(TRAILING_BRACKET_RE, '').trim();
+        return base ? withAxisUnit(base, unit, locale) : unit;
+    }
     return `${trimmed}${locale !== 'ko' && /[A-Za-z0-9)]$/.test(trimmed) ? ' ' : ''}(${unit})`;
 };
 const columnAxisTitle = (column, unit, locale) => withAxisUnit(stripColumnUnit(column, unit), unit, locale);
@@ -1479,7 +1492,8 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         const suffixes = entries.map(s => s.column.includes('_') ? s.column.slice(s.column.lastIndexOf('_') + 1) : '');
         // A shared ending such as "_2026" or "_Q3" is a period, not a unit.
         const shared = suffixes[0] && suffixes.every(s => s === suffixes[0]) && !/^(?:\d|[QW]\d)/i.test(suffixes[0]) ? suffixes[0] : '';
-        const unit = units[first.column] || sharedBracket || shared;
+        const written = [sharedBracket, shared].filter(Boolean);
+        const unit = units[first.column] || written.find(text => columnUnitText(`x(${text})`)) || (primary && args.unit) || written[0];
         return normalize(withAxisUnit(locale === 'ko' ? '값' : 'Value', unit, locale), 100);
     };
     if (!['pie', 'donut', 'treemap', 'sunburst', 'radar', 'indicator', 'funnel', 'heatmap'].includes(args.type)) {

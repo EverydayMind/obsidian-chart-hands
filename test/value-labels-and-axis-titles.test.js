@@ -409,3 +409,35 @@ test('the names of the outermost points fit inside the plot', () => {
     for (const definition of [scatter(['A', 'B', 'C']), scatter(['실리콘 웨이퍼(300mm)', 'B', 'C'], [5, 5, 5]),
         buildChartDefinition({ type: 'scatter', series: [{ values: [1, 2], x: [1, 2] }] })]) assert.equal(definition.layout.xaxis?.autorangeoptions, undefined);
 });
+
+test('padding counts only what is drawn and keeps close coordinates apart', () => {
+    const names = ['항목 가나다라', '항목 마바사아'];
+    const bar = (x, extra = {}) => ({ type: 'bar', orientation: 'h', x, y: names, text: x.map(String), texttemplate: '%{text}', textposition: 'outside', ...extra });
+    const report = data => restyleChart({ data, layout: { yaxis: { type: 'category' } } }, { style: 'report' }, 'ko').layout.xaxis.autorangeoptions?.include;
+    assert.deepEqual(report([bar([-5, 3]), bar([1000000, 1100000], { visible: 'legendonly' })]), report([bar([-5, 3])]));
+    // The target line is part of the range the padding is worked out for.
+    const withTarget = restyleChart({ data: [bar([-5, 3])], layout: { yaxis: { type: 'category' } } }, { style: 'report', target: { value: 40 } }, 'ko');
+    assert.ok(withTarget.layout.xaxis.autorangeoptions.include[0] < report([bar([-5, 3])])[0]);
+
+    const far = buildChartDefinition({ type: 'scatter', sourcePointLabels: true, series: [{ values: [1, 2], x: [953540, 953541], text: ['긴 지점 이름 하나입니다', '긴 지점 이름 둘입니다'] }] }, { locale: 'ko' });
+    const [low, high] = far.layout.xaxis.autorangeoptions.include;
+    assert.ok(low < 953540 && low > 953539 && high > 953541 && high < 953542, `${low} ${high}`);
+});
+
+test('a unit leaves the bar values only when the axis title shows it and every trace on the axis has it', () => {
+    const labels = Array.from({ length: 15 }, (_, i) => `항목 ${i + 1}`);
+    const bars = title => buildChartDefinition({ type: 'bar', labels, unit: 'kg', y_title: title, series: [{ name: '중량', values: labels.map((_, i) => 1234 + i) }] }, { locale: 'ko' });
+    assert.ok(bars('중량(kg)').data[0].texttemplate);
+    assert.equal(bars('<a href="https://example.org/Mass_(kg)">중량</a>').data[0].texttemplate, undefined);
+
+    const months = labels.slice(0, 7);
+    const mixed = buildChartDefinition({
+        type: 'combo', style: 'print', labels: months, unit: '%', highlight: { labels: [months[2]] },
+        series: [
+            { name: '증감 가', type: 'bar', quantity: 'difference', values: months.map((_, i) => 12.3 + i) },
+            { name: '증감 나', type: 'bar', quantity: 'difference', values: months.map((_, i) => 13.3 + i) },
+            { name: '비율', type: 'line', values: months.map((_, i) => 45 + i) }
+        ]
+    }, { locale: 'ko' });
+    assert.notEqual(mixed.layout.yaxis?.title?.text, '단위: %p');
+});

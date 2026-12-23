@@ -12,7 +12,7 @@ const textWidth = (text, size) => size * [...String(text)].reduce((sum, char) =>
 const axisTitleText = axis => (typeof axis?.title === 'string' ? axis.title : axis?.title?.text);
 const normalizeUnit = text => String(text).replace(/&#36;/g, '$').replace(/\s+/g, '');
 const axisHasUnit = (title, unit) => typeof title === 'string' && Boolean(unit)
-    && [...title.matchAll(/[([（［]([^)\]）］]*)[)\]）］]/g)].some(match => normalizeUnit(match[1]) === normalizeUnit(unit));
+    && [...title.replace(/<[^<>]*>/g, '').matchAll(/[([（［]([^)\]）］]*)[)\]）］]/g)].some(match => normalizeUnit(match[1]) === normalizeUnit(unit));
 const axisUnitTitle = (unit, korean) => (korean ? `단위: ${unit}` : unit);
 
 function stripUnit(text, unit) {
@@ -130,6 +130,12 @@ export function fitValueLabels(definition, args, count, korean = isKoreanChart(a
                 strips.push({ plan, bareTexts });
             }
             if (dropBars) break;
+            // A line without labels is read against the same axis title.
+            for (const [i, trace] of data.entries()) {
+                if ((trace.yaxis === 'y2' ? 'yaxis2' : 'yaxis') !== axisKey || members.some(plan => plan.trace === trace)) continue;
+                const { unit, quantity } = displays[i] ?? {};
+                unitsOnAxis.add(quantity === 'difference' && unit === '%' ? '%p' : unit);
+            }
             if (untitled) {
                 if (unitsOnAxis.size !== 1) { dropBars = true; break; }
                 titlesToWrite.set(axisKey, [...unitsOnAxis][0]);
@@ -152,7 +158,8 @@ export function padNegativeHorizontalBars(definition) {
     const { data, layout } = definition;
     if (!Array.isArray(data) || !layout || layout.barmode === 'stack') return;
     if (layout.xaxis?.range !== undefined || layout.xaxis?.autorange === false) return;
-    const bars = data.filter(trace => trace?.type === 'bar' && trace.orientation === 'h'
+    const shown = trace => trace?.visible === undefined || trace.visible === true;
+    const bars = data.filter(trace => trace?.type === 'bar' && trace.orientation === 'h' && shown(trace)
         && trace.texttemplate && trace.textposition === 'outside' && Array.isArray(trace.x));
     if (!bars.length) return;
     const base = layout.font?.size ?? fontSize();
@@ -189,7 +196,7 @@ export function padNegativeHorizontalBars(definition) {
         if (shape?.type === 'line' && shape.xref === 'x' && Number.isFinite(shape.x0)) maxVal = Math.max(maxVal, shape.x0);
     }
     for (const trace of data) {
-        if (trace?.type === 'bar' && trace.orientation === 'h' && Array.isArray(trace.x)) {
+        if (trace?.type === 'bar' && trace.orientation === 'h' && shown(trace) && Array.isArray(trace.x)) {
             for (const value of trace.x) if (Number.isFinite(value) && value > maxVal) maxVal = value;
         }
     }
@@ -231,8 +238,8 @@ export function padPointNames({ data, layout }) {
         high = Math.max(max, ...names.map(name => name.x + name.half * perPixel));
     }
     // The automatic range already leaves some room beside the outermost points.
-    const spare = (max - min) * 0.05;
-    const include = [...(low < min - spare ? [low] : []), ...(high > max + spare ? [high] : [])].map(value => Number(value.toPrecision(4)));
+    const spare = (max - min) * 0.05, step = 10 ** (Math.floor(Math.log10(max - min)) - 3);
+    const include = [...(low < min - spare ? [low] : []), ...(high > max + spare ? [high] : [])].map(value => Number((Math.round(value / step) * step).toPrecision(12)));
     if (include.length) layout.xaxis = { ...layout.xaxis, autorangeoptions: { ...layout.xaxis?.autorangeoptions, include } };
 }
 
