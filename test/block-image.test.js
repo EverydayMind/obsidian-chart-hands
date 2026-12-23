@@ -12,6 +12,7 @@ const input = (layout = {}, data = [{ x: [1], y: [2] }]) => JSON.stringify({ dat
 const staticSource = JSON.stringify({
     type: 'bar', labels: ['Jan', 'Feb', '합계'], series: [{ values: [2, 3, 5] }], title: 'R&D $5', range_slider: true
 });
+const SIZE = { width: 700, height: 450 };
 const config = { staticPlot: true, responsive: false, displayModeBar: false, showSendToCloud: false, typesetMath: false };
 function deferred() {
     let resolve;
@@ -90,6 +91,7 @@ test('plotly defaults each dimension independently, clamps both ends and disable
         const f = fixture();
         const image = await f.api.render('plotly', input(layout));
         assert.deepEqual(image, { bytes: Uint8Array.from(png), width, height });
+        assert.deepEqual(f.api.check('plotly', input(layout)), { ok: true, width, height });
         const drawn = assertDrawing(f, width, height);
         assert.equal(drawn.paper_bgcolor, '#FFFFFF');
         assert.equal(drawn.plot_bgcolor, '#FFFFFF');
@@ -149,24 +151,24 @@ test('the label guard, title and caption run in order before the image', async (
 test('check accepts note YAML comments, JSON and the installed SVG trace types', () => {
     const f = fixture();
     const { check } = f.api;
-    assert.deepEqual(check('plotly', '# chart-hands source: note\ndata:\n  - x: [1, 2]\n    y: [3, 4]\nlayout:\n  title: Sales'), { ok: true, title: 'Sales' });
-    assert.deepEqual(check('plotly', 'data:\n  - x: [!!timestamp 2025-01-01]\n    y: [3]'), { ok: true });
-    assert.deepEqual(check('plotly', input()), { ok: true });
+    assert.deepEqual(check('plotly', '# chart-hands source: note\ndata:\n  - x: [1, 2]\n    y: [3, 4]\nlayout:\n  title: Sales'), { ok: true, ...SIZE, title: 'Sales' });
+    assert.deepEqual(check('plotly', 'data:\n  - x: [!!timestamp 2025-01-01]\n    y: [3]'), { ok: true, ...SIZE });
+    assert.deepEqual(check('plotly', input()), { ok: true, ...SIZE });
     for (const type of 'scatter bar waterfall funnel funnelarea pie sunburst treemap icicle histogram histogram2d histogram2dcontour box violin heatmap contour scatterpolar barpolar scatterternary scattersmith candlestick ohlc indicator sankey table parcats carpet contourcarpet scattercarpet'.split(' ')) {
-        assert.deepEqual(check('plotly', input({}, [{ type }])), { ok: true }, type);
+        assert.deepEqual(check('plotly', input({}, [{ type }])), { ok: true, ...SIZE }, type);
     }
-    assert.deepEqual(check('plotly', input({}, [{ type: 'sankey', link: { source: [0], target: [1], value: [2] } }])), { ok: true });
+    assert.deepEqual(check('plotly', input({}, [{ type: 'sankey', link: { source: [0], target: [1], value: [2] } }])), { ok: true, ...SIZE });
     assert.equal(f.loads(), 0);
 });
 
 test('check normalizes titles from both languages', () => {
     const { check } = fixture().api;
     assert.deepEqual(check('plotly', input({ title: { text: ' <b>Sales</b><BR/><br /> &amp; &lt; &gt; &quot; &#36;  \n Now ' } })),
-        { ok: true, title: 'Sales & < > " $ Now' });
-    assert.deepEqual(check('plotly', input({ title: '  Simple title ' })), { ok: true, title: 'Simple title' });
-    assert.deepEqual(check('plotly', input({ title: { text: '<i> </i>' } })), { ok: true });
-    assert.deepEqual(check('plotly', input({ title: '한'.repeat(300) })), { ok: true, title: '한'.repeat(200) });
-    assert.deepEqual(check('chart-hands-static', staticSource), { ok: true, title: 'R&D $5' });
+        { ok: true, ...SIZE, title: 'Sales & < > " $ Now' });
+    assert.deepEqual(check('plotly', input({ title: '  Simple title ' })), { ok: true, ...SIZE, title: 'Simple title' });
+    assert.deepEqual(check('plotly', input({ title: { text: '<i> </i>' } })), { ok: true, ...SIZE });
+    assert.deepEqual(check('plotly', input({ title: '한'.repeat(300) })), { ok: true, ...SIZE, title: '한'.repeat(200) });
+    assert.deepEqual(check('chart-hands-static', staticSource), { ok: true, title: 'R&D $5', width: 700, height: 420 });
 });
 
 test('check bounds arrays, nested table cells, trace count, placements, source length and depth', () => {

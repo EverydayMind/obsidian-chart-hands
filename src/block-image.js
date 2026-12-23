@@ -113,12 +113,15 @@ function parsePlotly(source, parseChartYaml, locale) {
     return definition;
 }
 
+function imageSize(layout, language) {
+    if (language === 'chart-hands-static') return { width: 700, height: 420 };
+    const size = (value, min, max, fallback) => Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+    return { width: size(layout.width, 300, 1400, 700), height: size(layout.height, 200, 1000, 450) };
+}
+
 function prepareLayout(definition, language) {
     const { layout, data } = definition;
-    const isStatic = language === 'chart-hands-static';
-    const size = (value, min, max, fallback) => Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
-    layout.width = isStatic ? 700 : size(layout.width, 300, 1400, 700);
-    layout.height = isStatic ? 420 : size(layout.height, 200, 1000, 450);
+    Object.assign(layout, imageSize(layout, language));
     if (typeof layout.title === 'string') layout.title = { text: layout.title };
 
     for (const current of [layout, layout.template?.layout]) {
@@ -174,7 +177,7 @@ export function createBlockImageApi({ parseChartYaml, parseStaticChart, getLocal
     const checked = (language, source, locale) => {
         try {
             const { definition, title } = inspect(language, source, locale);
-            return { result: { ok: true, ...title }, definition, title };
+            return { result: { ok: true, ...title, ...imageSize(definition.layout, language) }, definition, title };
         }
         catch (error) {
             return { result: { ok: false, reason: oneLine(String(error?.message ?? error)) } };
