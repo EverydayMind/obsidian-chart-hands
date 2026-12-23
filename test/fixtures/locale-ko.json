@@ -6,7 +6,7 @@
       "version": "test",
       "description": "Analyze CSV data and build, check and read Plotly charts"
     },
-    "instructions": "For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, pivot count [answer, group] for shares and ranks per group, states [group, period, state] for each group's stage changes over periods, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. A chart is a plotly fenced block of YAML or JSON with only data, layout, config and fit as top-level keys. Quote colours (\"#2563EB\") and date-like strings; use no functions or variables. Write titles as objects: title: {text: \"...\"}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly's advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots); call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host's note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the plotly blocks already in a note. The check verifies the definition against Plotly's rules, not its appearance on screen.",
+    "instructions": "For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, pivot count [answer, group] for shares and ranks per group, states [group, period, state] for each group's stage changes over periods, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. A chart is a plotly fenced block of YAML or JSON with only data, layout, config and fit as top-level keys. Quote colours (\"#2563EB\") and date-like strings; use no functions or variables. Write titles as objects: title: {text: \"...\"}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly's advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots); call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host's note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the chart blocks already in a note. The check verifies the definition against Plotly's rules, not its appearance on screen.",
     "tools": [
       {
         "name": "eda_profile",
@@ -439,8 +439,8 @@
       },
       {
         "name": "read_charts",
-        "title": "Read the Plotly charts in a note",
-        "description": "List and check plotly blocks in a note, with line ranges and rebuild arguments. To verify numbers against source data, pass chart and compare; do not compare by eye. Dataviewjs charts are counted. Up to 20 per page.",
+        "title": "Read the charts in a note",
+        "description": "List and check the plotly and chart-hands-static blocks in a note, with line ranges and, for plotly, rebuild arguments. To verify numbers against source data, pass chart and compare; do not compare by eye. Dataviewjs charts are counted. Up to 20 per page.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
@@ -1413,7 +1413,7 @@
       }
     ]
   },
-  "digest": "74be472be4df5f89311265a39ffa58895998904a61ede3ad94f9c38f17a31647",
+  "digest": "f88286069459f08797419e360a48c1fd0623c69cee1c0f2d23e3b3299f5c5c2f",
   "results": [
     {
       "name": "eda_profile",
@@ -1733,6 +1733,7 @@
           "items": [
             {
               "chart": 1,
+              "language": "plotly",
               "startLine": 1,
               "endLine": 3,
               "closed": true,

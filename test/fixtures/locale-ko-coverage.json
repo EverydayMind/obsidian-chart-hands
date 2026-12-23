@@ -6,7 +6,7 @@
       "version": "test",
       "description": "Analyze CSV data and build, check and read Plotly charts"
     },
-    "instructions": "For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, pivot count [answer, group] for shares and ranks per group, states [group, period, state] for each group's stage changes over periods, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. A chart is a plotly fenced block of YAML or JSON with only data, layout, config and fit as top-level keys. Quote colours (\"#2563EB\") and date-like strings; use no functions or variables. Write titles as objects: title: {text: \"...\"}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly's advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots); call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host's note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the plotly blocks already in a note. The check verifies the definition against Plotly's rules, not its appearance on screen.",
+    "instructions": "For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, pivot count [answer, group] for shares and ranks per group, states [group, period, state] for each group's stage changes over periods, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. A chart is a plotly fenced block of YAML or JSON with only data, layout, config and fit as top-level keys. Quote colours (\"#2563EB\") and date-like strings; use no functions or variables. Write titles as objects: title: {text: \"...\"}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly's advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots); call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host's note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the chart blocks already in a note. The check verifies the definition against Plotly's rules, not its appearance on screen.",
     "tools": [
       {
         "name": "eda_profile",
@@ -439,8 +439,8 @@
       },
       {
         "name": "read_charts",
-        "title": "Read the Plotly charts in a note",
-        "description": "List and check plotly blocks in a note, with line ranges and rebuild arguments. To verify numbers against source data, pass chart and compare; do not compare by eye. Dataviewjs charts are counted. Up to 20 per page.",
+        "title": "Read the charts in a note",
+        "description": "List and check the plotly and chart-hands-static blocks in a note, with line ranges and, for plotly, rebuild arguments. To verify numbers against source data, pass chart and compare; do not compare by eye. Dataviewjs charts are counted. Up to 20 per page.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
@@ -4269,6 +4269,7 @@
           "items": [
             {
               "chart": 1,
+              "language": "plotly",
               "startLine": 1,
               "endLine": 3,
               "closed": true,
@@ -11491,7 +11492,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 relationship · 후보: scatter\nscatter: x과 y의 관계를 산점도로 보여줍니다."
+            "text": "목적 relationship · 후보: scatter\nscatter: x·y의 관계를 산점도로 보여줍니다."
           }
         ],
         "structuredContent": {
@@ -11514,10 +11515,10 @@
           "candidates": [
             {
               "type": "scatter",
-              "why": "x과 y의 관계를 산점도로 보여줍니다.",
+              "why": "x·y의 관계를 산점도로 보여줍니다.",
               "cautions": [
-                "열 x에 결측이 1행 있습니다.",
-                "열 y에 결측이 1행 있습니다."
+                "열(x)에 결측이 1행 있습니다.",
+                "열(y)에 결측이 1행 있습니다."
               ],
               "failure": {
                 "code": "NO_VALID_DATA",
@@ -12389,7 +12390,7 @@
               "type": "bar",
               "why": "범주 1개를 집계(mean)해 세로 막대로 비교합니다. 집계 함수는 평균입니다.",
               "cautions": [
-                "기간 열 year이 있어 집계가 여러 기간을 합칩니다(mean). 기간별로 비교하려면 period를 주세요."
+                "기간 열(year)이 있어 집계가 여러 기간을 합칩니다(mean). 기간별로 비교하려면 period를 주세요."
               ],
               "build": {
                 "type": "bar",
@@ -12417,7 +12418,7 @@
               "type": "barh",
               "why": "값 내림차순 가로 막대로 비교합니다.",
               "cautions": [
-                "기간 열 year이 있어 집계가 여러 기간을 합칩니다(mean). 기간별로 비교하려면 period를 주세요."
+                "기간 열(year)이 있어 집계가 여러 기간을 합칩니다(mean). 기간별로 비교하려면 period를 주세요."
               ],
               "build": {
                 "type": "barh",
@@ -12639,7 +12640,7 @@
             "label"
           ],
           "cautions": [
-            "기간 열 period에 연도가 있는 값과 없는 값이 섞여 있어 자동 후보에서 뺐습니다."
+            "기간 열(period)에 연도가 있는 값과 없는 값이 섞여 있어 자동 후보에서 뺐습니다."
           ]
         },
         "_meta": {
@@ -13511,7 +13512,7 @@
               "type": "bar",
               "why": "범주 2개, 이름 길이가 짧아 세로 막대가 읽기 쉽습니다.",
               "cautions": [
-                "열 code에 앞자리 0이 있어 범주로 분류했습니다."
+                "열(code)에 앞자리 0이 있어 범주로 분류했습니다."
               ],
               "build": {
                 "type": "bar",
@@ -13531,7 +13532,7 @@
               "type": "barh",
               "why": "값 순으로 정렬한 가로 막대로 비교합니다.",
               "cautions": [
-                "열 code에 앞자리 0이 있어 범주로 분류했습니다."
+                "열(code)에 앞자리 0이 있어 범주로 분류했습니다."
               ],
               "build": {
                 "type": "barh",
@@ -13903,7 +13904,7 @@
               "type": "donut",
               "why": "범주가 2개로 적어 도넛 차트로 비중을 한눈에 봅니다.",
               "cautions": [
-                "열 code에 앞자리 0이 있어 범주로 분류했습니다."
+                "열(code)에 앞자리 0이 있어 범주로 분류했습니다."
               ],
               "build": {
                 "type": "donut",
@@ -13923,7 +13924,7 @@
               "type": "barh",
               "why": "정확한 크기 비교는 가로 막대가 유리합니다.",
               "cautions": [
-                "열 code에 앞자리 0이 있어 범주로 분류했습니다."
+                "열(code)에 앞자리 0이 있어 범주로 분류했습니다."
               ],
               "build": {
                 "type": "barh",
@@ -14189,7 +14190,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 relationship · 후보: scatter\nscatter: x과 y의 관계를 산점도로 보여줍니다."
+            "text": "목적 relationship · 후보: scatter\nscatter: x·y의 관계를 산점도로 보여줍니다."
           }
         ],
         "structuredContent": {
@@ -14215,9 +14216,9 @@
           "candidates": [
             {
               "type": "scatter",
-              "why": "x과 y의 관계를 산점도로 보여줍니다.",
+              "why": "x·y의 관계를 산점도로 보여줍니다.",
               "cautions": [
-                "크기 열 size에 음수가 있어 bubble을 제외하고 scatter만 추천합니다."
+                "크기 열(size)에 음수가 있어 bubble을 제외하고 scatter만 추천합니다."
               ],
               "build": {
                 "type": "scatter",
@@ -14583,7 +14584,7 @@
               "type": "bar",
               "why": "목표선과 비교할 막대 차트입니다(target.value 필요).",
               "cautions": [
-                "열 code에 앞자리 0이 있어 범주로 분류했습니다."
+                "열(code)에 앞자리 0이 있어 범주로 분류했습니다."
               ],
               "build": {
                 "type": "bar",
@@ -15258,7 +15259,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 matrix · 후보: heatmap\nheatmap: cat과 12개 지표를 히트맵으로 비교합니다."
+            "text": "목적 matrix · 후보: heatmap\nheatmap: cat별 지표 12개를 히트맵으로 비교합니다."
           }
         ],
         "structuredContent": {
@@ -15311,7 +15312,7 @@
           "candidates": [
             {
               "type": "heatmap",
-              "why": "cat과 12개 지표를 히트맵으로 비교합니다.",
+              "why": "cat별 지표 12개를 히트맵으로 비교합니다.",
               "cautions": [
                 "수치 열이 13개라 앞 12개만 사용했습니다."
               ],
@@ -15620,7 +15621,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 target · 후보: indicator\nindicator: value의 요약 지표를 게이지로 보여줍니다. 집계 함수는 평균입니다."
+            "text": "목적 target · 후보: indicator\nindicator: 열(value)의 요약 지표를 게이지로 보여줍니다. 집계 함수는 평균입니다."
           }
         ],
         "structuredContent": {
@@ -15640,7 +15641,7 @@
           "candidates": [
             {
               "type": "indicator",
-              "why": "value의 요약 지표를 게이지로 보여줍니다. 집계 함수는 평균입니다.",
+              "why": "열(value)의 요약 지표를 게이지로 보여줍니다. 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "indicator",
@@ -16213,7 +16214,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적 matrix · 후보: heatmap\nheatmap: year×group 기준 value을 피벗 히트맵으로 보여줍니다. 집계 함수는 평균입니다."
+            "text": "목적 matrix · 후보: heatmap\nheatmap: year×group별 value 값을 히트맵으로 보여줍니다. 집계 함수는 평균입니다."
           }
         ],
         "structuredContent": {
@@ -16233,7 +16234,7 @@
           "candidates": [
             {
               "type": "heatmap",
-              "why": "year×group 기준 value을 피벗 히트맵으로 보여줍니다. 집계 함수는 평균입니다.",
+              "why": "year×group별 value 값을 히트맵으로 보여줍니다. 집계 함수는 평균입니다.",
               "cautions": [],
               "build": {
                 "type": "heatmap",
@@ -16362,7 +16363,7 @@
         "content": [
           {
             "type": "text",
-            "text": "목적을 몰라 자료 모양으로 고른 후보입니다. · 후보: bar, donut, scatter\nbar: 기간이 2개로 적어 막대가 읽기 쉽습니다.\ndonut: 선택한 2개 열의 합계 비중을 donut 차트로 보여줍니다. 집계 함수는 합계입니다.\nscatter: value과 other의 관계를 산점도로 보여줍니다."
+            "text": "목적을 몰라 자료 모양으로 고른 후보입니다. · 후보: bar, donut, scatter\nbar: 기간이 2개로 적어 막대가 읽기 쉽습니다.\ndonut: 선택한 2개 열의 합계 비중을 donut 차트로 보여줍니다. 집계 함수는 합계입니다.\nscatter: value·other의 관계를 산점도로 보여줍니다."
           }
         ],
         "structuredContent": {
@@ -16426,7 +16427,7 @@
             },
             {
               "type": "scatter",
-              "why": "value과 other의 관계를 산점도로 보여줍니다.",
+              "why": "value·other의 관계를 산점도로 보여줍니다.",
               "cautions": [],
               "build": {
                 "type": "scatter",
@@ -17788,6 +17789,7 @@
           "items": [
             {
               "chart": 1,
+              "language": "plotly",
               "startLine": 1,
               "endLine": 4,
               "closed": true,
@@ -17805,6 +17807,7 @@
             },
             {
               "chart": 2,
+              "language": "plotly",
               "startLine": 6,
               "endLine": 9,
               "closed": true,
@@ -17822,6 +17825,7 @@
             },
             {
               "chart": 3,
+              "language": "plotly",
               "startLine": 11,
               "endLine": 13,
               "closed": true,
@@ -17837,6 +17841,7 @@
             },
             {
               "chart": 4,
+              "language": "plotly",
               "startLine": 15,
               "endLine": 17,
               "closed": true,
@@ -17853,6 +17858,7 @@
             },
             {
               "chart": 5,
+              "language": "plotly",
               "startLine": 19,
               "endLine": 21,
               "closed": true,
@@ -17867,6 +17873,7 @@
             },
             {
               "chart": 6,
+              "language": "plotly",
               "startLine": 23,
               "endLine": 28,
               "closed": true,
@@ -17895,6 +17902,7 @@
             },
             {
               "chart": 7,
+              "language": "plotly",
               "startLine": 30,
               "endLine": 31,
               "closed": false,
@@ -18032,6 +18040,7 @@
           "items": [
             {
               "chart": 1,
+              "language": "plotly",
               "startLine": 1,
               "endLine": 4,
               "closed": true,
@@ -18290,6 +18299,7 @@
           "items": [
             {
               "chart": 1,
+              "language": "plotly",
               "startLine": 1,
               "endLine": 4,
               "closed": true,
@@ -18382,6 +18392,7 @@
           "items": [
             {
               "chart": 5,
+              "language": "plotly",
               "startLine": 19,
               "endLine": 21,
               "closed": true,
