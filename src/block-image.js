@@ -1,4 +1,4 @@
-import { captionIndices, placeCaptions } from './caption-placement.js';
+import { captionsPlacer } from './caption-placement.js';
 import { droppedLabelAxes } from './label-guard.js';
 import { titlePlacer } from './title-placement.js';
 
@@ -244,6 +244,7 @@ export async function drawChart(definition, {
     imageError = 'Invalid chart image.', sizeError, urlLimit = Infinity, byteLimit = Infinity
 }) {
     const placeTitle = titlePlacer(definition.layout);
+    const placeCaptions = captionsPlacer(definition.layout);
     const deadline = Date.now() + timeoutMs;
     const timers = document?.defaultView;
     if (!timers) throw new Error('Static chart requires a window.');
@@ -300,7 +301,7 @@ export async function drawChart(definition, {
             });
             if (container._fullLayout && typeof container.querySelector === 'function') {
                 await place(() => placeTitle(plotly, container, assertLive));
-                await place(() => placeCaptions(plotly, container, captionIndices(definition.layout), assertLive));
+                await place(() => placeCaptions(plotly, container, assertLive));
             }
         }
         const bytes = await image(scale) ?? await image(retryScale);

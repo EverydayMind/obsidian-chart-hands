@@ -2,7 +2,7 @@
 import { PALETTE } from './chart-guide.js';
 import { chartDisplay, displayGroup, highlightIndices, joinUnit, unitParts } from './chart-facts.js';
 import { labelAxis, looksNumeric } from './axis-format.js';
-import { fitRows, fitValueLabels, isKoreanChart, labelHighlighted, showUnit, targetSide, titlePlace, topMargin } from './chart-look.js';
+import { fitRows, fitValueLabels, isKoreanChart, labelHighlighted, padNegativeHorizontalBars, showUnit, targetSide, titlePlace, topMargin } from './chart-look.js';
 
 export const CHART_TYPES = [
     'line', 'area', 'bar', 'barh', 'combo', 'scatter', 'bubble',
@@ -757,6 +757,7 @@ export function restyleChart(definition, args, locale, { replacement, unit = '',
         }
         applyChartLook(layout, type, args.style, topLegendNames(data, layout));
         spaceAxisTitles(layout);
+        padNegativeHorizontalBars({ data, layout });
         if (Array.isArray(layout.annotations) && layout.annotations.some(isBuilderCaption)) layout.margin.b = Math.max(layout.margin.b, 90);
     }
     const style = args.style ?? previousStyle;
@@ -914,9 +915,10 @@ export const buildChartDefinition = (args, { mode = 'strict', locale = 'ko' } = 
     if (clean) {
         labelHighlighted(data, args, labels);
         fitRows(definition, args, type === 'heatmap' ? series.length : labels.length);
-        fitValueLabels(definition, args, labels.length);
+        fitValueLabels(definition, args, labels.length, korean);
         showUnit(definition, args, korean);
         spaceAxisTitles(layout);
+        padNegativeHorizontalBars(definition);
     }
     if (args.caption) addCaption(layout, args.caption);
     return definition;

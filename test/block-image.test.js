@@ -108,7 +108,7 @@ test('the label guard, title and caption run in order before the image', async (
     const rect = { top: 0, left: 0, bottom: 450, width: 700, height: 450 };
     const svg = { getBoundingClientRect: () => rect };
     const title = { getBoundingClientRect: () => ({ ...rect, width: 260, height: 18 }), querySelectorAll: () => [] };
-    const caption = { getBoundingClientRect: () => ({ ...rect, bottom: 405, height: 11 }), contains: () => false };
+    const caption = { getBoundingClientRect: () => ({ ...rect, width: 60, bottom: 405, height: 11 }), contains: () => false };
     const f = fixture({
         newPlot(container, data, layout) {
             Object.assign(container, {

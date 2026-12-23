@@ -36,7 +36,7 @@ test('series names and axis titles preserve caller inputs', () => {
         assert.equal(custom.series[0].name, 'First');
         const single = resolveChartSource(data, { ...args, series: [args.series[0]] }, locale);
         assert.equal(single.series[0].name, undefined);
-        assert.equal(single.y_title, 'memory_조원');
+        assert.equal(single.y_title, locale === 'ko' ? 'memory(조원)' : 'memory (조원)');
         const horizontal = resolveChartSource(data, { ...args, type: 'barh' }, locale);
         assert.equal(horizontal.x_title, resolved.y_title);
     }
