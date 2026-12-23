@@ -488,7 +488,9 @@ export function titleDraft(facts, locale = 'ko', several = undefined) {
     if (target) return scoped(`${seriesName}${target}`);
     const compare = compareTitle(facts, ko, periods, label);
     if (compare) return scoped(compare, true);
-    if (series?.count && facts.highlighted?.length) {
+    // One highlighted maximum: the sentence about the maximum says more than a rank or a trend.
+    const peak = facts.highlight === 'top' && facts.highlighted.length === 1 && facts.highlighted[0] === series?.max?.label;
+    if (series?.count && facts.highlighted?.length && !peak) {
         const rank = rankLine(facts, ko, number, label);
         if (rank) return scoped(rank);
         if (facts.highlight === 'labels') {
@@ -496,7 +498,7 @@ export function titleDraft(facts, locale = 'ko', several = undefined) {
             return scoped(ko ? `강조: ${picked}` : `Highlighted: ${picked}`);
         }
     }
-    if (series?.totalChange?.display) {
+    if (series?.totalChange?.display && !peak) {
         const { first, last, totalChange } = series;
         const range = `${first.label}~${last.label}`;
         return scoped(`${seriesName}${label(range)} ${first.display}→${last.display}${ko ? '' : ' '}(${totalChange.display})`);

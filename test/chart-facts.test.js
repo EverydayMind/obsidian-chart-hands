@@ -144,6 +144,8 @@ test('facts titles prioritize the target series, comparisons, actual highlights 
     const highlighted = chartFacts(bar(['A', 'B', 'C', 'D'], [4, 1, 2, 3], { highlight: { bottom: 3 } }), { labelColumn: '지역' });
     assert.deepEqual(highlighted.highlighted, ['B', 'C', 'D']);
     assert.equal(titleDraft(highlighted), 'B, C, D 하위 3곳');
+    assert.equal(titleDraft(chartFacts(bar(['A', 'B'], [1, 2], { highlight: { top: 1 } }))), 'B 2로 가장 큼');
+    assert.equal(titleDraft(chartFacts(bar(['2026', '2027', '2028'], [1, 3, 2], { highlight: { top: 1 } }), { labelColumn: '연도' })), '2027년 3으로 가장 큼');
     assert.equal(titleDraft(chartFacts(bar(['A', 'B'], [4, 4]))), 'A 4로 가장 큼');
     assert.equal(titleDraft(chartFacts(bar(['서울', '부산'], [120, 80], { unit: '억원' }))), '서울 120억원으로 가장 큼');
     assert.equal(titleDraft(chartFacts(bar(['서울', '부산'], [84, 70], { unit: '%' }))), '서울 84%로 가장 큼');

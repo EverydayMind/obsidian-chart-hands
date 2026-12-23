@@ -397,3 +397,15 @@ test('Part 4: horizontal bars with negative outside labels pad xaxis via autoran
     assert.ok(slides.layout.xaxis.autorangeoptions.include[0] < report.layout.xaxis.autorangeoptions.include[0]);
     assert.equal(Plotly.validate(slides.data, slides.layout), undefined);
 });
+
+test('the names of the outermost points fit inside the plot', () => {
+    const scatter = (names, x = [36, 50, 71]) => buildChartDefinition({ type: 'scatter', sourcePointLabels: true, series: [{ values: [44, 60, 46], x, text: names }] }, { locale: 'ko' });
+    const { include } = scatter(['제논', '형석', '실리콘 웨이퍼(300mm)']).layout.xaxis.autorangeoptions;
+    assert.equal(include.length, 1);
+    assert.ok(include[0] > 73 && include[0] < 80, String(include));
+    const both = scatter(['고순도 석영 모래와 부품', 'B', '실리콘 웨이퍼(300mm)']);
+    assert.equal(both.layout.xaxis.autorangeoptions.include.length, 2);
+    assert.equal(loadRealPlotly().validate(both.data, both.layout), undefined);
+    for (const definition of [scatter(['A', 'B', 'C']), scatter(['실리콘 웨이퍼(300mm)', 'B', 'C'], [5, 5, 5]),
+        buildChartDefinition({ type: 'scatter', series: [{ values: [1, 2], x: [1, 2] }] })]) assert.equal(definition.layout.xaxis?.autorangeoptions, undefined);
+});

@@ -212,6 +212,30 @@ export function padNegativeHorizontalBars(definition) {
     };
 }
 
+// Names above the points are cut at the edge of the plot: widen the axis until the outermost ones fit.
+export function padPointNames({ data, layout }) {
+    if (layout.xaxis?.range !== undefined || layout.xaxis?.autorange === false) return;
+    const size = layout.font?.size ?? fontSize();
+    const width = WIDTH - (layout.margin?.l ?? 80) - (layout.margin?.r ?? 30);
+    const names = data.filter(trace => trace.type === 'scatter' && trace.mode === 'markers+text' && Array.isArray(trace.text))
+        .flatMap(trace => trace.x.flatMap((x, i) => Number.isFinite(x) && Number.isFinite(trace.y[i]) && trace.text[i]
+            ? [{ x, half: Math.min(textWidth(trace.text[i], trace.textfont?.size ?? size) / 2 + 6, width * 0.3) }] : []));
+    if (!names.length) return;
+    const all = data.flatMap(trace => trace.x ?? []).filter(Number.isFinite);
+    const min = Math.min(...all), max = Math.max(...all);
+    if (min === max) return;
+    let low = min, high = max;
+    for (let i = 0; i < 20; i++) {
+        const perPixel = (high - low) / width;
+        low = Math.min(min, ...names.map(name => name.x - name.half * perPixel));
+        high = Math.max(max, ...names.map(name => name.x + name.half * perPixel));
+    }
+    // The automatic range already leaves some room beside the outermost points.
+    const spare = (max - min) * 0.05;
+    const include = [...(low < min - spare ? [low] : []), ...(high > max + spare ? [high] : [])].map(value => Number(value.toPrecision(4)));
+    if (include.length) layout.xaxis = { ...layout.xaxis, autorangeoptions: { ...layout.xaxis?.autorangeoptions, include } };
+}
+
 export function showUnit(definition, args, korean) {
     const { data, layout } = definition, unit = args.unit;
     if (!unit || !['line', 'area', 'bar', 'barh', 'combo', 'waterfall'].includes(args.type)
