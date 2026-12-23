@@ -196,6 +196,8 @@ test('every authored Korean source literal is exercised by the Korean output fix
     files['edit.md'] = ['```plotly', ...block.filter(line => line.startsWith('#')), JSON.stringify(chart), '```'].join('\n');
     const edited = await call('build_chart', { from_chart: { path: 'edit.md', chart: 1 }, target: { value: 90, series: 1 } });
     assert.match(edited.content[0].text, /새 목표로 제목을 만들 수 없습니다/);
+    files['edit.md'] = ['```plotly', JSON.stringify({ data: [{ type: 'bar', x: ['A', 'B'], y: [10, 20], marker: { color: ['#CBD5E1', '#C2410C'] } }] }), '```'].join('\n');
+    await call('build_chart', { from_chart: { path: 'edit.md', chart: 1 }, target: { value: 15 } });
     const { parseDataset, resolveChartSource } = await import('../src/eda.js');
     try {
         resolveChartSource(parseDataset('name,x,y\nA,1,2\nB,2,3'), {

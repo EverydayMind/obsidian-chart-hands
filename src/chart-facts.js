@@ -3,14 +3,19 @@ import { periodHeader, isIdentifierHeader } from './column-roles.js';
 
 // Numeric display shared by chart facts and visible value labels.
 const CURRENCY = new Set(['₩', '$', '€', '£', '¥']);
+const CURRENCY_UNIT_RE = /^((?:US)?\$|[₩€£¥])(.*)$/;
 const SPACED_UNIT_RE = /^(?!kg$|km$)[A-Za-z]{2,}$/;
 
+// The parts of a unit written before and after its number, as in US$1.5 million.
+export function unitParts(unit) {
+    const currency = CURRENCY_UNIT_RE.exec(unit);
+    if (currency) return [currency[1], currency[2]];
+    return ['', SPACED_UNIT_RE.test(unit) ? ` ${unit}` : unit];
+}
+
 export function joinUnit(number, unit = '') {
-    if (!unit) return String(number);
-    if (CURRENCY.has(unit) || unit === '&#36;') return `${unit}${number}`;
-    const scaled = /^([₩$€£¥])(.+)$/.exec(unit);
-    if (scaled) return `${scaled[1]}${number}${scaled[2]}`;
-    return SPACED_UNIT_RE.test(unit) ? `${number} ${unit}` : `${number}${unit}`;
+    const [before, after] = unitParts(unit);
+    return `${before}${number}${after}`;
 }
 
 export function formatNumber(value, decimals) {

@@ -1,6 +1,6 @@
 // Builds a Plotly chart definition for the build_chart agent tool. Pure: no DOM, no Obsidian API.
 import { PALETTE } from './chart-guide.js';
-import { chartDisplay, displayGroup, highlightIndices, joinUnit } from './chart-facts.js';
+import { chartDisplay, displayGroup, highlightIndices, joinUnit, unitParts } from './chart-facts.js';
 import { labelAxis, looksNumeric } from './axis-format.js';
 import { fitRows, fitValueLabels, isKoreanChart, labelHighlighted, showUnit, targetSide, titlePlace, topMargin } from './chart-look.js';
 
@@ -30,6 +30,8 @@ const BUBBLE_MAX_PX = 40;
 
 // Mixes a #RRGGBB colour 70% toward white (pale version for non-highlighted categories).
 const tint = (hex) => /^#[0-9a-f]{6}$/i.test(hex) ? `#${[1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.3 + 255 * 0.7).toString(16).padStart(2, '0')).join('').toUpperCase()}` : '#E2E8F0';
+const luma = hex => 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16);
+const highlightPair = style => (style === 'print' ? ['#111827', '#D1D5DB'] : [PALETTE.highlight, '#CBD5E1']);
 const fail = (message) => {
     throw new Error(message);
 };
@@ -650,7 +652,18 @@ const GRAYS = ['#222222', '#555555', '#888888', '#BBBBBB', '#707070'];
 function printTraceColors(data) {
     const shades = new Map();
     const gray = value => {
-        if (Array.isArray(value)) return value.map(gray);
+        if (Array.isArray(value)) {
+            if (value.every(item => typeof item === 'string' && /^#[0-9a-f]{6}$/i.test(item))) {
+                const distinct = [...new Set(value.map(item => item.toUpperCase()))];
+                if (distinct.length === 2) {
+                    const darker = luma(distinct[0]) <= luma(distinct[1]) ? distinct[0] : distinct[1];
+                    const shade = gray(darker);
+                    const pale = tint(shade);
+                    return value.map(item => item.toUpperCase() === darker ? shade : pale);
+                }
+            }
+            return value.map(gray);
+        }
         if (typeof value !== 'string') return value; // Numeric colors are data; retain their values.
         if (value === 'transparent') return value;
         if (!shades.has(value)) shades.set(value, GRAYS[shades.size % GRAYS.length]);
@@ -678,6 +691,15 @@ function printTraceColors(data) {
     data.forEach(recolor);
 }
 
+const isKoreanDefinition = (data, layout, unit, locale) => isKoreanChart({
+    title: titleText(layout.title),
+    x_title: titleText(layout.xaxis?.title),
+    y_title: titleText(layout.yaxis?.title),
+    y2_title: titleText(layout.yaxis2?.title),
+    unit,
+    series: data
+}, locale);
+
 function restyleLabelAxis(data, layout, unit, locale) {
     if (['type', 'range', 'tickformat', 'dtick', 'tick0', 'tickvals', 'tickmode'].some(key => Object.hasOwn(layout.xaxis, key))) return;
     if (!data.every(trace => (trace.type === 'bar' && trace.orientation !== 'h'
@@ -686,7 +708,7 @@ function restyleLabelAxis(data, layout, unit, locale) {
         && Array.isArray(trace.x) && trace.x.every(label => typeof label === 'string'))) return;
     const labels = data[0].x;
     if (data.some(trace => trace.x.length !== labels.length || trace.x.some((label, i) => label !== labels[i]))) return;
-    const korean = isKoreanChart({ title: titleText(layout.title), x_title: titleText(layout.xaxis.title), y_title: titleText(layout.yaxis.title), unit, series: data }, locale);
+    const korean = isKoreanDefinition(data, layout, unit, locale);
     applyLabelAxis(layout, data, labels, 'combo', korean, true);
 }
 
@@ -700,9 +722,9 @@ function topLegendNames(data, layout) {
 }
 
 // Edit the parsed definition directly. No trace is reconstructed from builder arguments.
-export function restyleChart(definition, args, locale, { replacement, unit = '', previousStyle } = {}) {
+export function restyleChart(definition, args, locale, { replacement, unit = '', previousStyle, highlight } = {}) {
     const error = (ko, en) => fail(locale === 'ko' ? ko : en);
-    const { data } = definition;
+    let data = definition.data;
     const layout = { ...definition.layout };
     if (data.length > 12) error('계열이 12개를 넘는 차트는 바꿀 수 없습니다.', 'Charts with more than 12 traces cannot be edited.');
     if (Object.keys(layout).some(key => /^[xy]axis(?:[2-9]|\d{2,})$/.test(key))
@@ -729,7 +751,10 @@ export function restyleChart(definition, args, locale, { replacement, unit = '',
         applyBaseStyle(layout, horizontal ? 'barh' : points ? 'scatter' : 'bar', false);
         applyReportStyle(layout, args.style, GRAYS);
         restyleLabelAxis(data, layout, unit, locale);
-        if (args.style === 'print') printTraceColors(data);
+        if (args.style === 'print') {
+            data = structuredClone(data);
+            printTraceColors(data);
+        }
         applyChartLook(layout, type, args.style, topLegendNames(data, layout));
         spaceAxisTitles(layout);
         if (Array.isArray(layout.annotations) && layout.annotations.some(isBuilderCaption)) layout.margin.b = Math.max(layout.margin.b, 90);
@@ -752,13 +777,29 @@ export function restyleChart(definition, args, locale, { replacement, unit = '',
         }
         const onX = horizontalBar(data[target.series ?? 0]);
         const side = onX || style === 'plain' ? 'right' : sideFor(target.value);
-        const { shape, annotation } = targetParts(target, onX, 'y', style, unit, locale, side, GRAYS[0]);
+        const targetLocale = isKoreanDefinition(data, layout, unit, locale) ? 'ko' : 'en';
+        const { shape, annotation } = targetParts(target, onX, 'y', style, unit, targetLocale, side, GRAYS[0]);
         if (replacement) {
             layout.shapes = layout.shapes.map((part, i) => i === replacement.shapeIndex ? shape : part);
             layout.annotations = layout.annotations.map((part, i) => i === replacement.annotationIndex ? annotation : part);
         } else {
             layout.shapes = [...(layout.shapes || []), shape];
             layout.annotations = [...(layout.annotations || []), annotation];
+        }
+        if (highlight && typeof highlight === 'object' && !Array.isArray(highlight) && Object.keys(highlight).length === 1
+            && (highlight.below_target === true || highlight.above_target === true)) {
+            const bars = data.filter(trace => trace.type === 'bar');
+            if (bars.length === 1) {
+                const bar = bars[0];
+                const values = horizontalBar(bar) ? bar.x : bar.y;
+                if (Array.isArray(values) && Array.isArray(bar.marker?.color) && bar.marker.color.length === values.length) {
+                    const [emphasized, muted] = highlightPair(style);
+                    const chosen = new Set(highlightIndices(highlight, [], values, target));
+                    data = data.map(trace => trace === bar
+                        ? { ...trace, marker: { ...trace.marker, color: values.map((_, i) => chosen.has(i) ? emphasized : muted) } }
+                        : trace);
+                }
+            }
         }
     }
     else if (args.style !== undefined && replacement) {
@@ -774,7 +815,7 @@ export function restyleChart(definition, args, locale, { replacement, unit = '',
         if (Array.isArray(layout.annotations)) layout.annotations = layout.annotations.filter(annotation => !isBuilderCaption(annotation));
         if (args.caption) addCaption(layout, args.caption);
     }
-    return { ...definition, layout };
+    return { ...definition, data, layout };
 }
 
 // Returns { data, layout, config }. Throws an Error with a message the agent can act on.
@@ -830,14 +871,12 @@ export const buildChartDefinition = (args, { mode = 'strict', locale = 'ko' } = 
         applyChartLook(layout, type, args.style, legendNames);
     }
     if (args.unit) {
-        const prefix = /^[₩$€£¥]$/.test(args.unit);
         const format = value => joinUnit(value, args.unit);
-        const suffix = joinUnit('', args.unit);
+        const [prefix, suffix] = unitParts(args.unit);
         data.forEach(trace => {
             if (type === 'combo' && trace.type === 'bar' && trace.texttemplate) trace.texttemplate = format(trace.texttemplate);
             if (trace.type === 'funnel') trace.texttemplate = `${format('%{value:,.12~g}')}<br>%{percentInitial}`;
-            const scaled = /^([₩$€£¥])(.+)$/.exec(args.unit);
-            if (trace.type === 'indicator') trace.number = { ...trace.number, ...(scaled ? { prefix: scaled[1], suffix: scaled[2] } : { [prefix ? 'prefix' : 'suffix']: prefix ? args.unit : suffix }) };
+            if (trace.type === 'indicator') trace.number = { ...trace.number, ...(prefix ? { prefix } : {}), ...(suffix ? { suffix } : {}) };
         });
     }
     if (args.averaged && (type === 'funnel' || type === 'treemap' && clean)) {
@@ -850,11 +889,10 @@ export const buildChartDefinition = (args, { mode = 'strict', locale = 'ko' } = 
     if (args.target && type !== 'indicator') {
         const axis = series[args.target.series ?? 0]?.secondary ? 'y2' : 'y';
         const side = clean && type !== 'barh' ? targetSide(data, axis, args.target.value, labels.length, args.stacked) : 'right';
-        addTarget(layout, args.target, type === 'barh', axis, args.style, args.unit || '', locale, side);
+        addTarget(layout, args.target, type === 'barh', axis, args.style, args.unit || '', korean ? 'ko' : 'en', side);
     }
     if (args.highlight) {
-        const highlightColor = args.style === 'print' ? '#111827' : PALETTE.highlight;
-        const mutedColor = args.style === 'print' ? '#D1D5DB' : '#CBD5E1';
+        const [highlightColor, mutedColor] = highlightPair(args.style);
         if (Object.hasOwn(args.highlight, 'labels')) {
             const chosen = new Set(highlightIndices(args.highlight, labels, series[0].values, args.target));
             const bars = data.filter(trace => trace.type === 'bar');
