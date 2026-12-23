@@ -2018,13 +2018,14 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                 }
                 return true;
             };
-            const take = candidates => {
+            const take = (candidates, mentioned = false) => {
                 for (const col of candidates) {
                     if (fallbackAxes.length === 2) break;
-                    if (!fallbackAxes.some(axis => axis.name === col.name || oneToOne(axis, col))) fallbackAxes.push(col);
+                    if (!fallbackAxes.some(axis => axis.name === col.name
+                        || ((!mentioned || axis.role === 'period' || col.role === 'period') && oneToOne(axis, col)))) fallbackAxes.push(col);
                 }
             };
-            take(axisCandidates);
+            take(axisCandidates, true);
             if (valueCols.length === 1 && (periodCols.length + categoryCols.length) >= 2 && rowCount > (periodCols[0]?.distinct ?? categoryCols[0]?.distinct ?? 0)) {
                 if (!fallbackAxes.length) take([...periodCols, ...categoryCols].slice(0, 1));
                 const remaining = fallbackAxes[0]?.role === 'period' ? [...categoryCols, ...periodCols] : [...periodCols, ...categoryCols];

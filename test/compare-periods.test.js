@@ -59,7 +59,7 @@ test('two names are groups of a wide table when the first column holds amounts, 
     assert.match(analyze(amounts, withPeriods('2025', '2026', { columns: ['China', 'USA'] }), 'ko').notes[0], /^China 열은 숫자라서/);
     assert.equal(chart(withPeriods('2025', '2026', { columns: ['China', 'USA'] }), ['base', 'target'], amounts).y_title, 'Value');
     const yearly = parseDataset('month,quota,staff\n2025,120,110\n2026,120,118');
-    assert.deepEqual(analyze(yearly, withPeriods('2025', '2026', { columns: ['quota', 'staff'] }), 'en').groups.map(({ group, difference }) => [group, difference]), [['quota', 0], ['staff', 8]]);
+    assert.deepEqual(analyze(yearly, withPeriods('2025', '2026', { columns: ['quota', 'staff'] }), 'en').groups.map(({ group, difference }) => [group, difference]), [['120', 8]]);
     const rates = parseDataset('month,tax,paid\n2025-01,3.3%,5\n2025-01,10%,6\n2026-01,3.3%,7\n2026-01,10%,8');
     assert.deepEqual(analyze(rates, withPeriods('2025', '2026', { columns: ['tax', 'paid'] }), 'en').groups.map(({ group }) => group), ['3.3%', '10%']);
     const codes = parseDataset('month,store,sales\n2025-01,101,5\n2025-01,102,6\n2025-01,103,1\n2026-01,101,7\n2026-01,102,8\n2026-01,104,9');

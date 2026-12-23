@@ -125,21 +125,21 @@ function bracketContent(match) {
     return (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').trim();
 }
 
-export function columnMoneyUnit(name) {
-    if (typeof name !== 'string') return null;
+function columnUnitSuffixes(name) {
+    if (typeof name !== 'string') return [];
     const trimmed = name.trim();
-    if (!trimmed) return null;
+    const suffixes = [];
     const bracket = TRAILING_BRACKET_RE.exec(trimmed);
-    if (bracket) {
-        const inner = bracketContent(bracket);
-        const unit = readMoneyUnit(inner);
-        if (unit) return { ...unit, text: inner };
-    }
+    if (bracket) suffixes.push(bracketContent(bracket));
     const underscore = trimmed.lastIndexOf('_');
-    if (underscore >= 0) {
-        const suffix = trimmed.slice(underscore + 1).trim();
-        const unit = readMoneyUnit(suffix);
-        if (unit) return { ...unit, text: suffix };
+    if (underscore >= 0) suffixes.push(trimmed.slice(underscore + 1).trim());
+    return suffixes;
+}
+
+export function columnMoneyUnit(name) {
+    for (const text of columnUnitSuffixes(name)) {
+        const unit = readMoneyUnit(text);
+        if (unit) return { ...unit, text };
     }
     return null;
 }
@@ -165,7 +165,7 @@ function titleMoneyDetail(title) {
             if (innerFound) return innerFound;
         }
     }
-    const comma = Math.max(trimmed.lastIndexOf(','), trimmed.lastIndexOf('，'));
+    const comma = [...trimmed.matchAll(/(?<!\d),|,(?!\d{3}(?!\d))|，/g)].at(-1)?.index ?? -1;
     if (comma >= 0) {
         const found = tryText(trimmed.slice(comma + 1));
         if (found) return found;
@@ -187,19 +187,19 @@ export function titleMoneyUnit(title) {
 }
 
 function isKnownEdaUnit(text) {
-    const s = text.trim();
-    if (!s || readMoneyUnit(s)) return false;
-    return Boolean(parseCell(`1 ${s}`)?.unit || parseCell(`${s} 1`)?.unit);
+    if (!text || readMoneyUnit(text)) return false;
+    return Boolean(parseCell(`1 ${text}`)?.unit || parseCell(`${text} 1`)?.unit);
 }
 
 function hasOtherUnitSuffix(name) {
-    if (typeof name !== 'string') return false;
-    const trimmed = name.trim();
-    const bracket = TRAILING_BRACKET_RE.exec(trimmed);
-    if (bracket && isKnownEdaUnit(bracketContent(bracket))) return true;
-    const underscore = trimmed.lastIndexOf('_');
-    if (underscore >= 0 && isKnownEdaUnit(trimmed.slice(underscore + 1))) return true;
-    return false;
+    return columnUnitSuffixes(name).some(isKnownEdaUnit);
+}
+
+// The unit a column name states, as comparable text. One letter, as in Line (B), names the column.
+export function columnStatedUnit(name) {
+    const money = columnMoneyUnit(name);
+    if (money) return `${money.currency}:${money.factor}`;
+    return columnUnitSuffixes(name).find(text => !/^[a-z]$/i.test(text) && isKnownEdaUnit(text));
 }
 
 function tableMoneyUnit(headers, excludeNames) {

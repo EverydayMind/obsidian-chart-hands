@@ -72,7 +72,12 @@ export function periodRangeEnd(text, firstKey) {
     const key = periodKey(text, { compact: true });
     const year = firstKey.slice(1, 5);
     if (/^[MQH]\?-/.test(key)) return key.replace('?', year);
-    if (/^\d{1,2}$/.test(text)) return periodKey(`${year}-${text}`);
+    if (/^\d{1,2}$/.test(text)) {
+        if (firstKey.startsWith('D')) return periodKey(`${firstKey.slice(1, 8)}-${text}`);
+        if (firstKey.startsWith('W')) return periodKey(`${year}-W${text}`);
+        if (firstKey.startsWith('Q') || firstKey.startsWith('H')) return periodKey(`${year}${firstKey[0]}${Number(text)}`);
+        return periodKey(`${year}-${text}`);
+    }
     if (/^\d{1,2}[-./]\d{1,2}$/.test(text)) return periodKey(`${year}-${text}`);
     if (/^\d{1,2}월\s*\d{1,2}일$/.test(text)) return periodKey(`${year}년 ${text}`);
     if (/^W\d{1,2}$/i.test(text)) return periodKey(`${year}-${text}`);

@@ -1,10 +1,11 @@
 import { periodBounds, periodKey, periodRangeEnd } from './period.js';
 import { checkDuplicateLabels, checkSeriesInputs } from './chart-builder.js';
-import { inspectColumn } from './column-roles.js';
+import { inspectColumn, isIdentifierHeader } from './column-roles.js';
 import { defaultReduction, displayGroup, highlightIndices } from './chart-facts.js';
 import { commonLabelPrefix } from './label-prefix.js';
 import { analyzeStates } from './eda-states.js';
 import { formatAnalysis, formatConditions } from './source-line.js';
+import { columnStatedUnit } from './unit-check.js';
 // Small, bounded CSV analysis engine. Analysis results contain no renderer-specific values.
 const MAX_ROWS = 100000;
 const MAX_COLUMNS = 100;
@@ -441,10 +442,11 @@ function percentMeanNote(spec, unit, locale, enabled) {
 }
 
 // Two names mean [group, value], unless the first column holds amounts: group names come back in the other period, amounts do not.
-function holdsAmounts(rows, sides, index) {
-    if (!columnFacts(rows, index).strictNumeric) return false;
-    // One row per period leaves nothing to group.
-    if (rows.length === 2) return true;
+function holdsAmounts(rows, sides, index, name, periodCount) {
+    if (isIdentifierHeader(name)) return false;
+    const facts = columnFacts(rows, index);
+    if (facts.leadingZeros || !facts.strictNumeric) return false;
+    if (rows.length === periodCount) return new Set(facts.parsed.filter(value => value !== null)).size > 1;
     const names = { a: new Set(), b: new Set() };
     rows.forEach((row, i) => { if (!missing(row[index])) names[sides[i]].add(row[index].trim()); });
     const shared = [...names.a].filter(name => names.b.has(name)).length;
@@ -534,18 +536,21 @@ function comparePeriods(rows, index, period, locale) {
             }
         }
     }
-    return { metadata, note, sides: rowKeys.map(key => baseKeys.has(key) ? 'a' : targetKeys.has(key) ? 'b' : null) };
+    return { metadata, note, periodCount: baseKeys.size + targetKeys.size, sides: rowKeys.map(key => baseKeys.has(key) ? 'a' : targetKeys.has(key) ? 'b' : null) };
 }
 
 function wideCompareFacts(rows, cols, indexes, locale) {
     const facts = indexes.map(i => columnFacts(rows, i));
     const textColumns = cols.filter((_, i) => facts[i].invalidRows).join(', ');
     if (textColumns) throw edaError(locale, `값 열이 아닌 열이 있습니다: ${textColumns}. 숫자 열만 주세요.`, `Non-numeric value columns: ${textColumns}. Use numeric columns only.`);
+    const differentUnits = names => edaError(locale, `단위가 다른 열이 있습니다: ${names}. 같은 단위의 열끼리 비교하세요.`, `Columns have different units: ${names}. Compare columns with the same unit.`);
+    const stated = cols.map(columnStatedUnit);
+    if (new Set(stated.filter(Boolean)).size > 1) throw differentUnits(cols.filter((_, i) => stated[i]).join(', '));
     const units = new Set(facts.flatMap(f => f.units));
     if (units.size > 1) {
         const noUnit = locale === 'ko' ? '단위 없음' : 'no unit';
         const names = cols.flatMap((name, i) => facts[i].units.length ? [`${name}(${facts[i].units.map(unit => unit || noUnit).join(', ')})`] : []).join(', ');
-        throw edaError(locale, `단위가 다른 열이 있습니다: ${names}. 같은 단위의 열끼리 비교하세요.`, `Columns have different units: ${names}. Compare columns with the same unit.`);
+        throw differentUnits(names);
     }
     return { facts, unit: [...units][0] ?? '' };
 }
@@ -602,7 +607,8 @@ function compare(dataset, spec, locale, meanForPercent, chartDetails) {
     const periods = periodMode ? comparePeriods(dataset.rows, indexOf(dataset, p.column, locale), p, locale) : null;
     const rows = periods ? dataset.rows.filter((_, i) => periods.sides[i]) : dataset.rows;
     const sides = periods?.sides.filter(Boolean);
-    const amounts = periodMode && cols.length === 2 && indexes.length === 2 && columnFacts(rows, vi).strictNumeric && holdsAmounts(rows, sides, gi);
+    const amounts = periodMode && cols.length === 2 && indexes.length === 2 && columnFacts(rows, vi).strictNumeric
+        && holdsAmounts(rows, sides, gi, valueCols[0], periods.periodCount);
     const wide = periodMode && (cols.length !== 2 || indexes.length !== 2 || amounts);
     const selected = wide ? rows : rows.filter(row => !missing(row[gi]));
     const wideValues = wide ? wideCompareFacts(selected, valueCols, indexes, locale) : null;
@@ -1199,14 +1205,18 @@ export function joinedSourceLine(source, rows, locale, { prefix, detail = '', fi
     const clip = (text, max) => text.length <= max ? text : `${text.slice(0, max - 1)}…`;
     const count = ` · ${rows}${ko ? '행' : ' rows'}`;
     const leftTable = table(source.table), rightTable = table(join.table);
-    const keyBudget = 200 - prefix.length - leftTable.length - rightTable.length - count.length - 3 - (ko ? 5 : 6);
+    const joinedConditions = formatConditions(join.filter, locale);
+    const rightFilter = joinedConditions ? ` [${clip(joinedConditions, 58)}]` : '';
+    const basisGap = ko && rightFilter ? ' ' : '';
+    const keyBudget = 200 - prefix.length - leftTable.length - rightTable.length - rightFilter.length
+        - basisGap.length - count.length - 3 - (ko ? 5 : 6);
     const key = clip(join.right_on && join.right_on !== join.on ? `${join.on} = ${join.right_on}` : join.on,
         Math.max(60, keyBudget - source.path.length - join.path.length));
     const basis = ko ? `(${key} 기준)` : ` (by ${key})`;
     const budget = keyBudget - key.length;
     const left = clip(source.path, Math.max(budget - join.path.length, Math.floor(budget / 2)));
     const right = clip(join.path, budget - left.length);
-    const head = `${prefix}${left}${leftTable} + ${right}${rightTable}${basis}${count}`;
+    const head = `${prefix}${left}${leftTable} + ${right}${rightTable}${rightFilter}${basisGap}${basis}${count}`;
     const conditions = filter ? ` · ${ko ? '조건' : 'filter'} ${filter}` : '';
     return clip(head + detail + conditions, 200).replace(/\p{Cc}/gu, ' ');
 }

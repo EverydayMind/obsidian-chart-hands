@@ -1298,7 +1298,6 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '') => de
     const type = trace.type === 'bar' && trace.orientation === 'h' ? 'barh' : trace.type ?? 'scatter';
     let [labels, values] = tracePoints(trace);
     if (['histogram', 'box', 'violin'].includes(type)) values = trace.y ?? trace.x;
-    if (['funnel', 'treemap', 'sunburst'].includes(type)) [labels, values] = type === 'funnel' ? [trace.y, trace.x] : [trace.labels, trace.values];
     if (type === 'indicator') values = [trace.value, ...(Number.isFinite(trace.delta?.reference) ? [trace.delta.reference] : [])];
     if (type === 'heatmap' && Array.isArray(trace.z) && trace.z.length && trace.z.every(row => Array.isArray(row) && row.every(v => v === null || Number.isFinite(v)))) {
         const columns = Array.isArray(trace.x) && trace.x.length === trace.z[0].length ? trace.x : trace.z[0].map((_, i) => i);

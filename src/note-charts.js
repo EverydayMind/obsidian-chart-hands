@@ -75,8 +75,9 @@ export function snippetEndLine(lines, fenceEndLine) {
 const labelKey = label => periodKey(label, { weeks: true });
 
 export function tracePoints(trace) {
-    if (trace?.type === 'pie') return [trace.labels, trace.values];
-    if (trace?.type === 'bar' && trace.orientation === 'h') return [trace.y, trace.x];
+    if (['pie', 'treemap', 'sunburst'].includes(trace?.type)) return [trace.labels, trace.values];
+    if ((trace?.type === 'bar' && trace.orientation === 'h')
+        || (trace?.type === 'funnel' && trace.orientation !== 'v')) return [trace.y, trace.x];
     return [trace?.x, trace?.y];
 }
 
