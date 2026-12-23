@@ -6,6 +6,7 @@ import { GUIDE_TOPICS } from './chart-guide.js';
 import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, validateBuildArgs } from './chart-builder.js';
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { analysisPresentation, chartFacts, factLines, isTargetReference, titleDraft } from './chart-facts.js';
+import { unitCheckLines } from './unit-check.js';
 import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
@@ -716,8 +717,8 @@ const tools = [
         name: 'build_chart',
         title: 'Build a Plotly chart block',
         description: (locale === 'ko'
-            ? 'CSV의 값을 그릴 때는 값을 옮겨 적지 말고 source와 series[].column을 준다. '
-            : 'To plot values from a CSV, pass source and series[].column instead of copying the numbers. ')
+            ? 'CSV의 값을 그릴 때는 값을 옮겨 적지 말고, source에 path와 labels(범주·기간 열 이름)와 필요한 filter·sort·limit을, series[]에 column을 준다. 예: {"type":"line","source":{"path":"a.csv","labels":"연월","filter":[{"column":"연월","op":"prefix","value":"2026"}]},"series":[{"column":"수출액"}]}. '
+            : 'To plot values from a CSV, do not copy the numbers: put path, labels (the name of the category or period column) and any filter, sort or limit inside source, and column in series[]. Example: {"type":"line","source":{"path":"a.csv","labels":"month","filter":[{"column":"month","op":"prefix","value":"2026"}]},"series":[{"column":"sales"}]}. ')
             + 'Build a plotly block and check it against Plotly\'s schema. Raw sources read 1–200 rows after filtering and sorting. Blanks are gaps. Insert reportSnippet or block with host editing tools; in a note an agent will export to HWPX, insert staticBlock instead (it also renders in notes; create_deck takes it as slides[].chart).',
         inputSchema: {
             type: 'object',
@@ -1884,6 +1885,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         let normalizedArgs;
         let resolvedBasename;
         let rankNote;
+        let unitLines = [];
         let limitArg = 'labels·series';
         const validationArgs = args.source && Array.isArray(args.series)
             ? { ...args, series: args.series.map(s => isRecord(s) ? { ...s, sizeColumn: undefined } : s) }
@@ -1904,12 +1906,14 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             args.source = requestedSource;
             recipe = rebuildComment({ ...args, title_from: ignoreTitleFrom ? undefined : titleFrom });
+            const callerArgs = args;
             try { args = resolveChartSource(dataset, args, locale); }
             catch (error) {
                 const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
                 toolError.resourceMeta = { 'dev.agentinterop/resource': { path } };
                 throw toolError;
             }
+            unitLines = unitCheckLines(dataset, callerArgs, args, locale);
             normalizedArgs = args.normalizedArgs;
             const requestedRank = requestedSource.analysis?.rank_by;
             if (args.analysisResult?.type === 'compare' && requestedRank && requestedRank !== args.analysisResult.rankedBy) {
@@ -2027,6 +2031,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 : validator
                     ? "Built and checked a plotly block against Plotly's schema: no problems."
                     : 'Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.',
+            ...unitLines,
             ...problemLines(chart.problems),
             ...adviceLines(chart.advice, locale),
             ...notes,

@@ -1,0 +1,544 @@
+import { parseCell } from './eda.js';
+
+const HANGUL = /[가-힣]/;
+const EXCLUDED_TYPES = new Set(['scatter', 'bubble', 'histogram', 'box', 'violin']);
+const NO_AXIS_TYPES = new Set(['pie', 'donut', 'treemap', 'sunburst', 'radar', 'indicator']);
+const COMPARE_UNIT_FIELDS = new Set(['base', 'target', 'value', 'reference', 'difference']);
+
+const CURRENCY_TOKENS = [
+    [/미국\s*달러/, 'USD'],
+    [/미\s*달러/, 'USD'],
+    [/달러/, 'USD'],
+    [/불/, 'USD'],
+    [/us\s*dollars?/, 'USD'],
+    [/dollars?/, 'USD'],
+    [/us\s*\$/, 'USD'],
+    [/usd/, 'USD'],
+    [/\$/, 'USD'],
+    [/원/, 'KRW'],
+    [/krw/, 'KRW'],
+    [/won/, 'KRW'],
+    [/₩/, 'KRW']
+];
+
+const SCALE_TOKENS = [
+    [/천\s*억/, 1e11],
+    [/백\s*억/, 1e10],
+    [/십\s*억/, 1e9],
+    [/천\s*만/, 1e7],
+    [/백\s*만/, 1e6],
+    [/십\s*만/, 1e5],
+    [/조/, 1e12],
+    [/억/, 1e8],
+    [/만/, 1e4],
+    [/천/, 1e3],
+    [/trillion/, 1e12],
+    [/billion/, 1e9],
+    [/million/, 1e6],
+    [/thousand/, 1e3],
+    [/tn/, 1e12],
+    [/bn/, 1e9],
+    [/mn/, 1e6],
+    [/mil/, 1e6],
+    [/k/, 1e3]
+];
+
+const CUR_PATTERN = CURRENCY_TOKENS.map(([pattern]) => pattern.source).join('|');
+const SCALE_PATTERN = SCALE_TOKENS.map(([pattern]) => pattern.source).join('|');
+const NUM_PATTERN = '(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?';
+const MONEY_UNIT_RE = new RegExp(
+    `^\\s*(?:(${CUR_PATTERN})\\s*)?(?:(${NUM_PATTERN})\\s*)?(?:(${SCALE_PATTERN})\\s*)?(?:(${CUR_PATTERN})\\s*)?$`,
+    'i'
+);
+
+const CURRENCY_MATCHERS = CURRENCY_TOKENS.map(([pattern, code]) => [new RegExp(`^(?:${pattern.source})$`, 'i'), code]);
+const SCALE_MATCHERS = SCALE_TOKENS.map(([pattern, factor]) => [new RegExp(`^(?:${pattern.source})$`, 'i'), factor]);
+
+const KO_SCALES = [
+    [1e12, '조'], [1e11, '천억'], [1e10, '백억'], [1e9, '십억'], [1e8, '억'],
+    [1e7, '천만'], [1e6, '백만'], [1e5, '십만'], [1e4, '만'], [1e3, '천'], [1, '']
+];
+const KO_BASE_SCALES = [
+    [1e12, '조'], [1e8, '억'], [1e4, '만'], [1e3, '천'], [1, '']
+];
+const EN_SCALES = [
+    [1e12, 'trillion'], [1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand'], [1, '']
+];
+
+const TRAILING_BRACKET_RE = /(?:\(([^()]+)\)|\[([^[\]]+)\]|（([^（）]+)）|［([^［］]+)］)$/;
+const ALL_BRACKETS_RE = /\(([^()]+)\)|\[([^[\]]+)\]|（([^（）]+)）|［([^［］]+)］/g;
+const UNIT_PREFIX_RE = /^(?:단위|unit)\s*[:：]\s*(.+)$/i;
+const UNIT_AFTER_RE = /(?:단위|unit)\s*[:：]\s*([^\n]+)$/i;
+
+function sameFactor(a, b) {
+    return Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b), 1) * 1e-9;
+}
+
+function lookupCurrency(token) {
+    if (!token) return null;
+    for (const [re, code] of CURRENCY_MATCHERS) {
+        if (re.test(token)) return code;
+    }
+    return null;
+}
+
+function lookupScale(token) {
+    if (!token) return 1;
+    for (const [re, factor] of SCALE_MATCHERS) {
+        if (re.test(token)) return factor;
+    }
+    return null;
+}
+
+function parseMoneyUnit(text) {
+    if (typeof text !== 'string') return null;
+    const trimmed = text.trim();
+    if (!trimmed) return null;
+    const match = MONEY_UNIT_RE.exec(trimmed);
+    if (!match) return null;
+    const [, c1, numText, scaleText, c2] = match;
+    const cur1 = lookupCurrency(c1);
+    const cur2 = lookupCurrency(c2);
+    if (!cur1 && !cur2) return null;
+    if (cur1 && cur2 && cur1 !== cur2) return null;
+    const scale = lookupScale(scaleText);
+    if (scale === null) return null;
+    const coeff = numText ? Number(numText.replace(/,/g, '')) : 1;
+    if (!Number.isFinite(coeff) || coeff <= 0) return null;
+    const factor = Number((coeff * scale).toPrecision(12));
+    if (!Number.isFinite(factor) || factor <= 0) return null;
+    return {
+        factor,
+        currency: cur1 || cur2,
+        hangul: HANGUL.test(trimmed),
+        scale
+    };
+}
+
+export function readMoneyUnit(text) {
+    const parsed = parseMoneyUnit(text);
+    if (!parsed) return null;
+    return { factor: parsed.factor, currency: parsed.currency, hangul: parsed.hangul };
+}
+
+function bracketContent(match) {
+    return (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').trim();
+}
+
+export function columnMoneyUnit(name) {
+    if (typeof name !== 'string') return null;
+    const trimmed = name.trim();
+    if (!trimmed) return null;
+    const bracket = TRAILING_BRACKET_RE.exec(trimmed);
+    if (bracket) {
+        const inner = bracketContent(bracket);
+        const unit = readMoneyUnit(inner);
+        if (unit) return { ...unit, text: inner };
+    }
+    const underscore = trimmed.lastIndexOf('_');
+    if (underscore >= 0) {
+        const suffix = trimmed.slice(underscore + 1).trim();
+        const unit = readMoneyUnit(suffix);
+        if (unit) return { ...unit, text: suffix };
+    }
+    return null;
+}
+
+function titleMoneyDetail(title) {
+    if (typeof title !== 'string') return null;
+    const trimmed = title.trim();
+    if (!trimmed) return null;
+    const tryText = (candidate) => {
+        const s = candidate.trim();
+        if (!s) return null;
+        const parsed = parseMoneyUnit(s);
+        return parsed ? { ...parsed, text: s } : null;
+    };
+    const brackets = [...trimmed.matchAll(ALL_BRACKETS_RE)];
+    for (let i = brackets.length - 1; i >= 0; i--) {
+        const inner = bracketContent(brackets[i]);
+        const found = tryText(inner);
+        if (found) return found;
+        const prefixed = UNIT_PREFIX_RE.exec(inner);
+        if (prefixed) {
+            const innerFound = tryText(prefixed[1]);
+            if (innerFound) return innerFound;
+        }
+    }
+    const comma = Math.max(trimmed.lastIndexOf(','), trimmed.lastIndexOf('，'));
+    if (comma >= 0) {
+        const found = tryText(trimmed.slice(comma + 1));
+        if (found) return found;
+    }
+    const whole = tryText(trimmed);
+    if (whole) return whole;
+    const after = UNIT_AFTER_RE.exec(trimmed);
+    if (after) {
+        const found = tryText(after[1]);
+        if (found) return found;
+    }
+    return null;
+}
+
+export function titleMoneyUnit(title) {
+    const detail = titleMoneyDetail(title);
+    if (!detail) return null;
+    return { factor: detail.factor, currency: detail.currency, hangul: detail.hangul, text: detail.text };
+}
+
+function isKnownEdaUnit(text) {
+    const s = text.trim();
+    if (!s || readMoneyUnit(s)) return false;
+    return Boolean(parseCell(`1 ${s}`)?.unit || parseCell(`${s} 1`)?.unit);
+}
+
+function hasOtherUnitSuffix(name) {
+    if (typeof name !== 'string') return false;
+    const trimmed = name.trim();
+    const bracket = TRAILING_BRACKET_RE.exec(trimmed);
+    if (bracket && isKnownEdaUnit(bracketContent(bracket))) return true;
+    const underscore = trimmed.lastIndexOf('_');
+    if (underscore >= 0 && isKnownEdaUnit(trimmed.slice(underscore + 1))) return true;
+    return false;
+}
+
+function tableMoneyUnit(headers, excludeNames) {
+    let found = null;
+    for (const header of headers) {
+        if (excludeNames.has(header)) continue;
+        const unit = columnMoneyUnit(header);
+        if (!unit) continue;
+        if (!found) {
+            found = { column: header, unit };
+        }
+        else if (found.unit.currency !== unit.currency || !sameFactor(found.unit.factor, unit.factor)) {
+            return null;
+        }
+    }
+    return found;
+}
+
+function resolveColumnMoneyUnit(columnName, headers, cellUnit) {
+    if (cellUnit) {
+        const parsed = readMoneyUnit(cellUnit);
+        return parsed ? { column: columnName, unit: parsed, fromOther: false } : null;
+    }
+    const own = columnMoneyUnit(columnName);
+    if (own) return { column: columnName, unit: own, fromOther: false };
+    if (hasOtherUnitSuffix(columnName)) return null;
+    const other = tableMoneyUnit(headers, new Set([columnName]));
+    if (!other) return null;
+    return { column: other.column, unit: other.unit, fromOther: true };
+}
+
+function resolveWideCompareMoneyUnit(valueCols, headers, cellUnit) {
+    if (cellUnit) {
+        const parsed = readMoneyUnit(cellUnit);
+        return parsed ? { column: valueCols[0], unit: parsed, fromOther: false } : null;
+    }
+    let found = null;
+    for (const col of valueCols) {
+        const unit = columnMoneyUnit(col);
+        if (unit) {
+            if (!found) {
+                found = { column: col, unit, fromOther: false };
+            }
+            else if (found.unit.currency !== unit.currency || !sameFactor(found.unit.factor, unit.factor)) {
+                return null;
+            }
+        }
+        else if (hasOtherUnitSuffix(col)) {
+            return null;
+        }
+    }
+    if (found) return found;
+    const other = tableMoneyUnit(headers, new Set(valueCols));
+    return other ? { column: other.column, unit: other.unit, fromOther: true } : null;
+}
+
+function significantDigits(value) {
+    if (!Number.isFinite(value) || value === 0) return 1;
+    const [coeff] = Math.abs(Number(value.toPrecision(12))).toExponential().split('e');
+    return coeff.replace('.', '').replace(/0+$/, '').length || 1;
+}
+
+function formatSignificant(value, sig = 4) {
+    if (!Number.isFinite(value) || value === 0) return '0';
+    const sign = value < 0 ? '-' : '';
+    const abs = Math.abs(value);
+    const cleaned = Number(abs.toPrecision(Math.min(12, Math.max(1, sig))));
+    if (cleaned === 0) return '0';
+    const [coeff, expText] = cleaned.toExponential().split('e');
+    const exp = Number(expText);
+    const digits = coeff.replace('.', '');
+    let intPart;
+    let fracPart;
+    if (exp < 0) {
+        intPart = '0';
+        fracPart = '0'.repeat(-exp - 1) + digits;
+    }
+    else if (exp + 1 >= digits.length) {
+        intPart = digits + '0'.repeat(exp + 1 - digits.length);
+        fracPart = '';
+    }
+    else {
+        intPart = digits.slice(0, exp + 1);
+        fracPart = digits.slice(exp + 1);
+    }
+    fracPart = fracPart.replace(/0+$/, '');
+    const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return `${sign}${grouped}${fracPart ? `.${fracPart}` : ''}`;
+}
+
+function koreanSuffix(scaleWord, currency) {
+    if (currency === 'KRW') return `${scaleWord}원`;
+    return scaleWord ? `${scaleWord} 달러` : '달러';
+}
+
+function koreanUnitName(unit) {
+    for (const [scale, word] of KO_SCALES) {
+        if (sameFactor(unit.factor, scale)) return koreanSuffix(word, unit.currency);
+    }
+    const [scale, word] = KO_BASE_SCALES.find(([s]) => unit.factor >= s * (1 - 1e-9)) ?? [1, ''];
+    return `${formatSignificant(unit.factor / scale, 4)}${koreanSuffix(word, unit.currency)}`;
+}
+
+function koreanUnitOne(unit) {
+    const name = koreanUnitName(unit);
+    return /^\d/.test(name) ? name : `1${name}`;
+}
+
+function englishAmount(value, scaleWord, currency, sig = 4) {
+    const sign = value < 0 ? '-' : '';
+    const num = formatSignificant(Math.abs(value), sig);
+    const prefix = currency === 'USD' ? 'US$' : 'KRW ';
+    return `${sign}${prefix}${num}${scaleWord ? ` ${scaleWord}` : ''}`;
+}
+
+function englishUnitName(unit) {
+    const [scale, word] = EN_SCALES.find(([s]) => unit.factor >= s * (1 - 1e-9)) ?? [1, ''];
+    const coeff = unit.factor / scale;
+    if (sameFactor(coeff, 1)) {
+        if (!word) return unit.currency === 'USD' ? 'US$' : 'KRW';
+        return `${unit.currency === 'USD' ? 'US$' : 'KRW'} ${word}`;
+    }
+    return englishAmount(coeff, word, unit.currency, 4);
+}
+
+function englishUnitOne(unit) {
+    const [scale, word] = EN_SCALES.find(([s]) => unit.factor >= s * (1 - 1e-9)) ?? [1, ''];
+    return englishAmount(unit.factor / scale, word, unit.currency, 4);
+}
+
+function formatAxisAmount(rawAmount, axisDetail, sig = 4) {
+    if (axisDetail.hangul) {
+        const [, word] = KO_SCALES.find(([s]) => sameFactor(axisDetail.scale, s)) ?? [1, ''];
+        return `${formatSignificant(rawAmount / axisDetail.scale, sig)}${koreanSuffix(word, axisDetail.currency)}`;
+    }
+    const [, word] = EN_SCALES.find(([s]) => sameFactor(axisDetail.scale, s)) ?? [1, ''];
+    return englishAmount(rawAmount / axisDetail.scale, word, axisDetail.currency, sig);
+}
+
+function formatFreeAmount(rawAmount, currency, sig = 4) {
+    const abs = Math.abs(rawAmount);
+    const [scale, word] = abs === 0
+        ? [1, '']
+        : EN_SCALES.find(([s]) => abs >= s * (1 - 1e-9)) ?? [1, ''];
+    return englishAmount(rawAmount / scale, word, currency, sig);
+}
+
+function hasBatchim(text) {
+    const cleaned = String(text).trim().replace(/["')\]）］]+$/, '');
+    if (!cleaned) return false;
+    const ch = cleaned[cleaned.length - 1];
+    const code = ch.charCodeAt(0);
+    if (code >= 0xAC00 && code <= 0xD7A3) return (code - 0xAC00) % 28 !== 0;
+    if (ch >= '0' && ch <= '9') return '013678'.includes(ch);
+    if (ch === '₩') return true;
+    const lower = cleaned.toLowerCase();
+    return /(?:trillion|billion|million|won|tn|bn|mn|mil)$/.test(lower);
+}
+
+function lastFiniteValue(seriesList) {
+    for (const entry of seriesList) {
+        const values = entry?.values;
+        if (!Array.isArray(values)) continue;
+        for (let i = values.length - 1; i >= 0; i--) {
+            if (Number.isFinite(values[i])) return values[i];
+        }
+    }
+    return null;
+}
+
+// The chart has texts of its own, and none of them is Korean.
+function hasOnlyForeignTexts(callerArgs) {
+    const texts = [
+        callerArgs.title,
+        callerArgs.x_title,
+        callerArgs.y_title,
+        callerArgs.y2_title,
+        callerArgs.unit,
+        callerArgs.caption,
+        ...(callerArgs.series ?? []).map(entry => entry?.name)
+    ].filter(text => typeof text === 'string' && text.trim());
+    return texts.length > 0 && !texts.some(text => HANGUL.test(text));
+}
+
+function resolveAxisUnit(callerArgs, secondary) {
+    const type = callerArgs.type;
+    if (!NO_AXIS_TYPES.has(type)) {
+        const axisArg = secondary ? 'y2_title' : (type === 'barh' || type === 'funnel') ? 'x_title' : 'y_title';
+        const fromAxis = titleMoneyDetail(callerArgs[axisArg]);
+        if (fromAxis) return { argName: axisArg, detail: fromAxis };
+    }
+    const fromUnit = titleMoneyDetail(callerArgs.unit);
+    if (fromUnit) return { argName: 'unit', detail: fromUnit };
+    return null;
+}
+
+function seriesItems(dataset, callerArgs, resolvedArgs) {
+    const analysis = resolvedArgs.analysisResult;
+    const headers = dataset.headers ?? [];
+    const callerSeries = Array.isArray(callerArgs.series) ? callerArgs.series : [];
+    const resolvedSeries = Array.isArray(resolvedArgs.series) ? resolvedArgs.series : [];
+    if (!analysis) {
+        return callerSeries.map((entry, i) => {
+            const col = entry?.column;
+            if (typeof col !== 'string') return null;
+            const cellUnit = resolvedArgs.sourceUnits?.[col] || '';
+            const colInfo = resolveColumnMoneyUnit(col, headers, cellUnit);
+            const example = lastFiniteValue([resolvedSeries[i]]);
+            return colInfo && example !== null
+                ? { seriesCol: col, colInfo, secondary: Boolean(entry.secondary), example }
+                : null;
+        }).filter(Boolean);
+    }
+    if (analysis.type === 'summary') return [];
+    if (analysis.type === 'pivot') {
+        if (analysis.function === 'count') return [];
+        const entry = callerSeries[0];
+        if (!entry || entry.column !== 'value') return [];
+        const col = analysis.columns[2];
+        if (typeof col !== 'string') return [];
+        const cellUnit = analysis.unit || '';
+        const colInfo = resolveColumnMoneyUnit(col, headers, cellUnit);
+        const example = lastFiniteValue(resolvedSeries);
+        return colInfo && example !== null
+            ? [{ seriesCol: col, colInfo, secondary: Boolean(entry.secondary), example }]
+            : [];
+    }
+    if (analysis.type === 'aggregate') {
+        if (analysis.function === 'count') return [];
+        const col = analysis.columns[1];
+        if (typeof col !== 'string') return [];
+        return callerSeries.map((entry, i) => {
+            if (entry?.column !== 'value') return null;
+            const cellUnit = resolvedArgs.sourceUnits?.value || analysis.unit || '';
+            const colInfo = resolveColumnMoneyUnit(col, headers, cellUnit);
+            const example = lastFiniteValue([resolvedSeries[i]]);
+            return colInfo && example !== null
+                ? { seriesCol: col, colInfo, secondary: Boolean(entry.secondary), example }
+                : null;
+        }).filter(Boolean);
+    }
+    if (analysis.type === 'compare') {
+        const periodCol = analysis.period?.column;
+        const valueCols = analysis.mode === 'period'
+            ? analysis.columns.filter(name => name !== periodCol)
+            : analysis.columns;
+        const isWide = analysis.mode === 'period' && (
+            valueCols.length !== 2 || (analysis.groups?.length > 0 && analysis.groups.every(g => valueCols.includes(g.group)))
+        );
+        return callerSeries.map((entry, i) => {
+            const field = entry?.column;
+            if (!COMPARE_UNIT_FIELDS.has(field)) return null;
+            const cellUnit = resolvedArgs.sourceUnits?.[field] || analysis.unit || '';
+            let colInfo;
+            let seriesCol;
+            if (isWide) {
+                seriesCol = valueCols[0];
+                colInfo = resolveWideCompareMoneyUnit(valueCols, headers, cellUnit);
+            }
+            else {
+                seriesCol = field === 'reference' ? analysis.columns[2] : analysis.columns[1];
+                if (typeof seriesCol !== 'string') return null;
+                colInfo = resolveColumnMoneyUnit(seriesCol, headers, cellUnit);
+            }
+            const example = lastFiniteValue([resolvedSeries[i]]);
+            return colInfo && example !== null
+                ? { seriesCol, colInfo, secondary: Boolean(entry.secondary), example }
+                : null;
+        }).filter(Boolean);
+    }
+    return [];
+}
+
+function mismatchLine(item, axis, isTable, locale) {
+    const { colInfo, example } = item;
+    const { column: colName, unit: colUnit } = colInfo;
+    const { argName, detail: axisDetail } = axis;
+    const sig = Math.max(4, significantDigits(example));
+    const oneInAxis = formatAxisAmount(colUnit.factor, axisDetail, 4);
+    const exampleStr = formatSignificant(example, sig);
+    const exampleInAxis = formatAxisAmount(example * colUnit.factor, axisDetail, sig);
+    if (locale === 'ko') {
+        const sourceText = isTable ? '이 표' : '이 CSV';
+        const colNameKo = koreanUnitName(colUnit);
+        const colOneKo = koreanUnitOne(colUnit);
+        const pAxis = hasBatchim(axisDetail.text) ? '이' : '가';
+        const pRate = hasBatchim(oneInAxis) ? '이라' : '라';
+        const pVal = hasBatchim(exampleStr) ? '은' : '는';
+        return `단위 확인 필요: ${argName}의 "${axisDetail.text}"${pAxis} ${sourceText} 열 이름의 단위(${colName}: ${colNameKo})와 다릅니다. ${colOneKo} = ${oneInAxis}${pRate} ${colNameKo} 값 ${exampleStr}${pVal} ${exampleInAxis}입니다. 값은 바꾸지 않았습니다.`;
+    }
+    const sourceText = isTable ? 'this table' : 'this CSV';
+    const colNameEn = englishUnitName(colUnit);
+    const colOneEn = englishUnitOne(colUnit);
+    return `Check the unit: "${axisDetail.text}" in ${argName} differs from the unit in ${sourceText}'s column names (${colName}: ${colNameEn}). ${colOneEn} = ${oneInAxis}, so ${exampleStr} is ${exampleInAxis}. The values were not changed.`;
+}
+
+function conversionLine(item, locale) {
+    const { seriesCol, colInfo, example } = item;
+    const { column: colName, unit: colUnit, fromOther } = colInfo;
+    const sig = Math.max(4, significantDigits(example));
+    const exampleStr = formatSignificant(example, sig);
+    const exampleFree = formatFreeAmount(example * colUnit.factor, colUnit.currency, sig);
+    const colOneEn = englishUnitOne(colUnit);
+    if (locale === 'ko') {
+        const colOneKo = koreanUnitOne(colUnit);
+        if (fromOther) {
+            return `단위 환산: ${seriesCol}에는 단위가 없고 ${colName}의 1은 ${colOneKo} = ${colOneEn}입니다. 같은 단위라면 ${exampleStr} → ${exampleFree}.`;
+        }
+        return `단위 환산: ${colName}의 1은 ${colOneKo} = ${colOneEn}입니다. 예: ${exampleStr} → ${exampleFree}.`;
+    }
+    if (fromOther) {
+        return `Unit: ${seriesCol} names no unit; 1 in ${colName} is ${colOneEn}. If the unit is the same, ${exampleStr} → ${exampleFree}.`;
+    }
+    return `Unit: 1 in ${colName} is ${colOneEn}. Example: ${exampleStr} → ${exampleFree}.`;
+}
+
+export function unitCheckLines(dataset, callerArgs, resolvedArgs, locale = 'ko') {
+    if (!dataset || !callerArgs || !resolvedArgs || EXCLUDED_TYPES.has(callerArgs.type)) return [];
+    const items = seriesItems(dataset, callerArgs, resolvedArgs);
+    if (!items.length) return [];
+    const foreignTexts = hasOnlyForeignTexts(callerArgs);
+    const isTable = Boolean(dataset.table);
+    const seen = new Set();
+    const lines = [];
+    for (const item of items) {
+        if (lines.length >= 2) break;
+        const { colInfo, secondary } = item;
+        const axis = resolveAxisUnit(callerArgs, secondary);
+        if (axis && axis.detail.currency !== colInfo.unit.currency) continue;
+        const pairKey = `${colInfo.unit.currency}:${colInfo.unit.factor}|${axis ? `${axis.detail.currency}:${axis.detail.factor}` : 'none'}`;
+        if (seen.has(pairKey)) continue;
+        if (axis && !sameFactor(axis.detail.factor, colInfo.unit.factor)) {
+            seen.add(pairKey);
+            lines.push(mismatchLine(item, axis, isTable, locale));
+        }
+        else if (foreignTexts && colInfo.unit.hangul) {
+            seen.add(pairKey);
+            lines.push(conversionLine(item, locale));
+        }
+    }
+    return lines;
+}

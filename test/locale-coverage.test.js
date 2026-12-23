@@ -221,6 +221,15 @@ test('every authored Korean source literal is exercised by the Korean output fix
     for (const analysis of [wide(['A', 'B']), wide(['A', 'B'], { function: 'mean' }), wide(['비율']), wide(['감소', 'A', 'B']), wide(['A'])]) {
         await call('build_chart', { type: 'bar', source: { path: 'wide.csv', analysis }, series: [{ column: 'share_change' }] });
     }
+    // Money units of column names against the axis title: every scale word, and a unit taken from another column.
+    for (const scale of ['', '천', '만', '십만', '백만', '천만', '억', '십억', '백억', '천억', '조']) {
+        files['unit.csv'] = `월,매출_${scale}원,제품\n2026-01,1,2\n2026-02,3,4`;
+        await call('build_chart', { type: 'bar', y_title: 'Revenue (KRW 5)', source: { path: 'unit.csv', labels: '월' }, series: [{ column: `매출_${scale}원` }] });
+    }
+    files['unit.csv'] = '월,수출_억달러,제품\n2026-01,1,2\n2026-02,3,4';
+    for (const column of ['수출_억달러', '제품']) {
+        await call('build_chart', { type: 'bar', source: { path: 'unit.csv', labels: '월' }, series: [{ column, name: 'Exports' }] });
+    }
     const dir = path.join(__dirname, '..', 'src');
     const missing = [];
     for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js'))) {

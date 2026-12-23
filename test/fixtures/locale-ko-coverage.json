@@ -533,7 +533,7 @@
       {
         "name": "build_chart",
         "title": "Build a Plotly chart block",
-        "description": "CSV의 값을 그릴 때는 값을 옮겨 적지 말고 source와 series[].column을 준다. Build a plotly block and check it against Plotly's schema. Raw sources read 1–200 rows after filtering and sorting. Blanks are gaps. Insert reportSnippet or block with host editing tools; in a note an agent will export to HWPX, insert staticBlock instead (it also renders in notes; create_deck takes it as slides[].chart).",
+        "description": "CSV의 값을 그릴 때는 값을 옮겨 적지 말고, source에 path와 labels(범주·기간 열 이름)와 필요한 filter·sort·limit을, series[]에 column을 준다. 예: {\"type\":\"line\",\"source\":{\"path\":\"a.csv\",\"labels\":\"연월\",\"filter\":[{\"column\":\"연월\",\"op\":\"prefix\",\"value\":\"2026\"}]},\"series\":[{\"column\":\"수출액\"}]}. Build a plotly block and check it against Plotly's schema. Raw sources read 1–200 rows after filtering and sorting. Blanks are gaps. Insert reportSnippet or block with host editing tools; in a note an agent will export to HWPX, insert staticBlock instead (it also renders in notes; create_deck takes it as slides[].chart).",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,

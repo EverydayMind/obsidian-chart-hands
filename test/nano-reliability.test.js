@@ -138,7 +138,7 @@ test('CH1 descriptor uses host-compatible schemas and declares CSV reads', async
         assert.equal(t._meta['dev.agentinterop/effect'], 'read');
         assert.deepEqual(plain(t._meta['dev.agentinterop/resourceTypes']), ['.csv']);
         assert.ok(!t.inputSchema.properties.series.items.required?.includes('values'));
-        assert.match(t.description, locale === 'ko' ? /^CSV의 값을 그릴 때는 값을 옮겨 적지 말고 source와 series\[\].column을 준다\./ : /^To plot values from a CSV, pass source and series\[\].column instead of copying the numbers\./);
+        assert.match(t.description, locale === 'ko' ? /^CSV의 값을 그릴 때는 값을 옮겨 적지 말고, source에 path와 labels\(/ : /^To plot values from a CSV, do not copy the numbers: put path, labels \(/);
         for (const tool of d.tools) assert.ok(tool.description.length <= 1000, tool.name);
         const check = value => {
             if (!value || typeof value !== 'object') return;
