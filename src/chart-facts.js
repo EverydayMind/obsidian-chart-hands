@@ -232,8 +232,10 @@ function perLabel(entry, labels, scope, presentation, options) {
     return result;
 }
 
-// For the wording only: the facts are also given to the caller as data.
-const hidden = (facts, key, value) => Object.defineProperty(facts, key, { value });
+// The facts as data for the caller, without the marks that only the wording needs. The host refuses hidden properties.
+export function publicFacts({ periodLabels: _periodLabels, ...facts }) {
+    return facts.series ? { ...facts, series: facts.series.map(({ callerName: _callerName, ...series }) => series) } : facts;
+}
 
 export function chartFacts(args, meta = {}) {
     if (args.horizontalReversed) {
@@ -251,8 +253,7 @@ export function chartFacts(args, meta = {}) {
     const common = analysis?.type === 'compare' ? analysis.groupCount : undefined;
     const scope = (shown, valid) => ({ shown, valid, ...(beforeLimit !== undefined ? { beforeLimit } : {}), ...(common !== undefined ? { common } : {}) });
     const periodKeys = args.analysisResult?.type === 'summary' && !args.analysisResult.by ? null : periodColumnKeys(labels, labelColumn);
-    const facts = { type, place: /기관|부서|지역|시도|시군구|기관명|청|과/.test(labelColumn) };
-    hidden(facts, 'periodLabels', Boolean(periodKeys));
+    const facts = { type, place: /기관|부서|지역|시도|시군구|기관명|청|과/.test(labelColumn), ...(periodKeys ? { periodLabels: true } : {}) };
     const displays = meta.displays ?? (['scatter', 'bubble', 'histogram', 'box', 'violin'].includes(type) ? [] : chartDisplay(args));
     const targetIndex = args.target?.series ?? 0;
     const entries = SINGLE.includes(type) ? args.series.slice(0, 1) : args.series;
@@ -316,7 +317,7 @@ export function chartFacts(args, meta = {}) {
     }
     if (analysis?.type === 'compare') {
         Object.assign(facts, compareFacts(analysis, facts.series?.[0]));
-        if (facts.series) hidden(facts.series[0], 'callerName', Boolean(args.callerSeriesNames?.[0]));
+        if (facts.series && args.callerSeriesNames?.[0]) facts.series[0].callerName = true;
     }
     return facts;
 }

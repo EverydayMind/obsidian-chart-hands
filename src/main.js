@@ -6,7 +6,7 @@ import { GUIDE_TOPICS } from './chart-guide.js';
 import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, validateBuildArgs } from './chart-builder.js';
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { joinDatasets, validateJoinSpec } from './join.js';
-import { analysisPresentation, chartDisplay, chartFacts, factLines, isTargetReference, legacyTargetTitle, titleDraft } from './chart-facts.js';
+import { analysisPresentation, chartDisplay, chartFacts, factLines, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
 import { unitCheckLines } from './unit-check.js';
 import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
@@ -1294,8 +1294,6 @@ const comparisonSummary = (traces, locale) => {
         ? `${traces.length}계열 · 비교 ${points}점 · 다른 값 ${differences}개${preview} · 차트에만 ${chartOnly}개 · 자료에만 ${dataOnly}개`
         : `${traces.length} trace(s) · ${points} compared · ${differences} different${preview} · ${chartOnly} chart-only · ${dataOnly} data-only`;
 };
-// Keeps the parts of the facts that are for the wording only (not enumerable).
-const traceFacts = (index, facts) => Object.defineProperties({ trace: index + 1 }, Object.getOwnPropertyDescriptors(facts));
 const factsFromDefinition = (definition, target, rebuild, targetUnit = '', beforeLimit) => definition.data.flatMap((trace, index) => {
     const type = trace.type === 'bar' && trace.orientation === 'h' ? 'barh' : trace.type ?? 'scatter';
     let [labels, values] = tracePoints(trace);
@@ -1303,7 +1301,7 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '', befor
     if (type === 'indicator') values = [trace.value, ...(Number.isFinite(trace.delta?.reference) ? [trace.delta.reference] : [])];
     if (type === 'heatmap' && Array.isArray(trace.z) && trace.z.length && trace.z.every(row => Array.isArray(row) && row.every(v => v === null || Number.isFinite(v)))) {
         const columns = Array.isArray(trace.x) && trace.x.length === trace.z[0].length ? trace.x : trace.z[0].map((_, i) => i);
-        return [traceFacts(index, chartFacts({ type, labels: columns, series: trace.z.map((row, i) => ({ values: row, name: trace.y?.[i] })) }))];
+        return [{ trace: index + 1, ...chartFacts({ type, labels: columns, series: trace.z.map((row, i) => ({ values: row, name: trace.y?.[i] })) }) }];
     }
     if (trace.z !== undefined || type === 'heatmap') return [];
     if (!Array.isArray(values) || !values.some(Number.isFinite) || !values.every(value => value === null || Number.isFinite(value))) return [];
@@ -1344,9 +1342,9 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '', befor
         args.calculatedValues = ['summary', 'pivot'].includes(analysis?.type);
         args.averaged = ['mean', 'median'].includes(analysis?.function);
         const displays = chartDisplay({ ...args, series: [...args.series, ...sameAxis] });
-        return [traceFacts(index, chartFacts(args, { ...meta, displays }))];
+        return [{ trace: index + 1, ...chartFacts(args, { ...meta, displays }) }];
     }
-    return [traceFacts(index, chartFacts(args, meta))];
+    return [{ trace: index + 1, ...chartFacts(args, meta) }];
 });
 const factTitle = draft => {
     if (!draft) return undefined;
@@ -1598,7 +1596,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 valid: chart.problems.length === 0, problems: chart.problems.length,
                 ...(chart.advice.length ? { advice: chart.advice } : {}),
                 ignoredArgs, replaces: { startLine: block.startLine, endLine: block.endLine },
-                staticBlockMissing: 'unsupported', facts, factLines: facts.flatMap(fact => factLines(fact, locale, definition.data.length > 1)),
+                staticBlockMissing: 'unsupported', facts: facts.map(publicFacts), factLines: facts.flatMap(fact => factLines(fact, locale, definition.data.length > 1)),
                 block: `\`\`\`plotly\n${body}\n\`\`\``
             },
             _meta: chartResource(found.path, rebuild ? sourceEvidence(rebuild.source) : [])
@@ -2267,7 +2265,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const reportSnippet = [block, ...(lines.length ? [lines.map(line => `- ${line}`).join('\n')] : []), ...(caption ? [caption.startsWith(sourcePrefix) ? caption : `${sourcePrefix}${caption}`] : [])].join('\n\n');
         const result = {
             content: [{ type: 'text', text: resultText('reportSnippet') }],
-            structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { staticBlock, staticBlockUse: staticUse('reportSnippet') } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(appliedArgs.length ? { normalizedArgs: appliedArgs } : {}), ...(Object.keys(filled).length ? { filled } : {}), ...(source ? { source } : {}), ...(source?.labelPrefix ? { labelPrefix: source.labelPrefix } : {}), facts, ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
+            structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { staticBlock, staticBlockUse: staticUse('reportSnippet') } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(appliedArgs.length ? { normalizedArgs: appliedArgs } : {}), ...(Object.keys(filled).length ? { filled } : {}), ...(source ? { source } : {}), ...(source?.labelPrefix ? { labelPrefix: source.labelPrefix } : {}), facts: publicFacts(facts), ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
             ...(resource ? { _meta: resource } : {})
         };
         if (joinInfo) result.structuredContent.join = joinInfo;

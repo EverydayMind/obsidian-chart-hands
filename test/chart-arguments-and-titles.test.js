@@ -6,6 +6,7 @@ import { periodWords } from '../src/period-words.js';
 
 const require = createRequire(import.meta.url);
 const { chartBlock } = require('./helpers/chart-block');
+const { assertPlain } = require('./helpers/plain-result');
 const { loadHarness } = require('./helpers/locale-harness');
 const code = require('./helpers/build-plugin')();
 const provider = (files, locale = 'ko') => loadHarness(code, locale).exports.createAgentProvider({
@@ -18,6 +19,7 @@ const provider = (files, locale = 'ko') => loadHarness(code, locale).exports.cre
 const plain = value => JSON.parse(JSON.stringify(value));
 const ok = result => {
     assert.equal(result.isError, undefined, result.content[0].text);
+    assertPlain(result.structuredContent);
     return plain(result.structuredContent);
 };
 const definition = result => JSON.parse(chartBlock(result).split('\n').slice(1, -1).filter(line => !line.startsWith('#')).join('\n'));

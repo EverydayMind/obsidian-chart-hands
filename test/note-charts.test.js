@@ -4,6 +4,7 @@ import { parse, stringify } from 'yaml';
 import buildPlugin from './helpers/build-plugin.js';
 import { loadHarness } from './helpers/locale-harness.js';
 import { chartBlock } from './helpers/chart-block.js';
+import { assertPlain } from './helpers/plain-result.js';
 import { rebuildComment } from '../src/note-charts.js';
 
 const code = buildPlugin();
@@ -15,6 +16,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const text = result => result.content[0].text;
 const ok = result => {
     assert.ok(!result.isError, text(result));
+    assertPlain(result.structuredContent);
     return plain(result.structuredContent);
 };
 const invalid = (result, pattern) => {
