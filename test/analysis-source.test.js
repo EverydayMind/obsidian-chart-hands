@@ -308,8 +308,8 @@ test('WP-1: analysis source rejection examples round-trip through build_chart wi
         // Non-analysis unknown-key source path wording remains unchanged; empty series now uses WP-7 data-aware diagnostics
         const rawUnknownKey = await p.callTool('build_chart', { type: 'bar', source: { path: 'sales.csv', labels: '부서', extra: 1 }, series: [{ column: '실적' }] });
         assert.equal(rawUnknownKey.content[0].text, locale === 'ko'
-            ? 'source는 path, table, labels, x, filter, sort, limit, analysis만 받는 객체입니다. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]'
-            : 'source must be an object with only path, table, labels, x, filter, sort, limit, analysis. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]');
+            ? 'source는 path, table, join, labels, x, filter, sort, limit, analysis만 받는 객체입니다. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]'
+            : 'source must be an object with only path, table, join, labels, x, filter, sort, limit, analysis. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]');
         const rawMissingSeries = await p.callTool('build_chart', { type: 'bar', source: { path: 'sales.csv', labels: '부서' }, series: [] });
         assert.equal(rawMissingSeries.content[0].text, locale === 'ko'
             ? '이번 build_chart 호출을 처리하지 않았습니다: series가 비어 있습니다. source로 CSV를 그릴 때 범주 열은 source.labels(또는 source.x)에, 그릴 숫자 열은 series[].column에 줍니다. 이 CSV의 숫자 열: 실적, 목표. 이번 호출을 고친 예(나머지 인자는 그대로): source:{"path":"sales.csv","labels":"부서"},series:[{"column":"실적"}]'

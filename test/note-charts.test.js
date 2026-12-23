@@ -396,7 +396,7 @@ test('H5 rebuild accepts 600 JSON characters and omits larger recipes and reject
     const body = '{"data":[{"x":["A"],"y":[1]}]}';
     const charts = [
         fence('# chart-hands build v1: {broken}\n' + body),
-        fence('# chart-hands build v2: {}\n' + body),
+        fence('# chart-hands build v3: {}\n' + body),
         fence('# chart-hands build v1: {"type":"bar","source":{"path":"../bad.csv"},"series":[{}]}\n' + body),
         fence(body) + '\n\n자료: 설명\n\nMore text',
         chartBlock(large) + '\n\n\n- Separate list',

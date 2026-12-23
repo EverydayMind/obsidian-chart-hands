@@ -108,6 +108,81 @@
               "maximum": 1000,
               "description": "Markdown notes only: which pipe table to read, 1-based; default 1."
             },
+            "join": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "on"
+              ],
+              "description": "다른 CSV나 노트 표의 열을, 키가 같은 행끼리 이 표에 이어 붙입니다. 두 파일의 값을 한 차트나 한 분석에 쓸 때 줍니다. analysis에는 붙은 열도 쓸 수 있습니다. 예: {\"path\":\"b.csv\",\"on\":\"연월\",\"columns\":[\"가격\"]}.",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096,
+                  "description": "볼트 기준 CSV 또는 Markdown 노트 경로."
+                },
+                "table": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "description": "Markdown 표 번호(1부터, 기본값 1)."
+                },
+                "on": {
+                  "type": "string",
+                  "description": "이 표의 키 열(기간·지역·품목 등)."
+                },
+                "right_on": {
+                  "type": "string",
+                  "description": "붙이는 표의 키 열. 이름이 같으면 생략합니다."
+                },
+                "columns": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "붙일 열. 생략하면 키를 뺀 모든 열."
+                },
+                "filter": {
+                  "type": "array",
+                  "maxItems": 4,
+                  "description": "붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "column",
+                      "op",
+                      "value"
+                    ],
+                    "properties": {
+                      "column": {
+                        "type": "string"
+                      },
+                      "op": {
+                        "type": "string",
+                        "enum": [
+                          "eq",
+                          "ne",
+                          "gt",
+                          "gte",
+                          "lt",
+                          "lte",
+                          "prefix",
+                          "contains"
+                        ]
+                      },
+                      "value": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "analysis": {
               "type": "object",
               "additionalProperties": false,
@@ -615,6 +690,81 @@
                   "minimum": 1,
                   "maximum": 1000,
                   "description": "Markdown notes only: which pipe table to read, 1-based; default 1."
+                },
+                "join": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "path",
+                    "on"
+                  ],
+                  "description": "다른 CSV나 노트 표의 열을, 키가 같은 행끼리 이 표에 이어 붙입니다. 두 파일의 값을 한 차트나 한 분석에 쓸 때 줍니다. labels·filter·sort·analysis와 series[].column에는 붙은 열도 쓸 수 있습니다. 예: {\"path\":\"b.csv\",\"on\":\"연월\",\"columns\":[\"가격\"]}.",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096,
+                      "description": "볼트 기준 CSV 또는 Markdown 노트 경로."
+                    },
+                    "table": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000,
+                      "description": "Markdown 표 번호(1부터, 기본값 1)."
+                    },
+                    "on": {
+                      "type": "string",
+                      "description": "이 표의 키 열(기간·지역·품목 등)."
+                    },
+                    "right_on": {
+                      "type": "string",
+                      "description": "붙이는 표의 키 열. 이름이 같으면 생략합니다."
+                    },
+                    "columns": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "붙일 열. 생략하면 키를 뺀 모든 열."
+                    },
+                    "filter": {
+                      "type": "array",
+                      "maxItems": 4,
+                      "description": "붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "column",
+                          "op",
+                          "value"
+                        ],
+                        "properties": {
+                          "column": {
+                            "type": "string"
+                          },
+                          "op": {
+                            "type": "string",
+                            "enum": [
+                              "eq",
+                              "ne",
+                              "gt",
+                              "gte",
+                              "lt",
+                              "lte",
+                              "prefix",
+                              "contains"
+                            ]
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
                 },
                 "analysis": {
                   "type": "object",
@@ -1263,7 +1413,7 @@
       }
     ]
   },
-  "digest": "9d07650ed795fc9ad5523356fcb34e2f266501b2b48c9e97e706cdde00b73987",
+  "digest": "74be472be4df5f89311265a39ffa58895998904a61ede3ad94f9c38f17a31647",
   "results": [
     {
       "name": "eda_profile",

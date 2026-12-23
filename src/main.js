@@ -1,10 +1,11 @@
 import * as obsidian from 'obsidian';
-import { parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, defaultAnalysisSeries, pivotSharePercent, pivotSizeError, rankOrder, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
+import { parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, defaultAnalysisSeries, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { GUIDE_TOPICS } from './chart-guide.js';
 import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, validateBuildArgs } from './chart-builder.js';
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
+import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartFacts, factLines, isTargetReference, titleDraft } from './chart-facts.js';
 import { unitCheckLines } from './unit-check.js';
 import { adviseChart } from './chart-advice.js';
@@ -622,6 +623,24 @@ const agentMeta = (effect, maxResultChars = AGENT_MAX_RESULT_CHARS) => ({
 });
 const edaMeta = () => ({ ...agentMeta('read', DATA_MAX_RESULT_CHARS), 'dev.agentinterop/group': 'data', 'dev.agentinterop/resourceTypes': ['.csv'], 'dev.agentinterop/keywords': EDA_KEYWORDS });
 const GUIDE_TOPIC_NAMES = Object.keys(GUIDE_TOPICS);
+const joinSchema = (locale, chart) => ({
+    type: 'object', additionalProperties: false, required: ['path', 'on'],
+    description: locale === 'ko'
+        ? `다른 CSV나 노트 표의 열을, 키가 같은 행끼리 이 표에 이어 붙입니다. 두 파일의 값을 한 차트나 한 분석에 쓸 때 줍니다. ${chart ? 'labels·filter·sort·analysis와 series[].column에는' : 'analysis에는'} 붙은 열도 쓸 수 있습니다. 예: {"path":"b.csv","on":"연월","columns":["가격"]}.`
+        : `Adds the columns of another CSV or note table to this one, row by row where the key is equal. Use it for one chart or analysis of two files. ${chart ? 'labels, filter, sort, analysis and series[].column' : 'analysis'} can use the added columns. Example: {"path":"b.csv","on":"month","columns":["price"]}.`,
+    properties: {
+        path: { type: 'string', minLength: 1, maxLength: 4096, description: locale === 'ko' ? '볼트 기준 CSV 또는 Markdown 노트 경로.' : 'Vault-relative path to a CSV or Markdown note.' },
+        table: { type: 'integer', minimum: 1, maximum: 1000, description: locale === 'ko' ? 'Markdown 표 번호(1부터, 기본값 1).' : 'Markdown table number (1-based, default 1).' },
+        on: { type: 'string', description: locale === 'ko' ? '이 표의 키 열(기간·지역·품목 등).' : 'Key column of this table (period, region, item …).' },
+        right_on: { type: 'string', description: locale === 'ko' ? '붙이는 표의 키 열. 이름이 같으면 생략합니다.' : 'Key column of the joined table; omit it when the name is the same.' },
+        columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' }, description: locale === 'ko' ? '붙일 열. 생략하면 키를 뺀 모든 열.' : 'Columns to add; default all but the key.' },
+        filter: { type: 'array', maxItems: 4, description: locale === 'ko' ? '붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.' : 'Applied to the joined table first. It must leave one row per key.', items: {
+            type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: {
+                column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' }
+            }
+        } }
+    }
+});
 const createAgentTools = (locale) => {
 const period = locale === 'en' ? 'year_month' : '연월';
 const comparePeriodDescription = locale === 'ko'
@@ -643,6 +662,7 @@ const tools = [
         inputSchema: { type: 'object', additionalProperties: false, required: ['path', 'analysis'], properties: {
             path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1).' },
             table: { type: 'integer', minimum: 1, maximum: 1000, description: 'Markdown notes only: which pipe table to read, 1-based; default 1.' },
+            join: joinSchema(locale, false),
             analysis: { type: 'object', additionalProperties: false, required: ['columns'], properties: {
                 type: { type: 'string', enum: ANALYSIS_TYPES, description: locale === 'ko' ? '생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. compare는 period가 있으면 [그룹, 값], 또는 그룹마다 열이 따로 있으면 그 값 열들을 받고, period가 없으면 [그룹, 값, 기준값]을 받습니다. histogram은 열 하나, correlation은 열 두 개가 필요합니다.' : 'If omitted, uses the only type that accepts these keys and columns. states: [group, period, state]. compare: with period, [group, value], or the value columns when each group is its own column. Without period, [group, value, reference]. histogram needs one column, correlation two.' },
                 columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' } },
@@ -735,6 +755,7 @@ const tools = [
                 source: { type: 'object', additionalProperties: false, required: ['path'], properties: {
                     path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1).' },
                     table: { type: 'integer', minimum: 1, maximum: 1000, description: 'Markdown notes only: which pipe table to read, 1-based; default 1.' },
+                    join: joinSchema(locale, true),
                     analysis: { type: 'object', additionalProperties: false, required: ['columns'], description: locale === 'ko' ? 'eda_analyze의 chartArgs를 쓰세요. summary는 bar 또는 barh에 2~20열, 그 외에 2~8열(indicator는 1열)을 받으며 필드는 value 또는 share입니다. by를 쓰면 value 계열 하나를 지정하세요(bar, barh, line, area, heatmap). pivot은 [x, 계열, 값?]과 value 계열 하나를 받습니다. count일 때는 value(건수) 또는 share(계열 내 비중)를 지정하세요. compare 필드는 base, target, value, reference, difference, rate, ratio, base_share, target_share, share_change입니다.' : 'Use eda_analyze chartArgs. summary: 2–20 columns for bar or barh, 2–8 for other types (indicator 1), value or share; with by, one series with column value (bar, barh, line, area, heatmap). pivot: [x, series, value?], one series with column value; with count, value (count) or share (percent within each series). compare fields: base, target, value, reference, difference, rate, ratio, base_share, target_share, share_change.', properties: {
                         type: { type: 'string', enum: CHART_ANALYSIS_TYPES, description: locale === 'ko' ? '생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다.' : 'If omitted, uses the only type that accepts these keys and columns.' }, columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' } }, by: { type: 'string', description: 'summary only: category column; one series per group.' },
                         filter: { type: 'array', maxItems: 4, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' } } } },
@@ -1210,6 +1231,28 @@ const chartResource = (path, paths) => {
         ...(evidence.length ? { 'dev.agentinterop/evidencePaths': evidence } : {})
     };
 };
+const sourceEvidence = source => [source.path, ...(source.join ? [source.join.path] : [])];
+const rebuildTooLong = locale => locale === 'ko'
+    ? '다시 만들기 정보가 길어 차트에 넣지 못했습니다. 자료가 바뀌면 build_chart를 새로 부르세요.'
+    : 'The rebuild information was too long to store in the chart. If the data changes, call build_chart again.';
+const joinResultLine = (info, locale) => {
+    const ko = locale === 'ko';
+    const key = info.right_on && info.right_on !== info.on ? `${info.on} = ${info.right_on}` : info.on;
+    const path = info.path + (info.table ? ` ${ko ? '표' : 'table'} ${info.table}` : '');
+    const line = ko
+        ? `이어 붙임: ${path}를 ${key}로 이어 ${info.rows}행 중 ${info.matchedRows}행이 맞았습니다. 붙은 열: ${info.columns.join(', ') || '(없음)'}.`
+        : `Joined: ${path} by ${key}; ${info.matchedRows} of ${info.rows} rows matched. Added columns: ${info.columns.join(', ') || '(none)'}.`;
+    if (!info.unmatched.count && !info.unmatchedJoined.count) return line;
+    const side = ({ count, keys }) => {
+        if (!count) return ko ? '0행' : '0 rows';
+        const extra = count - keys.length;
+        const values = keys.map(key => key.trim() ? key : (ko ? '(빈 키)' : '(blank key)')).join(', ');
+        const more = extra ? (ko ? ` 외 ${extra}개` : ` and ${extra} more`) : '';
+        return ko ? `${count}행(${values}${more})` : `${count} ${count === 1 ? 'row' : 'rows'} (${values}${more})`;
+    };
+    return (line + (ko ? ` 짝이 없는 키: 이 표 ${side(info.unmatched)}, 붙인 표 ${side(info.unmatchedJoined)}.`
+        : ` Keys without a partner: this table ${side(info.unmatched)}, joined table ${side(info.unmatchedJoined)}.`)).replace(/\p{Cc}/gu, ' ');
+};
 const comparisonSummary = (traces, locale) => {
     const points = traces.reduce((sum, trace) => sum + trace.compared, 0);
     const differences = traces.reduce((sum, trace) => sum + trace.mismatchCount, 0);
@@ -1297,11 +1340,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         if (!file || !file.extension) throw new AgentToolError('NOT_FOUND', `File not found in the vault: ${path}` + candidateText(csvCandidates(path)), true);
         path = file.path;
         const ext = file.extension.toLowerCase();
-        if (ext === 'base') throw new AgentToolError('UNSUPPORTED_FORMAT', locale === 'ko' ? 'Bases 파일(.base)은 Chart Hands가 읽는 자료가 아닙니다. 호스트의 render_base로 Base를 렌더링하고(그룹 합계는 summaries로), 그 수를 labels와 series 값으로 넘기세요.' : "Bases files (.base) are not a data source for Chart Hands. Render the Base with the host's render_base (with summaries for group totals), then pass the numbers as labels and series values.", false);
-        if (!['csv', 'md'].includes(ext)) throw new AgentToolError('UNSUPPORTED_FORMAT', (locale === 'ko' ? 'CSV 파일(.csv) 또는 표가 있는 Markdown 노트(.md)만 분석할 수 있습니다.' : 'Only CSV files (.csv) or Markdown notes (.md) containing tables can be analyzed.') + candidateText(csvCandidates(path, true)), true);
-        if (ext === 'csv' && table !== undefined && table !== 1) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'table은 Markdown 노트(.md)에만 씁니다.' : 'table is only for Markdown notes (.md).', true);
-        if (file.stat && file.stat.size > 5 * 1024 * 1024) throw new AgentToolError('INVALID_ARGUMENT', ext === 'csv' ? 'CSV must be at most 5 MiB.' : 'Markdown must be at most 5 MiB.', true);
         try {
+            if (ext === 'base') throw new AgentToolError('UNSUPPORTED_FORMAT', locale === 'ko' ? 'Bases 파일(.base)은 Chart Hands가 읽는 자료가 아닙니다. 호스트의 render_base로 Base를 렌더링하고(그룹 합계는 summaries로), 그 수를 labels와 series 값으로 넘기세요.' : "Bases files (.base) are not a data source for Chart Hands. Render the Base with the host's render_base (with summaries for group totals), then pass the numbers as labels and series values.", false);
+            if (!['csv', 'md'].includes(ext)) throw new AgentToolError('UNSUPPORTED_FORMAT', (locale === 'ko' ? 'CSV 파일(.csv) 또는 표가 있는 Markdown 노트(.md)만 분석할 수 있습니다.' : 'Only CSV files (.csv) or Markdown notes (.md) containing tables can be analyzed.') + candidateText(csvCandidates(path, true)), true);
+            if (ext === 'csv' && table !== undefined && table !== 1) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'table은 Markdown 노트(.md)에만 씁니다.' : 'table is only for Markdown notes (.md).', true);
+            if (file.stat && file.stat.size > 5 * 1024 * 1024) throw new AgentToolError('INVALID_ARGUMENT', ext === 'csv' ? 'CSV must be at most 5 MiB.' : 'Markdown must be at most 5 MiB.', true);
             const text = await plugin.app.vault.cachedRead(file);
             if (ext === 'md' && text.length > 5 * 1024 * 1024) throw new Error('Markdown must be at most 5 MiB.');
             const dataset = ext === 'csv' ? parseDataset(text) : tableDataset(text, table, locale);
@@ -1313,7 +1356,36 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             return { path, dataset };
         }
-        catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message + (ext === 'md' && /no pipe tables|파이프 표가 없습니다/.test(error.message) ? candidateText(csvCandidates(path, true)) : ''), true); }
+        catch (error) {
+            const toolError = error instanceof AgentToolError ? error : new AgentToolError('INVALID_ARGUMENT', error.message + (ext === 'md' && /no pipe tables|파이프 표가 없습니다/.test(error.message) ? candidateText(csvCandidates(path, true)) : ''), true);
+            toolError.datasetPath = path;
+            throw toolError;
+        }
+    };
+    const readSource = async ({ path: rawPath, table, join }) => {
+        const left = await readDataset(rawPath, table);
+        if (join === undefined) return left;
+        let right;
+        try {
+            validateJoinSpec(join, locale);
+            right = await readDataset(join.path, join.table);
+        }
+        catch (error) {
+            const toolError = new AgentToolError(error.code ?? 'INVALID_ARGUMENT',
+                error instanceof AgentToolError ? `join.path: ${error.message}` : error.message, error.retryable ?? true);
+            toolError.resourceMeta = chartResource(left.path, error.datasetPath ? [error.datasetPath] : []);
+            throw toolError;
+        }
+        const resource = chartResource(left.path, [right.path]);
+        try {
+            const { dataset, info } = joinDatasets(left.dataset, right.dataset, join, locale, { leftPath: left.path, rightPath: right.path });
+            return { path: left.path, dataset, info, resource, join: { ...join, path: right.path, ...(info.table ? { table: info.table } : {}) } };
+        }
+        catch (error) {
+            const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
+            toolError.resourceMeta = resource;
+            throw toolError;
+        }
     };
     const readNoteCharts = async rawPath => {
         const path = normalizeAgentPath(rawPath);
@@ -1350,7 +1422,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         return typeof Plotly?.validate === 'function' ? Plotly : typeof loaded?.validate === 'function' ? loaded : null;
     };
     const editExistingChart = async args => {
-        if (Object.hasOwn(args, 'source') || Object.hasOwn(args, 'labels') || args.series?.some?.(series => series && Object.hasOwn(series, 'values'))) {
+        if (Object.hasOwn(args, 'source') || Object.hasOwn(args, 'join') || Object.hasOwn(args, 'labels') || args.series?.some?.(series => series && Object.hasOwn(series, 'values'))) {
             throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko'
                 ? 'from_chart와 함께 source, labels, series[].values를 쓸 수 없습니다.'
                 : 'from_chart cannot be combined with source, labels or series[].values.', true);
@@ -1359,7 +1431,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const block = chartAt(found, args.from_chart?.chart);
         let definition = closedChart(block);
         const provenance = extractProvenance(block.source);
-        const { rebuild } = readRebuild(block.source, normalizeAgentPath, locale);
+        const { rebuild, version } = readRebuild(block.source, normalizeAgentPath, locale);
         const notes = [];
         let editedArgs = args, unit = rebuild?.unit ?? '';
         let replacement;
@@ -1407,7 +1479,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             try {
                 const rebuildIgnored = validateBuildArgs(updated, locale);
                 updated = dropIgnoredKinds(updated, rebuildIgnored);
-                recipe = rebuildComment(updated);
+                recipe = rebuildComment(updated, version === 'v2');
+                if (!recipe) notes.push(rebuildTooLong(locale));
             }
             catch { /* The source builder cannot express every permitted edit to a Plotly definition. */ }
         }
@@ -1430,7 +1503,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 staticBlockMissing: 'unsupported', facts, factLines: facts.flatMap(fact => factLines(fact, locale)),
                 block: `\`\`\`plotly\n${body}\n\`\`\``
             },
-            _meta: chartResource(found.path, rebuild ? [rebuild.source.path] : [])
+            _meta: chartResource(found.path, rebuild ? sourceEvidence(rebuild.source) : [])
         };
         if (resultLength(result.content, result.structuredContent) > DATA_RESULT_CHARS) {
             throw new AgentToolError('RESULT_TOO_LARGE', locale === 'ko' ? '차트 블록이 결과 한도를 넘습니다.' : 'The chart block exceeds the result size limit.', true);
@@ -1474,21 +1547,31 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
         },
         eda_analyze: async (args) => {
-            const { path, dataset } = await readDataset(args.path, args.table);
+            const { path, dataset, info, join, resource = chartResource(path, []) } = await readSource(args);
             let result;
             try { result = analyze(dataset, args.analysis, locale, { meanForPercent: true }); }
-            catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
+            catch (error) {
+                const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
+                if (info) toolError.resourceMeta = resource;
+                throw toolError;
+            }
+            const source = { path, ...(dataset.table ? { table: dataset.table.index } : {}), ...(join ? { join } : {}) };
             if (dataset.table) result.table = dataset.table;
+            if (info) result.join = info;
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
             const text = locale === 'ko' ? `${prefix}: ${result.type} 분석, 전체 ${result.totalRows}행 중 ${result.filteredRows ?? result.totalRows}행을 선택했습니다.` : `${prefix}: ${result.type} analysis selected ${result.filteredRows ?? result.totalRows} of ${result.totalRows} rows.`;
             const filled = result.filled ? locale === 'ko'
                 ? `analysis.type을 ${result.type}로 채웠습니다(이 키와 열을 받는 형식이 하나뿐입니다).\n`
                 : `Filled analysis.type as ${result.type} (the only type that accepts these keys and columns).\n` : '';
-            const content = [{ type: 'text', text: filled + text }];
-            const resource = { 'dev.agentinterop/resource': { path } };
+            const heading = (detail = '') => {
+                if (!info) return filled + text + detail;
+                const line = joinResultLine(info, locale);
+                return filled ? `${filled}${line}\n${text}${detail}` : `${text}${detail}\n${line}`;
+            };
+            const content = [{ type: 'text', text: heading() }];
             if (result.type === 'states') {
                 for (;;) {
-                    content[0].text = `${filled}${text}\n${statesPresentation(result, dataset, locale)}`;
+                    content[0].text = `${heading()}\n${statesPresentation(result, dataset, locale)}`;
                     if (resultLength(content, result) <= DATA_RESULT_CHARS) return { content, structuredContent: result, _meta: resource };
                     if (result.groups.length <= 1) throw new AgentToolError('RESULT_TOO_LARGE', locale === 'ko'
                         ? 'states 결과가 크기 한도(15,000자)를 넘습니다. analysis.filter로 기간을 줄이세요.'
@@ -1508,7 +1591,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     result.chartArgs = {
                         type: chartDefaults.type,
                         style: 'report',
-                        source: { path, ...(dataset.table ? { table: dataset.table.index } : {}), analysis: { ...spec, function: result.function } },
+                        source: { ...source, analysis: { ...spec, function: result.function } },
                         series: [{ column: chartDefaults.column }],
                         ...(result.mode === 'reference' && isTargetReference(result.columns[2]) ? { target: { value: 100 } } : {})
                     };
@@ -1573,10 +1656,10 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     for (const g of groups.slice(0, 6)) lines.push(ko ? `${g.group}(${g.rows}행): ${ranked(g)}` : `${g.group} (${g.rows} rows): ${ranked(g)}`);
                     if (groups.length > 6) lines[lines.length - 1] += ko ? ` · 나머지 ${groups.length - 6}개 그룹은 groups에 있습니다.` : ` · The other ${groups.length - 6} groups are in groups.`;
                 }
-                if (result.missingGroupRows) content[0].text += ko ? ` by 열(${oneLine(result.by)})이 빈 ${result.missingGroupRows}행은 뺐습니다.` : ` Excluded ${result.missingGroupRows} rows with a blank ${oneLine(result.by)}.`;
+                if (result.missingGroupRows) content[0].text = heading(ko ? ` by 열(${oneLine(result.by)})이 빈 ${result.missingGroupRows}행은 뺐습니다.` : ` Excluded ${result.missingGroupRows} rows with a blank ${oneLine(result.by)}.`);
                 result.chartArgs = {
                     type: chartDefaults.type, style: 'report',
-                    source: { path, ...(dataset.table ? { table: dataset.table.index } : {}), analysis: { type: 'summary', columns: spec.columns, by: spec.by, function: result.function, ...(spec.filter !== undefined ? { filter: spec.filter } : {}) } },
+                    source: { ...source, analysis: { type: 'summary', columns: spec.columns, by: spec.by, function: result.function, ...(spec.filter !== undefined ? { filter: spec.filter } : {}) } },
                     series: [{ column: chartDefaults.column }]
                 };
                 content[0].text += `\n${lines.map(oneLine).join('\n')}\n${ko ? '이 결과를 차트로 그리려면 chartArgs를 그대로 build_chart에 주세요.' : 'To chart this result, pass chartArgs to build_chart as it is.'}`;
@@ -1600,15 +1683,15 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (chartDefaults && !grouped && ['summary', 'pivot'].includes(result.type)) {
                 result.chartArgs = {
                     type: chartDefaults.type, style: 'report',
-                    source: { path, ...(dataset.table ? { table: dataset.table.index } : {}), analysis: { type: spec.type, columns: spec.columns, function: result.function ?? chartDefaults.function, ...(spec.filter !== undefined ? { filter: spec.filter } : {}) } },
+                    source: { ...source, analysis: { type: spec.type, columns: spec.columns, function: result.function ?? chartDefaults.function, ...(spec.filter !== undefined ? { filter: spec.filter } : {}) } },
                     series: [{ column: chartDefaults.column }]
                 };
             }
             if (result.type === 'pivot' && result.function === 'count') {
                 const ko = locale === 'ko';
-                if (result.excludedRows) content[0].text += ko
+                if (result.excludedRows) content[0].text = heading(ko
                     ? ` 응답 또는 집단이 빈 ${result.excludedRows}행을 뺐습니다(빈 응답 ${result.missingAnswerRows}행, 빈 집단 ${result.missingGroupRows}행, 둘 다 빈 행 ${result.missingBothRows}개).`
-                    : ` Excluded ${result.excludedRows} rows with a blank response or group (${result.missingAnswerRows} blank responses, ${result.missingGroupRows} blank groups, ${result.missingBothRows} blank in both).`;
+                    : ` Excluded ${result.excludedRows} rows with a blank response or group (${result.missingAnswerRows} blank responses, ${result.missingGroupRows} blank groups, ${result.missingBothRows} blank in both).`);
                 const lines = countPivotLines(result, locale);
                 if (lines.length) content[0].text += `\n${lines.join('\n')}`;
                 for (const field of ['ranking', 'shares', 'ranks']) {
@@ -1646,7 +1729,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 ? 'summary 결과가 크기 한도(15,000자)를 넘습니다. columns를 줄이거나 analysis.filter로 행을 줄이세요.'
                 : 'The summary result exceeds the size limit (15,000 characters). List fewer columns, or use analysis.filter to select fewer rows.', true);
             if (result.type === 'pivot' && resultLength(content, result) > DATA_RESULT_CHARS) throw new AgentToolError('RESULT_TOO_LARGE', pivotSizeError('analysis.filter', locale), true);
-            return { content, structuredContent: result, _meta: { 'dev.agentinterop/resource': { path } } };
+            return { content, structuredContent: result, _meta: resource };
         },
         get_chart_guide: (args) => {
             const topic = args.topic === undefined ? 'basics' : args.topic;
@@ -1726,7 +1809,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 const entrySize = entry.length + JSON.stringify(item).length + provenance.length + 80;
                 if (next > from && size + entrySize > AGENT_PAGE_CHARS) break;
                 items.push(item);
-                if (item.rebuild) evidence.push(item.rebuild.source.path);
+                if (item.rebuild) evidence.push(...sourceEvidence(item.rebuild.source));
                 lines.push(entry);
                 size += entrySize;
                 if (chart.problems.length) {
@@ -1837,6 +1920,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
     };
     async function buildChart({ title_from: titleFrom, ...args }, snapshot) {
         if (Object.hasOwn(args, 'from_chart')) return editExistingChart({ ...args, ...(titleFrom === undefined ? {} : { title_from: titleFrom }) });
+        if (Object.hasOwn(args, 'join')) {
+            throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'build_chart에는 join을 source.join에 주세요.' : 'Provide join in source.join for build_chart.', true);
+        }
         if (titleFrom !== undefined && titleFrom !== 'facts') {
             throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'title_from은 facts만 받습니다.' : 'title_from only accepts facts.', true);
         }
@@ -1850,7 +1936,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const requestedAnalysis = args.source?.analysis;
         let input;
         if (requestedAnalysis && (args.type == null || requestedAnalysis.type == null)) {
-            input = snapshot ?? await readDataset(args.source.path, args.source.table);
+            input = snapshot ?? await readSource(args.source);
             try {
                 const spec = inferAnalysisType(input.dataset, requestedAnalysis, locale, 'source.analysis', CHART_ANALYSIS_TYPES);
                 if (spec !== requestedAnalysis) {
@@ -1864,7 +1950,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 }
             } catch (error) {
                 const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
-                toolError.resourceMeta = { 'dev.agentinterop/resource': { path: input.path } };
+                toolError.resourceMeta = input.resource ?? chartResource(input.path, []);
                 throw toolError;
             }
         }
@@ -1881,6 +1967,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         let source;
         let provenance;
         let recipe;
+        let joinInfo;
+        let resource;
         let ignoredArgs;
         let factsMeta;
         let normalizedArgs;
@@ -1899,21 +1987,23 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         if (Object.hasOwn(args, 'source')) {
             try { validateChartSource(args, locale); }
             catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
-            const { path, dataset } = input ?? snapshot ?? await readDataset(args.source?.path, args.source?.table);
+            const { path, dataset, info, join, resource: sourceResource } = input ?? snapshot ?? await readSource(args.source);
+            joinInfo = info;
+            resource = sourceResource ?? chartResource(path, []);
             resolvedBasename = path !== normalizeAgentPath(args.source.path);
-            const requestedSource = { ...args.source, path };
+            const requestedSource = { ...args.source, path, ...(join ? { join, ...(dataset.table ? { table: dataset.table.index } : {}) } : {}) };
             if (isRecord(requestedSource.analysis) && requestedSource.analysis.type !== undefined) {
                 requestedSource.analysis = { type: requestedSource.analysis.type, ...requestedSource.analysis };
             }
             args.source = requestedSource;
-            recipe = rebuildComment({ ...args, title_from: ignoreTitleFrom ? undefined : titleFrom });
-            const callerArgs = args;
+            const callerArgs = { ...args, title_from: ignoreTitleFrom ? undefined : titleFrom };
             try { args = resolveChartSource(dataset, args, locale); }
             catch (error) {
                 const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
-                toolError.resourceMeta = { 'dev.agentinterop/resource': { path } };
+                toolError.resourceMeta = resource;
                 throw toolError;
             }
+            recipe = rebuildComment(callerArgs, Boolean(args.analysisResult?.basePeriods));
             unitLines = unitCheckLines(dataset, callerArgs, args, locale);
             normalizedArgs = args.normalizedArgs;
             const requestedRank = requestedSource.analysis?.rank_by;
@@ -1941,14 +2031,18 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const date = now();
             const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
             const details = [`# chart-hands source: ${path}${dataset.table ? ` table ${dataset.table.index}` : ''}`, `rows ${source.rows} of ${dataset.rows.length}`];
-            if (requestedSource.filter?.length) details.push(`filter ${requestedSource.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
+            if (!joinInfo && requestedSource.filter?.length) details.push(`filter ${requestedSource.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
             if (requestedSource.sort) details.push(`sort ${requestedSource.sort.column} ${args.sortOrder}`);
             if (requestedSource.limit !== undefined) details.push(`limit ${requestedSource.limit}`);
             if (source.analysis) { const a = source.analysis; details.push(`analysis ${a.type} ${a.columns.join(' ')}${a.by !== undefined ? ` by ${a.by}` : ''} ${a.function}${a.period ? ` ${a.period.base}→${a.period.target}` : ''}`); }
-            if (matrix && source.analysis.filter?.length) details.push(`filter ${source.analysis.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
+            if (!joinInfo && matrix && source.analysis.filter?.length) details.push(`filter ${source.analysis.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
             details.push(`built ${day}`);
             const line = details.join(' · ').replace(/\p{Cc}/gu, ' ');
-            provenance = !matrix && !resolvedBasename && line.length > 300 ? `${line.slice(0, 299)}…` : line;
+            if (joinInfo) {
+                const filter = (source.analysis?.filter ?? requestedSource.filter)?.map(f => `${f.column} ${f.op} ${f.value}`).join('; ');
+                provenance = joinedSourceLine(requestedSource, source.rows, locale, { prefix: `${PROVENANCE_PREFIX} `, detail: ` · ${details.slice(2).join(' · ')}`, filter });
+            }
+            else provenance = !matrix && !resolvedBasename && line.length > 300 ? `${line.slice(0, 299)}…` : line;
         } else if (Array.isArray(args.series) && args.series.some(s => s && (Object.hasOwn(s, 'column') || Object.hasOwn(s, 'sizeColumn')))) {
             throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'series[].column/sizeColumn에는 source가 필요합니다. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. 직접 입력하려면 column 대신 values:[1,2]를 주세요.' : 'series[].column/sizeColumn requires source. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. For direct input use values:[1,2] instead of column.', true);
         } else if (!Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || !Array.isArray(s.values) || !s.values.length)) {
@@ -1990,6 +2084,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         catch { /* The interactive chart can support inputs that the static renderer cannot. */ }
         const staticBlockMissing = staticBlock ? undefined : staticSource.length > 2000 ? 'too_long' : 'unsupported';
         const notes = [];
+        if (source && !recipe) notes.push(rebuildTooLong(locale));
         if (SINGLE_SERIES_TYPES.includes(args.type) && Array.isArray(args.series) && args.series.length > 1) {
             notes.push(`A ${args.type} chart shows one series; only the first was used.`);
         }
@@ -2050,14 +2145,16 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             : missingStaticLine(snippet);
         const resultText = snippet => [...textLines, exportLine(snippet), ...lines, nextStep(snippet)].join('\n');
         let block = `\`\`\`plotly\n${yaml}\n\`\`\``;
+        if (joinInfo) textLines.splice(1, 0, joinResultLine(joinInfo, locale));
         const sourcePrefix = locale === 'ko' ? '자료: ' : 'Source: ';
         const caption = source ? args.caption ?? args.sourceCaption : undefined;
         const reportSnippet = [block, ...(lines.length ? [lines.map(line => `- ${line}`).join('\n')] : []), ...(caption ? [caption.startsWith(sourcePrefix) ? caption : `${sourcePrefix}${caption}`] : [])].join('\n\n');
         const result = {
             content: [{ type: 'text', text: resultText('reportSnippet') }],
             structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { staticBlock, staticBlockUse: staticUse('reportSnippet') } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(appliedArgs.length ? { normalizedArgs: appliedArgs } : {}), ...(Object.keys(filled).length ? { filled } : {}), ...(source ? { source } : {}), ...(source?.labelPrefix ? { labelPrefix: source.labelPrefix } : {}), facts, ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
-            ...(source ? { _meta: { 'dev.agentinterop/resource': { path: source.path } } } : {})
+            ...(resource ? { _meta: resource } : {})
         };
+        if (joinInfo) result.structuredContent.join = joinInfo;
         if (source?.analysis?.type === 'pivot' && resultLength(result.content, result.structuredContent) > DATA_RESULT_CHARS) {
             const compactYaml = [provenance, recipe, JSON.stringify(definition)].filter(Boolean).join('\n');
             const compactBlock = `\`\`\`plotly\n${compactYaml}\n\`\`\``;

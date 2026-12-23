@@ -2,9 +2,9 @@ import { columnFacts } from './eda.js';
 import { CHART_TYPES } from './chart-builder.js';
 import { periodKey } from './period.js';
 import { commonLabelPrefix } from './label-prefix.js';
+import { validateJoinSpec } from './join.js';
 
-const REBUILD_PREFIX = '# chart-hands build v1: ';
-const REBUILD_LIMIT = 600;
+const REBUILD_LIMIT = { v1: 600, v2: 1200 };
 const REBUILD_KEYS = [
     'type', 'source', 'series', 'stacked', 'style', 'target', 'highlight', 'unit', 'title', 'title_from',
     'x_title', 'y_title', 'y2_title', 'range_slider', 'gauge', 'caption', 'parents', 'measure', 'bins'
@@ -12,10 +12,19 @@ const REBUILD_KEYS = [
 
 export const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export function rebuildComment(args) {
+function rebuildVersion(args, expandedPeriod) {
+    const analysis = args.source?.analysis;
+    const period = analysis?.type === 'compare' && analysis.period;
+    return args.source?.join || (period && (expandedPeriod || analysis.columns?.length !== 2
+        || [period.base, period.target].some(value => /[~～〜–—]|\.\./u.test(value))
+        || args.series?.some(series => ['base_share', 'target_share', 'share_change'].includes(series.column)))) ? 'v2' : 'v1';
+}
+
+export function rebuildComment(args, expandedPeriod = false) {
     const recipe = Object.fromEntries(REBUILD_KEYS.filter(key => args[key] !== undefined).map(key => [key, args[key]]));
     const json = JSON.stringify(recipe);
-    return json.length <= REBUILD_LIMIT ? REBUILD_PREFIX + json : '';
+    const version = rebuildVersion(args, expandedPeriod);
+    return json.length <= REBUILD_LIMIT[version] ? `# chart-hands build ${version}: ${json}` : '';
 }
 
 export function readRebuild(source, normalizePath, locale) {
@@ -31,17 +40,21 @@ export function readRebuild(source, normalizePath, locale) {
     }
     if (!marker) return { rebuild: null };
     const [, version, json] = /^# chart-hands build ([^:\s]+):\s*(.*)$/.exec(marker) ?? [];
-    if (version && version !== 'v1') {
+    if (version && !Object.hasOwn(REBUILD_LIMIT, version)) {
         return { rebuild: null, rebuildReason: locale === 'ko' ? '지원하지 않는 다시 만들기 주석 버전입니다.' : 'Unsupported rebuild comment version.' };
     }
     try {
-        if (!json || json.length > REBUILD_LIMIT) throw new Error();
+        if (!json || json.length > REBUILD_LIMIT[version]) throw new Error();
         const recipe = JSON.parse(json);
         if (!isRecord(recipe) || !CHART_TYPES.includes(recipe.type) || !isRecord(recipe.source)
             || !Array.isArray(recipe.series) || !recipe.series.length || recipe.series.some(series => !isRecord(series) || typeof series.column !== 'string')
             || Object.keys(recipe).some(key => !REBUILD_KEYS.includes(key))) throw new Error();
         recipe.source.path = normalizePath(recipe.source.path);
-        return { rebuild: recipe };
+        if (recipe.source.join !== undefined) {
+            validateJoinSpec(recipe.source.join, locale);
+            recipe.source.join.path = normalizePath(recipe.source.join.path);
+        }
+        return Object.defineProperty({ rebuild: recipe }, 'version', { value: version });
     }
     catch {
         return { rebuild: null, rebuildReason: locale === 'ko' ? '다시 만들기 주석의 JSON 또는 인자가 잘못되었습니다.' : 'Invalid rebuild comment JSON or arguments.' };

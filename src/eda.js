@@ -681,22 +681,24 @@ function compare(dataset, spec, locale, meanForPercent, chartDetails) {
 // Shared by analysis and CSV chart input. Never paginate or shorten cells here.
 export function selectRows(dataset, filter, locale = 'en', filterName = 'analysis.filter') {
     const spec = { filter };
+    const ko = locale === 'ko' && filterName === 'join.filter';
+    const fail = (korean, english) => { throw new Error(ko ? korean : english); };
     let selected = dataset.rows.map((row, i) => ({ row, rowNumber: i + 1, ...(dataset.lines ? { line: dataset.lines[i] } : {}) }));
     if (spec.filter !== undefined) {
-        if (!Array.isArray(spec.filter) || spec.filter.length > 4) throw new Error(`${filterName} must be an array of at most 4 conditions.`);
+        if (!Array.isArray(spec.filter) || spec.filter.length > 4) fail(`${filterName}에는 조건을 최대 4개까지 배열로 주세요.`, `${filterName} must be an array of at most 4 conditions.`);
         const ops = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'];
         const conditions = spec.filter.map((condition, i) => {
-            const where = `${filterName} condition ${i + 1}`;
-            if (!condition || typeof condition !== 'object' || Array.isArray(condition)) throw new Error(`${where} must be an object.`);
+            const where = ko ? `${filterName} 조건 ${i + 1}` : `${filterName} condition ${i + 1}`;
+            if (!condition || typeof condition !== 'object' || Array.isArray(condition)) fail(`${where}은 객체여야 합니다.`, `${where} must be an object.`);
             const key = Object.keys(condition).find(k => !['column', 'op', 'value'].includes(k));
-            if (key !== undefined) throw new Error(`${where} has unknown key: ${key}.`);
-            if (typeof condition.column !== 'string') throw new Error(`${where} column must be a string.`);
+            if (key !== undefined) fail(`${where}에 알 수 없는 키가 있습니다: ${key}.`, `${where} has unknown key: ${key}.`);
+            if (typeof condition.column !== 'string') fail(`${where}의 column은 문자열이어야 합니다.`, `${where} column must be a string.`);
             if (!dataset.headers.includes(condition.column)) {
                 try { indexOf(dataset, condition.column, locale); }
                 catch (error) { throw new Error(`${where}: ${error.message}`); }
             }
-            if (!ops.includes(condition.op)) throw new Error(`${where} has unknown op: ${condition.op}; allowed: ${ops.join(', ')}.`);
-            if (typeof condition.value !== 'string') throw new Error(`${where} value must be a string.`);
+            if (!ops.includes(condition.op)) fail(`${where}의 op ${condition.op}은 사용할 수 없습니다. 가능한 값: ${ops.join(', ')}.`, `${where} has unknown op: ${condition.op}; allowed: ${ops.join(', ')}.`);
+            if (typeof condition.value !== 'string') fail(`${where}의 value는 문자열이어야 합니다.`, `${where} value must be a string.`);
             return { ...condition, index: indexOf(dataset, condition.column, locale) };
         });
         conditions.forEach(({ index, op, value }, i) => {
@@ -1037,7 +1039,7 @@ function analysisSourceExample(args, locale) {
         ? args.series.filter(s => isObj(s) && typeof s.column === 'string' && fields.includes(s.column)).map(cleanSeries)
         : [];
     const series = matching.length ? (singleSeries ? [matching[0]] : matching) : [{ column: defaultField }];
-    const demoSource = { path, ...(source.table !== undefined ? { table: source.table } : {}), analysis };
+    const demoSource = { path, ...(source.table !== undefined ? { table: source.table } : {}), ...(source.join ? { join: source.join } : {}), analysis };
     const overflowNote = filterOverflow
         ? (locale === 'ko'
             ? ' 조건이 4개를 넘어 합칠 수 없으니 analysis.filter를 4개 이하로 줄이세요.'
@@ -1078,7 +1080,7 @@ function rawSourceShapeError(dataset, args, locale, role, { points, needsLabels 
     }
     const source = args.source;
     const demoSource = {};
-    for (const key of ['path', 'table', 'labels', 'x', 'filter', 'sort', 'limit']) {
+    for (const key of ['path', 'table', 'join', 'labels', 'x', 'filter', 'sort', 'limit']) {
         if (source[key] !== undefined) demoSource[key] = source[key];
     }
     const numericCols = dataset.headers.filter((_, i) => role(i) === 'numeric');
@@ -1151,11 +1153,11 @@ export function validateChartSource(args, locale = 'ko') {
     const collect = (ko, en) => errors.push(locale === 'ko' ? ko : en);
     const source = args.source;
     const hasAnalysis = Boolean(source && typeof source === 'object' && !Array.isArray(source) && Object.hasOwn(source, 'analysis'));
-    if (!source || typeof source !== 'object' || Array.isArray(source) || typeof source.path !== 'string' || !source.path.trim() || Object.keys(source).some(k => !['path', 'table', 'labels', 'x', 'filter', 'sort', 'limit', 'analysis'].includes(k))) {
+    if (!source || typeof source !== 'object' || Array.isArray(source) || typeof source.path !== 'string' || !source.path.trim() || Object.keys(source).some(k => !['path', 'table', 'join', 'labels', 'x', 'filter', 'sort', 'limit', 'analysis'].includes(k))) {
         const example = hasAnalysis ? analysisSourceExample(args, locale).text : 'source:{path:"data.csv",labels:"month"},series:[{column:"value"}]';
         fail(
-            `source는 path, table, labels, x, filter, sort, limit, analysis만 받는 객체입니다. 예: ${example}`,
-            `source must be an object with only path, table, labels, x, filter, sort, limit, analysis. Example: ${example}`
+            `source는 path, table, join, labels, x, filter, sort, limit, analysis만 받는 객체입니다. 예: ${example}`,
+            `source must be an object with only path, table, join, labels, x, filter, sort, limit, analysis. Example: ${example}`
         );
     }
     if (hasAnalysis) {
@@ -1188,6 +1190,26 @@ export function validateChartSource(args, locale = 'ko') {
     return source;
 }
 
+export function joinedSourceLine(source, rows, locale, { prefix, detail = '', filter = '' } = {}) {
+    const ko = locale === 'ko';
+    prefix ??= ko ? '자료: ' : 'Source: ';
+    const { join } = source;
+    const table = index => index ? ` ${ko ? '표' : 'table'} ${index}` : '';
+    const clip = (text, max) => text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+    const count = ` · ${rows}${ko ? '행' : ' rows'}`;
+    const leftTable = table(source.table), rightTable = table(join.table);
+    const keyBudget = 200 - prefix.length - leftTable.length - rightTable.length - count.length - 3 - (ko ? 5 : 6);
+    const key = clip(join.right_on && join.right_on !== join.on ? `${join.on} = ${join.right_on}` : join.on,
+        Math.max(60, keyBudget - source.path.length - join.path.length));
+    const basis = ko ? `(${key} 기준)` : ` (by ${key})`;
+    const budget = keyBudget - key.length;
+    const left = clip(source.path, Math.max(budget - join.path.length, Math.floor(budget / 2)));
+    const right = clip(join.path, budget - left.length);
+    const head = `${prefix}${left}${leftTable} + ${right}${rightTable}${basis}${count}`;
+    const conditions = filter ? ` · ${ko ? '조건' : 'filter'} ${filter}` : '';
+    return clip(head + detail + conditions, 200).replace(/\p{Cc}/gu, ' ');
+}
+
 // Resolve trusted CSV cells into the builder's ordinary data shape.
 export function resolveChartSource(dataset, args, locale = 'ko') {
     const fail = (ko, en) => { throw new Error(locale === 'ko' ? ko : en); };
@@ -1216,7 +1238,7 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     const example = where => {
         const categorical = dataset.headers.filter((_, i) => ['category', 'period'].includes(role(i)));
         const numeric = dataset.headers.filter((_, i) => role(i) === 'numeric');
-        const demoSource = { path: source.path, ...(source.table ? { table: source.table } : {}) };
+        const demoSource = { path: source.path, ...(source.table ? { table: source.table } : {}), ...(source.join ? { join: source.join } : {}) };
         const demoSeries = { column: numeric[points ? 1 : 0] ?? numeric[0] ?? dataset.headers[0] };
         if (needsLabels) demoSource.labels = categorical[0] ?? dataset.headers[0];
         if (points) demoSource.x = numeric[0] ?? dataset.headers[0];
@@ -1310,7 +1332,8 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         if (['scatter', 'bubble'].includes(args.type) && !resolved.x_title) resolved.x_title = normalize(withAxisUnit(source.x, units[source.x], locale), 100);
     }
     const filter = source.filter?.length ? source.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ') : '';
-    const sourceCaption = normalize(`${locale === 'ko' ? '자료' : 'Source'}: ${source.path}${dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : ''} · ${selected.length}${locale === 'ko' ? '행' : ' rows'}${filter ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${filter}` : ''}`, 200);
+    const sourceCaption = source.join ? joinedSourceLine(source, selected.length, locale, { filter })
+        : normalize(`${locale === 'ko' ? '자료' : 'Source'}: ${source.path}${dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : ''} · ${selected.length}${locale === 'ko' ? '행' : ' rows'}${filter ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${filter}` : ''}`, 200);
     if (args.caption === undefined && ['report', 'print', 'slides'].includes(args.style)) resolved.caption = sourceCaption;
     Object.defineProperties(resolved, {
         sourceCaption: { value: sourceCaption },
@@ -1429,7 +1452,8 @@ function resolveMatrixSource(dataset, args, locale) {
         resolved[horizontal ? 'y_title' : 'x_title'] ??= label(category);
         resolved[horizontal ? 'x_title' : 'y_title'] ??= label(withAxisUnit(value, unit, locale));
     }
-    const filter = spec.filter?.length ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${spec.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}` : '';
+    const conditions = spec.filter?.map(f => `${f.column} ${f.op} ${f.value}`).join('; ') ?? '';
+    const filter = conditions ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${conditions}` : '';
     const table = dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : '';
     const head = `${locale === 'ko' ? '자료' : 'Source'}: ${args.source.path}${table}`;
     const tail = columns => ` · ${spec.type} ${columns}${grouped ? ` by ${spec.by}` : ''} ${result.function}${filter}`;
@@ -1440,7 +1464,9 @@ function resolveMatrixSource(dataset, args, locale) {
     const short = spec.type === 'summary' && !groupCategories && captionUnits(head + named) > 96 ? count : named;
     let sourceCaption = head + short;
     if (spec.type === 'summary' && sourceCaption.length > 200) sourceCaption = `${head.slice(0, Math.max(0, 199 - short.length))}…${short}`;
-    sourceCaption = sourceCaption.replace(/\p{Cc}/gu, ' ').slice(0, 200);
+    sourceCaption = args.source.join
+        ? joinedSourceLine(args.source, result.filteredRows ?? result.totalRows, locale, { detail: short.slice(0, short.length - filter.length), filter: conditions })
+        : sourceCaption.replace(/\p{Cc}/gu, ' ').slice(0, 200);
     if (args.caption === undefined && ['report', 'print', 'slides'].includes(args.style)) resolved.caption = sourceCaption;
     Object.defineProperties(resolved, {
         sourceCaption: { value: sourceCaption },
@@ -1499,7 +1525,9 @@ function resolveAnalysisSource(dataset, args, locale) {
     }
     const summary = `${result.type} ${result.columns.join(' ')} ${result.function}${result.period ? ` ${result.period.base}→${result.period.target}` : ''}`;
     const filter = spec.filter?.length ? spec.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ') : '';
-    const sourceCaption = normalize(`${locale === 'ko' ? '자료' : 'Source'}: ${args.source.path}${dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : ''} · ${result.filteredRows ?? result.totalRows}${locale === 'ko' ? '행' : ' rows'}${filter ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${filter}` : ''} · ${summary}`, 200);
+    const sourceCaption = args.source.join
+        ? joinedSourceLine(args.source, result.filteredRows ?? result.totalRows, locale, { detail: ` · ${summary}`, filter })
+        : normalize(`${locale === 'ko' ? '자료' : 'Source'}: ${args.source.path}${dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : ''} · ${result.filteredRows ?? result.totalRows}${locale === 'ko' ? '행' : ' rows'}${filter ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${filter}` : ''} · ${summary}`, 200);
     if (args.caption === undefined && ['report', 'print', 'slides'].includes(args.style)) resolved.caption = sourceCaption;
     Object.defineProperties(resolved, {
         sourceCaption: { value: sourceCaption },

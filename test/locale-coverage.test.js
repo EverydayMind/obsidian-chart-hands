@@ -260,6 +260,31 @@ test('every authored Korean source literal is exercised by the Korean output fix
         { plotly: { toImage: () => 'data:,' } }, { plotly: { toImage: () => huge } },
         { plotly: { newPlot: () => new Promise(() => {}) }, timers: { setTimeout: callback => { setImmediate(callback); return 0; }, clearTimeout() {} } }
     ]) await assert.rejects(imageApi(options).render('plotly', chartJson([{ y: [1] }])), error => { strings.push(error.message); return true; });
+    // Columns of a second file: the result line, unmatched keys and every refusal.
+    const months = (year, count) => Array.from({ length: count }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+    files['left.csv'] = ['월,값', ...[...months(2025, 9), '2024-12', ''].map((month, i) => `${month},${i}`)].join('\n');
+    files['right.csv'] = ['월,가격', ...[...months(2025, 9).slice(8), ...months(2023, 9)].map((month, i) => `${month},${i}`)].join('\n');
+    files['repeated.csv'] = ['월,품목,가격', ...months(2025, 9).flatMap(month => [`${month},가,1`, `${month},나,2`])].join('\n');
+    files['names.csv'] = '이름,가격\n가,1\n나,2';
+    files['blank.csv'] = '월,값\n2025-01,1\n2025-09,2\n,3';
+    const joined = (join, path = 'left.csv') => call('eda_analyze', { path, join, analysis: { type: 'summary', columns: ['값'] } });
+    await joined({ path: 'right.csv', on: '월' }, 'blank.csv');
+    const condition = { column: '가격', op: 'gte', value: '0' };
+    for (const join of [
+        { path: 'right.csv', on: '월' }, { path: 'repeated.csv', on: '월' }, { path: 'names.csv', on: '월', right_on: '이름' },
+        { path: 'right.csv', on: '월', columns: ['월'] }, { path: 'right.csv', on: '월', columns: [] }, { path: 'right.csv' },
+        { path: ' ', on: '월' }, { path: 'right.csv', on: '월', table: 0 }, 'right.csv',
+        ...[Array(5).fill(condition), ['가격'], [{ ...condition, extra: 1 }], [{ ...condition, column: 1 }], [{ ...condition, op: 'like' }], [{ ...condition, value: 1 }]]
+            .map(filter => ({ path: 'right.csv', on: '월', filter }))
+    ]) await joined(join);
+    await call('build_chart', { type: 'line', style: 'report', source: { path: 'left.csv', labels: '월', join: { path: 'right.csv', on: '월' } }, series: [{ column: '가격' }] });
+    await call('build_chart', { type: 'line', join: { path: 'right.csv', on: '월' }, source: { path: 'left.csv', labels: '월' }, series: [{ column: '값' }] });
+    const { joinDatasets } = await import('../src/join.js');
+    try {
+        joinDatasets({ headers: ['월'], rows: [['1']] }, { headers: ['월', '값', '값'], rows: [['1', '2', '3']] }, { path: 'b.csv', on: '월' }, 'ko', { leftPath: 'a.csv', rightPath: 'b.csv' });
+        assert.fail('Expected an ambiguous column error');
+    }
+    catch (error) { strings.push(error.message); }
     const dir = path.join(__dirname, '..', 'src');
     const missing = [];
     for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js'))) {

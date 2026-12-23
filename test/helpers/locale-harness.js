@@ -468,7 +468,7 @@ async function captureExtended(code, locale) {
         const body = JSON.stringify({ data, fit: {} });
         files['existing.md'] = [
             fence('# chart-hands build v1: {broken}\n' + body),
-            fence('# chart-hands build v2: {}\n' + body),
+            fence('# chart-hands build v3: {}\n' + body),
             fence({ data, layout: { yaxis2: {} } }),
             fence({ data: Array(13).fill(data[0]) }),
             fence({ data: [{ type: 'pie', labels: ['A'], values: [1] }] }),
