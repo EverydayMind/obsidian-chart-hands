@@ -4,6 +4,7 @@ import { inspectColumn } from './column-roles.js';
 import { defaultReduction, displayGroup, highlightIndices } from './chart-facts.js';
 import { commonLabelPrefix } from './label-prefix.js';
 import { analyzeStates } from './eda-states.js';
+import { formatAnalysis, formatConditions } from './source-line.js';
 // Small, bounded CSV analysis engine. Analysis results contain no renderer-specific values.
 const MAX_ROWS = 100000;
 const MAX_COLUMNS = 100;
@@ -1340,7 +1341,7 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         if (secondary.length && !resolved.y2_title) resolved.y2_title = axisTitle(secondary);
         if (['scatter', 'bubble'].includes(args.type) && !resolved.x_title) resolved.x_title = normalize(withAxisUnit(source.x, units[source.x], locale), 100);
     }
-    const filter = source.filter?.length ? source.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ') : '';
+    const filter = formatConditions(source.filter, locale);
     const sourceCaption = source.join ? joinedSourceLine(source, selected.length, locale, { filter })
         : normalize(`${locale === 'ko' ? '자료' : 'Source'}: ${source.path}${dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : ''} · ${selected.length}${locale === 'ko' ? '행' : ' rows'}${filter ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${filter}` : ''}`, 200);
     if (args.caption === undefined && ['report', 'print', 'slides'].includes(args.style)) resolved.caption = sourceCaption;
@@ -1461,20 +1462,22 @@ function resolveMatrixSource(dataset, args, locale) {
         resolved[horizontal ? 'y_title' : 'x_title'] ??= label(category);
         resolved[horizontal ? 'x_title' : 'y_title'] ??= label(withAxisUnit(value, unit, locale));
     }
-    const conditions = spec.filter?.map(f => `${f.column} ${f.op} ${f.value}`).join('; ') ?? '';
+    const conditions = formatConditions(spec.filter, locale);
     const filter = conditions ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${conditions}` : '';
     const table = dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : '';
     const head = `${locale === 'ko' ? '자료' : 'Source'}: ${args.source.path}${table}`;
-    const tail = columns => ` · ${spec.type} ${columns}${grouped ? ` by ${spec.by}` : ''} ${result.function}${filter}`;
+    const base = { type: spec.type, columns: spec.columns, ...(grouped ? { by: spec.by } : {}), function: result.function };
+    const namedAnalysis = ` · ${formatAnalysis(base, locale)}`;
+    const named = `${namedAnalysis}${filter}`;
     // A list of summary columns may exceed the width of an unwrapped caption. Use a count
     // in that case and keep the measure name for a single-column summary.
-    const named = tail(spec.columns.join(' '));
-    const count = tail(locale === 'ko' ? `${spec.columns.length}개 열` : `${spec.columns.length} columns`);
-    const short = spec.type === 'summary' && !groupCategories && captionUnits(head + named) > 96 ? count : named;
+    const useCount = spec.type === 'summary' && !groupCategories && captionUnits(head + named) > 96;
+    const analysis = useCount ? ` · ${formatAnalysis({ ...base, countColumns: true }, locale)}` : namedAnalysis;
+    const short = `${analysis}${filter}`;
     let sourceCaption = head + short;
     if (spec.type === 'summary' && sourceCaption.length > 200) sourceCaption = `${head.slice(0, Math.max(0, 199 - short.length))}…${short}`;
     sourceCaption = args.source.join
-        ? joinedSourceLine(args.source, result.filteredRows ?? result.totalRows, locale, { detail: short.slice(0, short.length - filter.length), filter: conditions })
+        ? joinedSourceLine(args.source, result.filteredRows ?? result.totalRows, locale, { detail: analysis, filter: conditions })
         : sourceCaption.replace(/\p{Cc}/gu, ' ').slice(0, 200);
     if (args.caption === undefined && ['report', 'print', 'slides'].includes(args.style)) resolved.caption = sourceCaption;
     Object.defineProperties(resolved, {
@@ -1532,8 +1535,14 @@ function resolveAnalysisSource(dataset, args, locale) {
         const secondary = args.series.find(s => s.secondary);
         if (secondary && !resolved.y2_title) resolved.y2_title = axis(secondary);
     }
-    const summary = `${result.type} ${result.columns.join(' ')} ${result.function}${result.period ? ` ${result.period.base}→${result.period.target}` : ''}`;
-    const filter = spec.filter?.length ? spec.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ') : '';
+    const summary = formatAnalysis({
+        type: result.type,
+        columns: result.columns,
+        function: result.function,
+        ...(result.period ? { period: result.period } : {}),
+        ...(chartDetails.wide ? { wide: true } : {})
+    }, locale);
+    const filter = formatConditions(spec.filter, locale);
     const sourceCaption = args.source.join
         ? joinedSourceLine(args.source, result.filteredRows ?? result.totalRows, locale, { detail: ` · ${summary}`, filter })
         : normalize(`${locale === 'ko' ? '자료' : 'Source'}: ${args.source.path}${dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : ''} · ${result.filteredRows ?? result.totalRows}${locale === 'ko' ? '행' : ' rows'}${filter ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${filter}` : ''} · ${summary}`, 200);

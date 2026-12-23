@@ -307,6 +307,18 @@ test('every authored Korean source literal is exercised by the Korean output fix
     ].join('\n');
     await call('read_charts', { path: 'static.md' });
     await call('build_chart', { from_chart: { path: 'static.md', chart: 1 }, title: '수정' });
+    files['source-line.csv'] = '국가,품목,품목코드,의존도\n중국,메모리,8542,80\n미국,장비,8486,60\n일본,소재,8501,70';
+    for (const filter of [
+        [{ column: '국가', op: 'ne', value: '기타' }, { column: '의존도', op: 'gt', value: '50' }, { column: '의존도', op: 'gte', value: '60' }],
+        [{ column: '의존도', op: 'lt', value: '90' }, { column: '의존도', op: 'lte', value: '80' }],
+        [{ column: '품목코드', op: 'prefix', value: '85' }, { column: '품목', op: 'contains', value: '메모리' }]
+    ]) {
+        await call('build_chart', { type: 'bar', style: 'report', source: { path: 'source-line.csv', labels: '국가', filter }, series: [{ column: '의존도' }] });
+    }
+    for (const fn of ['min', 'max', 'median']) {
+        await call('build_chart', { type: 'bar', style: 'report', source: { path: 'source-line.csv', analysis: { type: 'aggregate', columns: ['국가', '의존도'], function: fn } }, series: [{ column: 'value' }] });
+    }
+    await call('build_chart', { type: 'bar', style: 'report', source: { path: 'grouped-wide.csv', analysis: { type: 'summary', columns: wideNames.slice(0, 4), function: 'mean' } }, series: [{ column: 'value' }] });
     const dir = path.join(__dirname, '..', 'src');
     const missing = [];
     for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js'))) {

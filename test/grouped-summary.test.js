@@ -260,15 +260,15 @@ test('review follow-ups: near-equal ties, period groups, decimals, long names, l
         app: { vault: { getAbstractFileByPath: p => p === path ? { path: p, extension: 'csv' } : null, cachedRead: async () => SURVEY } } }, 'en');
     const built = await pathProvider.callTool('build_chart', { type: 'bar', style: 'report', source: { path, analysis: BY }, series: [{ column: 'value' }] });
     assert.equal(built.isError, undefined, text(built));
-    assert.match(built.structuredContent.staticBlock, /… · summary 4 columns by 구분 mean"/);
+    assert.match(built.structuredContent.staticBlock, /… · mean of 4 columns by 구분"/);
     // Short column lists are named; long ones are counted (the caption is one unwrapped line under the plot).
-    const wideNames = ['구분', 'Q1_핵심광물수출통제', 'Q1_특수가스수급', 'Q1_미국품목관세', 'Q1_장비기술수출통제'];
-    const wideCsv = [wideNames.join(','), '기업,4,5,3,2', '전문가,5,2,4,4'].join('\n');
+    const wideNames = ['구분', 'Q1_핵심광물수출통제', 'Q1_특수가스수급', 'Q1_미국품목관세', 'Q1_장비기술수출통제', 'Q1_전문인력부족'];
+    const wideCsv = [wideNames.join(','), '기업,4,5,3,2,3', '전문가,5,2,4,4,4'].join('\n');
     const caption = async (columns, by) => provider(wideCsv).callTool('build_chart', { type: 'bar', style: 'report', source: { path: 'data.csv', analysis: { type: 'summary', columns, ...(by ? { by } : {}) } }, series: [{ column: 'value' }] });
     const named = await caption(wideNames.slice(1, 3), '구분');
-    assert.match(named.structuredContent.staticBlock, /자료: data\.csv · summary Q1_핵심광물수출통제 Q1_특수가스수급 by 구분 mean/, text(named));
+    assert.match(named.structuredContent.staticBlock, /자료: data\.csv · 구분별 Q1_핵심광물수출통제·Q1_특수가스수급 평균/, text(named));
     const counted = await caption(wideNames.slice(1));
-    assert.match(counted.structuredContent.staticBlock, /자료: data\.csv · summary 4개 열 mean/, text(counted));
+    assert.match(counted.structuredContent.staticBlock, /자료: data\.csv · 5개 열 평균/, text(counted));
     // With several series the maximum and minimum lines name the series they describe.
     const factsOf = async type => (await provider(SURVEY).callTool('build_chart', { type, style: 'report', source: { path: 'data.csv', analysis: BY }, series: [{ column: 'value' }] })).structuredContent.factLines;
     assert.deepEqual((await factsOf('bar')).filter(line => /^최(댓|솟)값/.test(line)), ['최댓값: 기업 · A 4 · 표시 4항목 중 유효 3항목', '최솟값: 기업 · C 3 · 표시 4항목 중 유효 3항목']);

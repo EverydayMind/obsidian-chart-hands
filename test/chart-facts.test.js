@@ -268,7 +268,7 @@ test('K10 uses block fallback when the snippet exceeds the host merge budget', a
     assert.doesNotMatch(result.content[0].text, /reportSnippet/);
     assert.ok(result.content[0].text.endsWith(`\n${block}`));
     assert.ok(mergedLength(result) <= DATA_RESULT_CHARS);
-    const caption = `자료: data.csv · 2행 · compare group value sum ${base}→${target}`;
+    const caption = `자료: data.csv · 2행 · group별 value 합계 ${base}→${target}`;
     const snippet = `${block}\n\n${fields.factLines.map(line => `- ${line}`).join('\n')}\n\n${caption.slice(0, 199)}…`;
     const full = { content: [{ type: 'text', text: result.content[0].text.slice(0, -block.length - 1) }], structuredContent: { ...fields, reportSnippet: snippet } };
     assert.ok(mergedLength(full) > DATA_RESULT_CHARS);
