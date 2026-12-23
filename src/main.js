@@ -11,7 +11,7 @@ import { unitCheckLines } from './unit-check.js';
 import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
-import { BLOCK_IMAGE_API, createBlockImageApi } from './block-image.js';
+import { BLOCK_IMAGE_API, createBlockImageApi, invalidStaticChartMessage } from './block-image.js';
 import { captionIndices, captionPlacer, placeCaptions } from './caption-placement.js';
 import { titlePlacer } from './title-placement.js';
 import { droppedLabelAxes } from './label-guard.js';
@@ -698,8 +698,8 @@ const tools = [
     },
     {
         name: 'read_charts',
-        title: 'Read the Plotly charts in a note',
-        description: 'List and check plotly blocks in a note, with line ranges and rebuild arguments. To verify numbers against source data, pass chart and compare; do not compare by eye. Dataviewjs charts are counted. Up to 20 per page.',
+        title: 'Read the charts in a note',
+        description: 'List and check the plotly and chart-hands-static blocks in a note, with line ranges and, for plotly, rebuild arguments. To verify numbers against source data, pass chart and compare; do not compare by eye. Dataviewjs charts are counted. Up to 20 per page.',
         inputSchema: {
             type: 'object',
             additionalProperties: false,
@@ -851,7 +851,7 @@ if (locale === 'en') {
 }
 return tools;
 };
-const AGENT_INSTRUCTIONS = 'For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, pivot count [answer, group] for shares and ranks per group, states [group, period, state] for each group\'s stage changes over periods, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. A chart is a plotly fenced block of YAML or JSON with only data, layout, config and fit as top-level keys. Quote colours ("#2563EB") and date-like strings; use no functions or variables. Write titles as objects: title: {text: "..."}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly\'s advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots); call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host\'s note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the plotly blocks already in a note. The check verifies the definition against Plotly\'s rules, not its appearance on screen.';
+const AGENT_INSTRUCTIONS = 'For CSV or Markdown-table data use eda_profile for schema, units and missingness, then eda_analyze: summary for one overall total or average of a column (with filter for a period), summary with by to compare several columns across groups, aggregate for one value per group (shares, top groups), compare for two periods or a value against its plan, pivot count [answer, group] for shares and ranks per group, states [group, period, state] for each group\'s stage changes over periods, histogram, Pearson correlation, rows; quote its computed numbers instead of doing arithmetic yourself. Use filter to select rows and rows to inspect paginated cells. Column meanings and units are not in the CSV: before reading values as amounts or ratios, check the notes the host lists as mentioning the file. Interpret excluded rows and undefined correlations. A chart is a plotly fenced block of YAML or JSON with only data, layout, config and fit as top-level keys. Quote colours ("#2563EB") and date-like strings; use no functions or variables. Write titles as objects: title: {text: "..."}. suggest_chart picks chart types for the question from the data; for a report chart call get_chart_guide report. Use Plotly\'s advanced types (heatmap, box, violin, treemap, sunburst, sankey, waterfall, funnel, candlestick, polar, contour, 3D, maps, subplots); call get_chart_guide when unsure. For values from a vault CSV, use build_chart with source; never copy the numbers by hand. Write a block yourself only for types build_chart lacks. build_chart checks the blocks it builds; run check_chart on any block you write or edit yourself, and fix every problem it reports; advice items are optional notes. Insert the block with the host\'s note-editing tools: none of these tools edits a note or draws a chart. read_charts lists and checks the chart blocks already in a note. The check verifies the definition against Plotly\'s rules, not its appearance on screen.';
 const DATA_RESULT_CHARS = 15000;
 const PROFILE_RESULT_CHARS = 9000;
 const resultLength = (content, structuredContent) => [...content.map(item => item.text), JSON.stringify(structuredContent)].join('\n').length;
@@ -1181,7 +1181,35 @@ const extractProvenance = (source) => {
     const trimmed = first.trim();
     return trimmed.startsWith(PROVENANCE_PREFIX) ? trimmed.slice(PROVENANCE_PREFIX.length).trim() : '';
 };
-// Fenced blocks whose language is exactly "plotly", with the 1-based line range of the fence.
+const extractStaticCaption = (source) => {
+    if (typeof source !== 'string' || source.length > 200000) return '';
+    try {
+        const parsed = JSON.parse(source);
+        if (isRecord(parsed) && typeof parsed.caption === 'string') {
+            return agentClip(parsed.caption, 200);
+        }
+    }
+    catch { /* Ignore invalid JSON when reading a static block caption. */ }
+    return '';
+};
+const analyzeStaticChart = (source, locale = getLocale()) => {
+    try {
+        const definition = parseStaticChart(source, { encodeText: false });
+        const title = definition.layout?.title
+            ? agentClip(typeof definition.layout.title === 'string' ? definition.layout.title : definition.layout.title.text, 80)
+            : '';
+        return {
+            problems: [],
+            advice: [],
+            traces: Array.isArray(definition.data) ? definition.data.map(describeTrace) : [],
+            title
+        };
+    }
+    catch {
+        return { problems: [invalidStaticChartMessage(locale)], advice: [], traces: [], title: '' };
+    }
+};
+// Fenced blocks whose language is "plotly" or "chart-hands-static", with the 1-based line range of the fence.
 const findChartBlocks = (markdown) => {
     const lines = splitLines(markdown).map(line => line.text);
     const charts = [];
@@ -1203,10 +1231,10 @@ const findChartBlocks = (markdown) => {
             }
             body.push(lines[index]);
         }
-        if (language === 'plotly') {
+        if (language === 'plotly' || language === 'chart-hands-static') {
             const endLine = Math.min(index + 1, lines.length);
             const snippet = { startLine, endLine: closed ? snippetEndLine(lines, endLine) : endLine };
-            charts.push({ startLine, endLine, snippet, closed, source: body.join('\n') });
+            charts.push({ language, startLine, endLine, snippet, closed, source: body.join('\n') });
         }
         else if (language === 'dataviewjs' && body.some(line => line.includes('renderPlotly'))) {
             dataview++;
@@ -1408,6 +1436,14 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
     };
     const closedChart = block => {
         if (!block.closed) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? '차트 펜스를 먼저 닫으세요.' : 'Close the chart fence first.', true);
+        if (block.language === 'chart-hands-static') {
+            try {
+                return parseStaticChart(block.source, { encodeText: false });
+            }
+            catch {
+                throw new AgentToolError('INVALID_ARGUMENT', invalidStaticChartMessage(locale), true);
+            }
+        }
         try {
             const definition = parseChartYaml(block.source);
             if (isRecord(definition) && Array.isArray(definition.data) && definition.data.length && definition.data.every(isRecord)
@@ -1429,6 +1465,17 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         }
         const found = await readNoteCharts(args.from_chart?.path);
         const block = chartAt(found, args.from_chart?.chart);
+        if (block.language === 'chart-hands-static') {
+            const chartNumber = args.from_chart.chart;
+            const caption = extractStaticCaption(block.source);
+            const base = locale === 'ko'
+                ? `차트 ${chartNumber}(${block.startLine}-${block.endLine}줄)는 chart-hands-static 블록이라 from_chart로 고치지 않습니다. build_chart에 source와 원하는 설정을 주어 다시 만들고, 그 블록 전체를 새 staticBlock으로 바꾸세요.`
+                : `Chart ${chartNumber} (lines ${block.startLine}-${block.endLine}) is a chart-hands-static block, which from_chart does not edit. Call build_chart with source and the settings you want, then replace the whole block with the new staticBlock.`;
+            const suffix = caption
+                ? (locale === 'ko' ? ` 블록에 적힌 출처: "${agentClip(caption, 120)}"` : ` Source written in the block: "${agentClip(caption, 120)}"`)
+                : '';
+            throw new AgentToolError('INVALID_ARGUMENT', base + suffix, true);
+        }
         let definition = closedChart(block);
         const provenance = extractProvenance(block.source);
         const { rebuild, version } = readRebuild(block.source, normalizeAgentPath, locale);
@@ -1767,7 +1814,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (!Number.isInteger(from) || from < 1 || from > Math.max(total, 1)) {
                 throw new AgentToolError('INVALID_ARGUMENT', `from must be between 1 and ${Math.max(total, 1)}.`, true);
             }
-            const validator = total ? await chartValidator() : null;
+            let validator;
+            const getValidator = async () => {
+                if (validator === undefined) validator = await chartValidator();
+                return validator;
+            };
             let compare;
             if (args.compare !== undefined) {
                 if (!selected || !isRecord(args.compare)) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'compare에는 chart 번호와 자료 설정을 주세요.' : 'compare requires a chart number and data settings.', true);
@@ -1792,16 +1843,19 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             let withProblems = 0;
             while (next <= total && next - from < (single ? 1 : AGENT_MAX_CHARTS)) {
                 const block = found.charts[next - 1];
-                const chart = analyzeChart(block.source, locale, validator);
-                const provenance = extractProvenance(block.source);
+                const isStatic = block.language === 'chart-hands-static';
+                const chart = isStatic
+                    ? analyzeStaticChart(block.source, locale)
+                    : analyzeChart(block.source, locale, await getValidator());
+                const provenance = isStatic ? extractStaticCaption(block.source) : extractProvenance(block.source);
                 const item = {
-                    chart: next, startLine: block.startLine, endLine: block.endLine, closed: block.closed,
-                    snippet: block.snippet, ...readRebuild(block.source, normalizeAgentPath, locale),
+                    chart: next, language: block.language, startLine: block.startLine, endLine: block.endLine, closed: block.closed,
+                    snippet: block.snippet, ...(isStatic ? { rebuild: null } : readRebuild(block.source, normalizeAgentPath, locale)),
                     ...(chart.hints ? { hints: chart.hints } : {}),
                     ...(chart.advice.length ? { advice: chart.advice } : {})
                 };
                 const entry = [
-                    `Chart ${next} · lines ${block.startLine}-${block.endLine}${block.closed ? '' : ' · no closing fence'} · traces: ${chart.traces.length}${chart.traces.length ? `(${agentClip(chart.traces.join(', '), 200)})` : ''}${chart.title ? ` · title "${chart.title}"` : ''}${provenance ? ` · source "${agentClip(provenance, 120)}"` : ''} · ${chart.problems.length ? `${chart.problems.length} problem(s)` : 'no problems'}${chart.advice.length ? ` · ${chart.advice.length} advice` : ''}`,
+                    `Chart ${next} · lines ${block.startLine}-${block.endLine}${isStatic ? ' · chart-hands-static' : ''}${block.closed ? '' : ' · no closing fence'} · traces: ${chart.traces.length}${chart.traces.length ? `(${agentClip(chart.traces.join(', '), 200)})` : ''}${chart.title ? ` · title "${chart.title}"` : ''}${provenance ? ` · source "${agentClip(provenance, 120)}"` : ''} · ${chart.problems.length ? `${chart.problems.length} problem(s)` : 'no problems'}${chart.advice.length ? ` · ${chart.advice.length} advice` : ''}`,
                     ...problemLines(chart.problems),
                     ...hintLines(chart, locale)
                 ].join('\n');
@@ -1824,12 +1878,17 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 next++;
             }
             const complete = single || next > total;
+            const staticCount = found.charts.filter(block => block.language === 'chart-hands-static').length;
+            const plotlyCount = total - staticCount;
+            const countSummary = staticCount
+                ? `${total} chart(s): ${plotlyCount} plotly, ${staticCount} chart-hands-static`
+                : `${total} plotly chart(s)`;
             const text = [
                 ...(compare ? [
                     locale === 'ko' ? '원자료 열과 같은 값을 그린 차트에만 뜻이 있습니다.' : 'This comparison is meaningful for charts that plot the original column values.',
                     comparisonSummary(compare.traces, locale)
                 ] : []),
-                `Note ${path} · ${total} plotly chart(s)${total ? ` · showing ${from}-${next - 1}` : ''}${found.dataview ? ` · ${found.dataview} dataviewjs chart block(s), not checked` : ''}`,
+                `Note ${path} · ${countSummary}${total ? ` · showing ${from}-${next - 1}` : ''}${found.dataview ? ` · ${found.dataview} dataviewjs chart block(s), not checked` : ''}`,
                 ...lines,
                 ...(complete ? [] : [`… continue with from=${next} (${total - next + 1} more chart(s))`])
             ].join('\n');

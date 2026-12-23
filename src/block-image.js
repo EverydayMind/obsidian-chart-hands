@@ -3,6 +3,9 @@ import { droppedLabelAxes } from './label-guard.js';
 import { titlePlacer } from './title-placement.js';
 
 export const BLOCK_IMAGE_API = Symbol.for('dev.chart-hands.block-image-v1');
+export const invalidStaticChartMessage = locale => locale === 'ko'
+    ? '잘못되었거나 지원하지 않는 chart-hands-static 데이터입니다.'
+    : 'Invalid or unsupported chart-hands-static data.';
 const LANGUAGES = Object.freeze(['plotly', 'chart-hands-static']);
 const CONFIG = { staticPlot: true, responsive: false, displayModeBar: false, showSendToCloud: false, typesetMath: false };
 // These trace modules are present in the pinned Plotly bundle and do not require WebGL or maps.
@@ -169,7 +172,7 @@ export function createBlockImageApi({ parseChartYaml, parseStaticChart, getLocal
         let definition;
         if (language === 'chart-hands-static') {
             try { definition = parseStaticChart(source); }
-            catch { throw new Error(locale === 'ko' ? '잘못되었거나 지원하지 않는 chart-hands-static 데이터입니다.' : 'Invalid or unsupported chart-hands-static data.'); }
+            catch { throw new Error(invalidStaticChartMessage(locale)); }
         }
         else definition = parsePlotly(source, parseChartYaml, locale);
         return { definition, title: plainTitle(definition.layout) };

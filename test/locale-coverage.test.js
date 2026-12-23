@@ -297,6 +297,16 @@ test('every authored Korean source literal is exercised by the Korean output fix
         { path: 'percent.csv', goal: 'comparison', values: ['value'] },
         { path: 'axis-wide.csv', goal: 'summary', values: ['a'] }
     ]) await call('suggest_chart', args);
+    files['static.md'] = [
+        '```chart-hands-static',
+        JSON.stringify({ type: 'bar', title: '매출', labels: ['A'], series: [{ values: [1] }], caption: '통계청' }),
+        '```',
+        '```chart-hands-static',
+        '{}',
+        '```'
+    ].join('\n');
+    await call('read_charts', { path: 'static.md' });
+    await call('build_chart', { from_chart: { path: 'static.md', chart: 1 }, title: '수정' });
     const dir = path.join(__dirname, '..', 'src');
     const missing = [];
     for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js'))) {
