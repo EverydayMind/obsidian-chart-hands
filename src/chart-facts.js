@@ -1,4 +1,6 @@
 import { periodKey } from './period.js';
+import { periodWords } from './period-words.js';
+import { labelStatesValue } from './eda.js';
 import { periodHeader, isIdentifierHeader } from './column-roles.js';
 
 // Numeric display shared by chart facts and visible value labels.
@@ -132,7 +134,7 @@ export function chartDisplay(args) {
             const unit = units?.[i] || args.unit || '';
             const strings = values.map((value, j) => withUnit(formatted.strings[offset + j], value, unit, quantity));
             const targetString = i === targetIndex ? withUnit(formatted.targetString, target, unit, 'value') : undefined;
-            result[i] = { unit, quantity, strings, ...(targetString !== undefined ? { targetString } : {}) };
+            result[i] = { unit, quantity, strings, decimals: formatted.decimals, ...(targetString !== undefined ? { targetString } : {}) };
             offset += values.length;
         }
     }
@@ -152,11 +154,11 @@ function groupedDisplay(values, target, rawValues = [], averaged = false) {
     if (unique.length <= 24) {
         const result = displayGroup(unique, { target, rawValues, averaged });
         const byValue = new Map(unique.map((value, i) => [value, result.strings[i]]));
-        return { strings: values.map(value => byValue.get(canonical(value)) ?? null), targetString: result.targetString };
+        return { strings: values.map(value => byValue.get(canonical(value)) ?? null), targetString: result.targetString, decimals: result.decimals };
     }
     const base = baseDecimals(unique, rawValues, averaged);
-    let strings, collisions;
-    for (let decimals = base; decimals <= base + 3; decimals++) {
+    let strings, collisions, decimals = base;
+    for (; decimals <= base + 3; decimals++) {
         strings = new Map(unique.map(value => [value, formatNumber(value, decimals)]));
         const seen = new Map();
         collisions = new Set();
@@ -167,7 +169,7 @@ function groupedDisplay(values, target, rawValues = [], averaged = false) {
         if (!collisions.size) break;
     }
     for (const value of collisions) strings.set(value, String(value).replace(/^-/, '−'));
-    return { strings: values.map(value => strings.get(canonical(value)) ?? null), targetString: strings.get(canonical(target)) };
+    return { strings: values.map(value => strings.get(canonical(value)) ?? null), targetString: strings.get(canonical(target)), decimals: Math.min(decimals, base + 3) };
 }
 
 function displayValues(values, unit, quantity = 'value', rawValues = [], averaged = false) {
@@ -191,10 +193,17 @@ function statistics(values, unit) {
     return { ...fields, display: Object.fromEntries(Object.keys(fields).map((key, i) => [key, strings[i]])) };
 }
 
-const delta = (value, unit) => ({ value: valid(value) ? value : null, display: displayValues([value], unit, 'difference')[0] });
+function delta(value, unit, decimals) {
+    if (!valid(value)) return { value: null, display: null };
+    const rounded = Number(value.toPrecision(12));
+    let number = formatNumber(rounded, decimals);
+    while (rounded && +number === 0 && decimals < 20) number = formatNumber(rounded, ++decimals);
+    if (rounded && +number === 0) number = String(rounded).replace(/^-/, '−');
+    return { value, display: withUnit(number, value, unit, 'difference') };
+}
 
 function perLabel(entry, labels, scope, presentation, options) {
-    const { unit, quantity, strings, targetString } = presentation;
+    const { unit, quantity, strings, targetString, decimals } = presentation;
     const items = entry.values.flatMap((value, i) => valid(value) ? [{ label: labels[i], value, display: strings[i] }] : []);
     const nulls = scope.shown - items.length;
     const result = { scope, count: items.length, nulls, display: { count: countText(items.length), nulls: countText(nulls) }, ...extrema(items) };
@@ -209,17 +218,22 @@ function perLabel(entry, labels, scope, presentation, options) {
             const indices = entry.values.flatMap((value, i) => valid(value) ? [i] : []);
             const previous = items.at(-2), difference = result.last.value - previous.value;
             const skippedNulls = scope.shown - indices.at(-2) - 2;
-            result.change = { from: previous.label, to: result.last.label, ...delta(difference, unit), skippedNulls, skippedNullsDisplay: countText(skippedNulls) };
+            result.change = { from: previous.label, to: result.last.label, ...delta(difference, unit, decimals), skippedNulls, skippedNullsDisplay: countText(skippedNulls) };
+            result.totalChange = delta(result.last.value - result.first.value, unit, decimals);
         }
     }
     if (options.target !== undefined) {
-        const below = items.filter(item => item.value < options.target).length;
+        const { value, label } = options.target;
+        const below = items.filter(item => item.value < value).length;
         const atOrAbove = items.length - below;
-        result.target = { value: options.target, display: targetString, atOrAbove, below, atOrAboveDisplay: countText(atOrAbove), belowDisplay: countText(below) };
-        if (result.last) result.target.lastGap = delta(result.last.value - options.target, unit);
+        result.target = { value, ...(label !== undefined ? { label } : {}), display: targetString, atOrAbove, below, atOrAboveDisplay: countText(atOrAbove), belowDisplay: countText(below) };
+        if (result.last) result.target.lastGap = delta(result.last.value - value, unit, decimals);
     }
     return result;
 }
+
+// For the wording only: the facts are also given to the caller as data.
+const hidden = (facts, key, value) => Object.defineProperty(facts, key, { value });
 
 export function chartFacts(args, meta = {}) {
     if (args.horizontalReversed) {
@@ -236,14 +250,24 @@ export function chartFacts(args, meta = {}) {
     const beforeLimit = analysis?.groupCount ?? meta.beforeLimit;
     const common = analysis?.type === 'compare' ? analysis.groupCount : undefined;
     const scope = (shown, valid) => ({ shown, valid, ...(beforeLimit !== undefined ? { beforeLimit } : {}), ...(common !== undefined ? { common } : {}) });
+    const periodKeys = args.analysisResult?.type === 'summary' && !args.analysisResult.by ? null : periodColumnKeys(labels, labelColumn);
     const facts = { type, place: /기관|부서|지역|시도|시군구|기관명|청|과/.test(labelColumn) };
+    hidden(facts, 'periodLabels', Boolean(periodKeys));
     const displays = meta.displays ?? (['scatter', 'bubble', 'histogram', 'box', 'violin'].includes(type) ? [] : chartDisplay(args));
     const targetIndex = args.target?.series ?? 0;
     const entries = SINGLE.includes(type) ? args.series.slice(0, 1) : args.series;
+    const seriesInfo = i => {
+        const { name, quantity = 'value' } = entries[i];
+        const field = args.seriesFields?.[i];
+        return { index: i, ...(name ? { name } : {}), unit: args.seriesUnits?.[i] || args.unit || '', quantity, ...(field ? { field } : {}) };
+    };
     if (type === 'heatmap') {
         const cells = entries.flatMap((entry, row) => entry.values.flatMap((value, col) => valid(value) ? [{ row: entry.name || `Row ${row + 1}`, label: labels[col], value, display: displays[row].strings[col] }] : []));
         facts.scope = { ...scope(labels.length, cells.length), cells: labels.length * entries.length };
         Object.assign(facts, extrema(cells));
+        if (analysis?.type === 'compare') facts.series = entries.slice(0, 3).map((entry, i) => ({
+            ...seriesInfo(i), ...perLabel(entry, labels, scope(labels.length, entry.values.filter(valid).length), displays[i], {})
+        }));
     } else if (type === 'indicator') {
         const [value, embeddedReference] = entries[0].values;
         const reference = args.target?.value ?? embeddedReference ?? undefined;
@@ -255,16 +279,15 @@ export function chartFacts(args, meta = {}) {
             const difference = valid(value) && valid(reference) && valid(value - reference) ? value - reference : null;
             const ratio = valid(value) && reference && valid(value / reference) ? value / reference : null;
             Object.assign(facts, { reference, difference, ratio });
-            Object.assign(facts.display, { reference: displays[0].targetString ?? displays[0].strings[1], difference: delta(difference, unit).display, ratio: displayValues([ratio === null ? null : ratio * 100], '%')[0] });
+            Object.assign(facts.display, { reference: displays[0].targetString ?? displays[0].strings[1], difference: delta(difference, unit, displays[0].decimals).display, ratio: displayValues([ratio === null ? null : ratio * 100], '%')[0] });
         }
     } else {
-        const keys = args.analysisResult?.type === 'summary' || meta.valueSorted || (analysis && !['label', 'original'].includes(analysis.sort)) ? null : periodColumnKeys(labels, labelColumn);
+        const keys = args.analysisResult?.type === 'summary' || meta.valueSorted || (analysis && !['label', 'original'].includes(analysis.sort)) ? null : periodKeys;
         const ordered = keys?.every((key, i) => i === 0 || key > keys[i - 1]);
         const additive = ADDITIVE_TYPES.includes(type) && (analysis ? analysis.type === 'aggregate' && ['sum', 'count'].includes(analysis.function) : meta.beforeLimit !== undefined);
         const indices = entries.length > 3 && targetIndex >= 3 ? [0, 1, targetIndex] : entries.slice(0, 3).map((_, i) => i);
         facts.series = indices.map(i => {
-            const entry = entries[i], unit = args.seriesUnits?.[i] || args.unit || '';
-            const info = { index: i, ...(entry.name ? { name: entry.name } : {}), unit, quantity: entry.quantity ?? 'value' };
+            const entry = entries[i], info = seriesInfo(i), { unit } = info;
             if (['scatter', 'bubble'].includes(type)) {
                 const pairs = entry.values.flatMap((y, j) => valid(y) && valid(entry.x[j]) && (type !== 'bubble' || valid(entry.size[j])) ? [[entry.x[j], y]] : []);
                 const range = (axis, unit) => {
@@ -281,7 +304,7 @@ export function chartFacts(args, meta = {}) {
                 const { display, ...stats } = statistics(values, unit);
                 return { ...info, scope: ownScope, count: values.length, ...stats, display: { ...display, count: countText(values.length) } };
             }
-            const fact = perLabel(entry, labels, ownScope, displays[i], { ordered, additive, target: i === targetIndex ? args.target?.value : undefined });
+            const fact = perLabel(entry, labels, ownScope, displays[i], { ordered, additive, target: i === targetIndex ? args.target : undefined });
             return { ...info, ...fact };
         });
         facts.scope = facts.series.find(series => series.index === targetIndex).scope;
@@ -291,14 +314,19 @@ export function chartFacts(args, meta = {}) {
         facts.highlighted = highlightIndices(args.highlight, labels, entries[index].values, args.target).map(i => labels[i]);
         facts.highlight = Object.keys(args.highlight)[0];
     }
-    if (analysis?.type === 'compare') Object.assign(facts, compareFacts(analysis));
+    if (analysis?.type === 'compare') {
+        Object.assign(facts, compareFacts(analysis, facts.series?.[0]));
+        if (facts.series) hidden(facts.series[0], 'callerName', Boolean(args.callerSeriesNames?.[0]));
+    }
     return facts;
 }
 
-function compareFacts(analysis) {
-    const { overall, mode, period, groupCount, unit } = analysis;
+function compareFacts(analysis, series) {
+    const { overall, mode, period, groupCount } = analysis;
+    const unit = analysis.unit || (['base', 'target', 'difference'].includes(series?.field) ? series.unit : '');
     const valueKeys = mode === 'period' ? ['base', 'target'] : ['value', 'reference'];
-    const displays = displayValues(valueKeys.map(key => overall[key]), unit, 'value', [], ['mean', 'median'].includes(analysis.function));
+    const values = valueKeys.map(key => overall[key]);
+    const displays = groupedDisplay(values, undefined, [], ['mean', 'median'].includes(analysis.function));
     const relative = mode === 'period' ? 'rate' : 'ratio';
     const percent = overall[relative] * 100;
     const relativeDisplay = valid(overall[relative]) && valid(percent)
@@ -306,12 +334,13 @@ function compareFacts(analysis) {
     return {
         compare: { mode, ...(period ? { period } : {}), overall: {
             ...overall, scope: 'common', display: {
-                ...Object.fromEntries(valueKeys.map((key, i) => [key, displays[i]])),
-                difference: delta(overall.difference, unit).display, [relative]: relativeDisplay
+                ...Object.fromEntries(valueKeys.map((key, i) => [key, withUnit(displays.strings[i], values[i], unit)])),
+                difference: delta(overall.difference, unit, displays.decimals).display, [relative]: relativeDisplay
             }
         } },
         ...Object.fromEntries(['onlyInBase', 'onlyInTarget'].filter(key => analysis[key]).map(key => [key, { count: analysis[key].count, names: analysis[key].names.slice(0, 3) }])),
         ...(analysis.excludedRows ? { excludedRows: analysis.excludedRows } : {}),
+        ...(analysis.missingGroupRows ? { missingGroupRows: analysis.missingGroupRows } : {}),
         common: groupCount
     };
 }
@@ -325,7 +354,9 @@ export function analysisPresentation(result, locale) {
     const values = field => result.groups.map(group => valid(group[field]) ? group[field] * (relative.includes(field) || field === 'share_change' ? 100 : 1) : null);
     const labels = result.groups.map(group => group.group);
     const paired = fields.filter(field => !relative.includes(field) && !signed.includes(field));
-    const commonDisplay = displayValues(paired.flatMap(values), result.unit, 'value', [], ['mean', 'median'].includes(result.function));
+    const commonValues = paired.flatMap(values);
+    const common = groupedDisplay(commonValues, undefined, [], ['mean', 'median'].includes(result.function));
+    const commonDisplay = common.strings.map((string, i) => withUnit(string, commonValues[i], result.unit));
     const display = Object.fromEntries(fields.map(field => {
         if (paired.includes(field)) {
             const start = paired.indexOf(field) * labels.length;
@@ -338,7 +369,7 @@ export function analysisPresentation(result, locale) {
     }));
     const field = result.type === 'aggregate' || result.mode === 'reference' ? 'value' : 'target';
     const entry = { values: values(field) };
-    const presentation = { unit: result.unit, quantity: 'value', strings: display[field] };
+    const presentation = { unit: result.unit, quantity: 'value', strings: display[field], decimals: common.decimals };
     const facts = chartFacts({ type: 'bar', unit: result.unit, labels, series: [entry] }, { analysis: result, displays: [presentation] });
     if (result.type === 'aggregate' && result.excludedRows) facts.excludedRows = result.excludedRows;
     return { display, factLines: factLines(facts, locale) };
@@ -348,26 +379,33 @@ function wording(facts, locale, several = facts.series?.length > 1) {
     const ko = locale === 'ko';
     const countUnit = ko ? facts.place ? '곳' : '항목' : ' items';
     const number = n => `${countText(n)}${countUnit}`;
-    const series = facts.series?.find(item => item.target) ?? facts.series?.[0];
+    const series = facts.type === 'heatmap' ? undefined : facts.series?.find(item => item.target) ?? facts.series?.[0];
     const { shown, valid, cells } = series?.scope ?? facts.scope;
     const count = cells ?? shown;
     const scope = ko
         ? cells === undefined ? `표시 ${number(count)} 중 유효 ${number(valid)}` : `표시 ${countText(count)}칸 중 유효 ${countText(valid)}칸`
         : cells === undefined ? `${number(count)} shown, ${number(valid)} valid` : `${countText(count)} cells shown, ${countText(valid)} valid`;
+    const periods = comparePeriodWords(facts.compare?.period, locale);
     const commonScope = facts.compare?.mode === 'period'
-        ? (ko ? `양 기간 공통 ${number(facts.common)}` : `${number(facts.common)} common to both periods`)
+        ? (ko ? `${periods ? '양 기간' : '양쪽'} 공통 ${number(facts.common)}` : `${number(facts.common)} common to both ${periods ? 'periods' : 'sides'}`)
         : (ko ? `공통 ${number(facts.common ?? 0)}` : `${number(facts.common ?? 0)} with both values`);
     // With several series a title or a fact line describes one of them (the target, else the first): name it as a heatmap names its row.
     const seriesName = several && series?.name ? `${series.name} · ` : '';
-    return { ko, series, seriesName, number, scope, commonScope, scoped: (line, common = false) => `${line} · ${common ? commonScope : scope}` };
+    return { ko, series, seriesName, number, scope, commonScope, periods, scoped: (line, common = false) => `${line} · ${common ? commonScope : scope}` };
 }
 
-function compareLine(facts, ko) {
+function comparePeriodWords(period, locale) {
+    const base = periodWords(period?.base, locale), target = periodWords(period?.target, locale);
+    return base && target ? { base, target } : null;
+}
+
+function compareLine(facts, ko, words) {
     if (!facts.compare) return undefined;
     const { mode, period, overall: { display } } = facts.compare;
     if (mode === 'period' && display.target && display.base && display.difference) {
-        const rate = display.rate ? ` (${display.rate})` : '';
-        return ko ? `${period.target} ${display.target}, ${period.base} 대비 ${display.difference}${rate}` : `${period.target} ${display.target}, ${display.difference} vs ${period.base}${rate}`;
+        const { base, target } = words ?? period;
+        const rate = display.rate ? `${ko && words ? '' : ' '}(${display.rate})` : '';
+        return ko ? `${target} ${display.target}, ${base} 대비 ${display.difference}${rate}` : `${target} ${display.target}, ${display.difference} vs ${base}${rate}`;
     }
     if (mode === 'reference' && display.ratio && display.difference) {
         return ko ? `기준 대비 ${display.ratio}, 차이 ${display.difference}` : `${display.ratio} of reference, difference ${display.difference}`;
@@ -375,19 +413,48 @@ function compareLine(facts, ko) {
     return undefined;
 }
 
-function targetLine(series, ko, number) {
-    const target = series?.target;
-    if (!target || !series.count) return undefined;
-    if (target.lastGap?.display) return ko
-        ? `${series.last.label} ${series.last.display}, 목표 ${target.display} 대비 ${target.lastGap.display}`
-        : `${series.last.label} ${series.last.display}, ${target.lastGap.display} vs target ${target.display}`;
-    return ko ? `목표 ${target.display} 미달 ${target.belowDisplay}/${number(series.count)}`
-        : `${target.belowDisplay}/${number(series.count)} below target ${target.display}`;
+function compareTitle(facts, ko, periods, label) {
+    const first = facts.series?.[0];
+    if (periods && first?.count) {
+        const { field, min, max } = first;
+        if (['rate', 'difference', 'share_change'].includes(field) && (min.value !== 0 || max.value !== 0)) {
+            const name = first.name || (ko ? { rate: '증감률', difference: '증감', share_change: '비중 변화' }
+                : { rate: 'Change rate', difference: 'Change', share_change: 'Share change' })[field];
+            const decline = max.value <= 0;
+            const item = decline ? min : max;
+            const basis = /대비|(?<![\p{L}\p{N}_])vs(?![\p{L}\p{N}_])/iu.test(name) ? '' : ko ? `(${periods.base} 대비)` : ` vs ${periods.base}`;
+            const overall = facts.compare.overall.display[field];
+            const tail = overall ? (ko ? `, 전체 ${overall}` : `, overall ${overall}`) : '';
+            return ko ? `${periods.target} ${name}${basis}: ${label(item.label)} ${item.display}${ro(item.display)} ${decline ? '가장 크게 줄어듦' : '가장 큼'}${tail}`
+                : `${periods.target} ${name}${basis}: ${label(item.label)} ${decline ? 'fell most' : 'highest'} at ${item.display}${tail}`;
+        }
+        if (['base_share', 'target_share'].includes(field)) {
+            const side = field === 'base_share' ? 'base' : 'target';
+            const title = first.callerName ? first.name : ko ? '비중' : 'share';
+            const prefix = first.callerName && [periods[side], facts.compare.period[side]].some(period => title.includes(period)) ? '' : `${periods[side]} `;
+            return ko ? `${prefix}${title}: ${label(max.label)} ${max.display}${ro(max.display)} 가장 큼`
+                : `${prefix}${title}: ${label(max.label)} highest at ${max.display}`;
+        }
+    }
+    return compareLine(facts, ko, periods);
 }
 
-function rankLine(facts, ko, number) {
+function targetLine(series, ko, number, { label = value => value, named = false, legacy = false } = {}) {
+    const target = series?.target;
+    if (!target || !series.count) return undefined;
+    const name = named && target.label
+        ? labelStatesValue(target.label, target.value, series.unit) ? target.label : `${target.label}(${target.display})`
+        : `${ko ? '목표' : 'target'} ${target.display}`;
+    const gap = legacy ? displayValues([target.lastGap?.value], series.unit, 'difference')[0] : target.lastGap?.display;
+    if (gap) return ko ? `${label(series.last.label)} ${series.last.display}, ${name} 대비 ${gap}`
+        : `${label(series.last.label)} ${series.last.display}, ${gap} vs ${name}`;
+    return ko ? `${name} 미달 ${target.belowDisplay}/${number(series.count)}`
+        : `${target.belowDisplay}/${number(series.count)} below ${name}`;
+}
+
+function rankLine(facts, ko, number, label = value => value) {
     if (!facts.highlighted?.length || !['bottom', 'top'].includes(facts.highlight)) return undefined;
-    const labels = facts.highlighted.slice(0, 3).join(', ');
+    const labels = facts.highlighted.slice(0, 3).map(label).join(', ');
     const count = number(facts.highlighted.length);
     return ko ? `${labels} ${facts.highlight === 'bottom' ? '하위' : '상위'} ${count}`
         : `${facts.highlight === 'bottom' ? 'Bottom' : 'Top'} ${count}: ${labels}`;
@@ -408,30 +475,45 @@ function ro(text) {
 
 // several: the chart has more series than these facts (facts read back from one trace of a chart).
 export function titleDraft(facts, locale = 'ko', several = undefined) {
-    const { ko, series, seriesName, number, scoped } = wording(facts, locale, several);
-    const target = targetLine(series, ko, number);
+    const { ko, series, seriesName, number, scope, commonScope, periods } = wording(facts, locale, several);
+    const label = value => facts.periodLabels ? periodWords(value, locale) ?? value : value;
+    const { shown, valid, cells, beforeLimit } = series?.scope ?? facts.scope;
+    const missing = valid < (cells ?? shown);
+    const tail = beforeLimit > shown
+        ? ko ? `전체 ${number(beforeLimit)} 중 ${number(shown)} 표시${missing ? `, 유효 ${cells === undefined ? number(valid) : `${countText(valid)}칸`}` : ''}`
+            : `${countText(shown)} of ${number(beforeLimit)} shown${missing ? `, ${countText(valid)}${cells === undefined ? '' : ' cells'} valid` : ''}`
+        : missing ? scope : '';
+    const scoped = (line, common = false) => [line, tail, common && (facts.onlyInBase || facts.onlyInTarget || facts.excludedRows || facts.missingGroupRows) ? commonScope : ''].filter(Boolean).join(' · ');
+    const target = targetLine(series, ko, number, { label, named: true });
     if (target) return scoped(`${seriesName}${target}`);
-    const compare = compareLine(facts, ko);
+    const compare = compareTitle(facts, ko, periods, label);
     if (compare) return scoped(compare, true);
     if (series?.count && facts.highlighted?.length) {
-        const rank = rankLine(facts, ko, number);
-        if (rank) return scoped(`${rank} (${ko ? `실제 강조 ${number(facts.highlighted.length)}` : `${number(facts.highlighted.length)} highlighted`})`);
+        const rank = rankLine(facts, ko, number, label);
+        if (rank) return scoped(rank);
         if (facts.highlight === 'labels') {
-            const picked = facts.highlighted.slice(0, 3).join(', ');
+            const picked = facts.highlighted.slice(0, 3).map(label).join(', ');
             return scoped(ko ? `강조: ${picked}` : `Highlighted: ${picked}`);
         }
     }
-    if (series?.change?.display) {
-        const { first, last, change } = series;
-        return scoped(`${seriesName}${first.label}~${last.label} ${first.display}→${last.display}, ${change.from}→${change.to} ${change.display}`);
+    if (series?.totalChange?.display) {
+        const { first, last, totalChange } = series;
+        const range = `${first.label}~${last.label}`;
+        return scoped(`${seriesName}${label(range)} ${first.display}→${last.display}${ko ? '' : ' '}(${totalChange.display})`);
     }
     const max = series?.max ?? facts.max;
-    if (max && typeof max === 'object') return scoped(ko ? `${max.row ? `${max.row} · ` : seriesName}${max.label} ${max.display}${ro(max.display)} 가장 큼` : `${max.row ? `${max.row} · ` : seriesName}${max.label} highest at ${max.display}`);
+    if (max && typeof max === 'object') return scoped(ko ? `${max.row ? `${max.row} · ` : seriesName}${label(max.label)} ${max.display}${ro(max.display)} 가장 큼` : `${max.row ? `${max.row} · ` : seriesName}${label(max.label)} highest at ${max.display}`);
     return undefined;
 }
 
-export function factLines(facts, locale = 'ko', several = undefined) {
+export function legacyTargetTitle(facts, locale, several) {
     const { ko, series, seriesName, number, scoped } = wording(facts, locale, several);
+    const target = targetLine(series, ko, number, { legacy: true });
+    return target ? scoped(`${seriesName}${target}`) : undefined;
+}
+
+export function factLines(facts, locale = 'ko', several = undefined) {
+    const { ko, series, seriesName, number, scoped, periods } = wording(facts, locale, several);
     const lines = [];
     const target = targetLine(series, ko, number);
     if (target) lines.push(scoped(`${seriesName}${target}`));
@@ -441,7 +523,7 @@ export function factLines(facts, locale = 'ko', several = undefined) {
         const only = [facts.onlyInBase, facts.onlyInTarget].filter(Boolean);
         const count = number(only.reduce((sum, item) => sum + item.count, 0));
         const names = only.flatMap(item => item.names).slice(0, 3).join(', ');
-        lines.push(scoped(ko ? `한쪽 기간에만 있어 비교에서 제외: ${count} (${names})` : `Excluded from comparison, present in one period: ${count} (${names})`, true));
+        lines.push(scoped(ko ? `한쪽${periods ? ' 기간' : ''}에만 있어 비교에서 제외: ${count} (${names})` : `Excluded from comparison, present ${periods ? 'in one period' : 'on one side'}: ${count} (${names})`, true));
     }
     if (facts.excludedRows) lines.push(scoped(ko ? `유효한 값이 없어 제외한 행: ${countText(facts.excludedRows)}행` : `Rows excluded for missing or nonnumeric values: ${countText(facts.excludedRows)}`, Boolean(facts.compare)));
     if (facts.highlighted?.length) {

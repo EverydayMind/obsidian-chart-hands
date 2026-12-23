@@ -148,7 +148,10 @@ export function joinDatasets(left, right, spec, locale, names) {
         if (!matched.has(row)) addUnmatched(unmatchedJoined, right, row, rightIndex);
     }
     return {
-        dataset: { ...left, headers: [...left.headers, ...added], rows, originalCells },
+        dataset: { ...left, headers: [...left.headers, ...added], rows, originalCells, columnOrigins: [
+            ...left.headers.map((column, i) => left.columnOrigins?.[i] ?? { column, headers: left.headers }),
+            ...indexes.map(i => right.columnOrigins?.[i] ?? { column: right.headers[i], headers: right.headers })
+        ] },
         info: { path: names.rightPath, ...(table ? { table } : {}), on, ...(spec.right_on !== undefined ? { right_on: rightOn } : {}),
             columns: added, rows: rows.length, matchedRows: rows.length - unmatched.count, unmatched, unmatchedJoined }
     };

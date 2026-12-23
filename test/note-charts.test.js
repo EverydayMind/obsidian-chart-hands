@@ -267,6 +267,9 @@ test('C6 changing a saved target replaces its exact pair and regenerates only a 
     assert.match(text(changed), /차트 아래 사실 줄은 이전 목표 기준일 수 있습니다\. factLines와 대조해 고치세요\./);
     assert.ok(ok(changed).factLines.some(line => line.includes('목표 90%')));
     assert.match(paths[note], /기존 목표 100%/);
+    original.layout.title.text = '목표 100% 미달 1/2곳 · 표시 2곳 중 유효 2곳';
+    save(original);
+    assert.equal(checkedDefinition(await edit({ target: { value: 90 } })).layout.title.text, '목표 90% 미달 1/2곳');
     original.layout.title.text = '사람이 직접 고친 제목';
     save(original);
     assert.equal(checkedDefinition(await edit({ target: { value: 90 } })).layout.title.text, original.layout.title.text);
@@ -280,13 +283,23 @@ test('C6 changing a saved target replaces its exact pair and regenerates only a 
     assert.match(text(ambiguous), /옛 목표선이 남아 있을 수 있습니다\./);
 
     const custom = await p.callTool('build_chart', {
-        type: 'barh', y_title: '부서', x_title: '집행률', source: { path: csv, labels: '부서' },
+        type: 'barh', y_title: '부서', x_title: '집행률', source: { path: csv, labels: '부서', limit: 1 },
         series: [{ column: '실적' }], target: { value: 100, label: '기존 기준' }, title_from: 'facts'
     });
     paths[note] = chartBlock(custom);
     const customEdit = checkedDefinition(await edit({ target: { value: 90 } }));
     assert.deepEqual(customEdit.layout.shapes.map(shape => shape.x0), [90]);
-    assert.match(customEdit.layout.title.text, /목표 90%/);
+    assert.equal(customEdit.layout.title.text, '목표 90% 미달 1/1곳 · 전체 2곳 중 1곳 표시');
+
+    // The unit stands only in the cells and in the title, after the name of the series.
+    paths[csv] = '부서,실적,계획\nA,7달러,9달러\nB,9달러,9달러';
+    const named = await p.callTool('build_chart', {
+        type: 'bar', y_title: '금액', source: { path: csv, labels: '부서' },
+        series: [{ column: '실적' }, { column: '계획' }], target: { value: 8 }, title_from: 'facts'
+    });
+    assert.equal(ok(named).titleDraft, '실적 · 목표 8달러 미달 1/2곳');
+    paths[note] = chartBlock(named);
+    assert.equal(checkedDefinition(await edit({ target: { value: 10 } })).layout.title.text, '실적 · 목표 10달러 미달 2/2곳');
 });
 
 test('a generated title of a chart with several series keeps naming the target series when the target changes', async () => {
@@ -296,7 +309,7 @@ test('a generated title of a chart with several series keeps naming the target s
         type: 'line', source: { path: csv, labels: '연월' }, series: [{ column: '목표 달성률' }, { column: '집행률' }], target: { value: 95 }, title_from: 'facts'
     });
     const title = ok(built).titleDraft;
-    assert.match(title, /^목표 달성률 · 2026-02 92%, 목표 95% 대비 −3%p/);
+    assert.match(title, /^목표 달성률 · 2026년 2월 92%, 목표 95% 대비 −3%p/);
     const edit = async block => {
         paths[note] = block;
         const result = await p.callTool('build_chart', { from_chart: { path: note, chart: 1 }, target: { value: 90 } });
@@ -307,7 +320,7 @@ test('a generated title of a chart with several series keeps naming the target s
     assert.equal(text, expected);
     assert.ok(lines.every(line => /(?:목표 달성률|집행률) · /.test(line)), lines.join('\n'));
     // A chart made before the series was named: its generated title is still recognized and brought up to date.
-    assert.equal((await edit(chartBlock(built).replaceAll(title, title.replace('목표 달성률 · ', ''))))[0], expected);
+    assert.equal((await edit(chartBlock(built).replaceAll(title, '2026-02 92%, 목표 95% 대비 −3%p · 표시 2항목 중 유효 2항목')))[0], expected);
     assert.equal((await edit(chartBlock(built).replaceAll(title, '사람이 고친 제목')))[0], '사람이 고친 제목');
 });
 

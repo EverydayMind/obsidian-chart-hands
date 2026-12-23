@@ -1,4 +1,4 @@
-import { periodBounds, periodKey, periodRangeEnd } from './period.js';
+import { periodBounds, periodKey, periodRangeEnd, PERIOD_RANGE_SEPARATOR } from './period.js';
 import { checkDuplicateLabels, checkSeriesInputs } from './chart-builder.js';
 import { inspectColumn, isIdentifierHeader } from './column-roles.js';
 import { defaultReduction, displayGroup, highlightIndices } from './chart-facts.js';
@@ -75,6 +75,17 @@ export function parseCell(text) {
     const n = Number(m[2].replace(/,/g, '')) * (notation || sign === '-' || sign === '−' ? -1 : 1);
     if (!Number.isFinite(n)) return null;
     return { value: n === 0 ? 0 : n, unit, ...(notation ? { notation } : {}) };
+}
+
+export function labelStatesValue(label, value, unit) {
+    const numeric = `${NUM}(?:[eE][+-]?\\d+)?`;
+    const suffix = `(?:${UNIT}|개월|월|일|년|주|분기${unit ? `|${unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}` : ''})`;
+    const token = new RegExp(`(?<![\\p{L}\\p{N}_,.])(?:[+−-]?(?:${CUR})?[ \\t]*${numeric}(?:[ \\t]*${suffix})?)(?![\\p{L}\\p{N}_%]|[.,]\\d)`, 'gu');
+    return [...label.matchAll(token)].some(([text]) => {
+        const cell = parseCell(text);
+        if (cell) return cell.value === value && (!cell.unit || cell.unit === unit);
+        return unit && text.endsWith(unit) && parseCell(text.slice(0, -unit.length))?.value === value;
+    });
 }
 const number = value => parseCell(value)?.value ?? null;
 const factsCache = new WeakMap();
@@ -473,7 +484,7 @@ function comparePeriods(rows, index, period, locale) {
     const select = (text, side) => {
         const key = periodKey(text, { compact: true });
         if (periods.has(key)) return { key, entries: [periods.get(key)] };
-        const ends = text.trim().split(/\s*(?:[~～〜–—]|\.\.)\s*/);
+        const ends = text.trim().split(PERIOD_RANGE_SEPARATOR);
         const range = ends.length === 2;
         const firstKey = range ? periodKey(ends[0], { compact: true }) : key;
         const lastKey = range ? periodRangeEnd(ends[1], firstKey) : key;
@@ -957,6 +968,67 @@ function matrixFields(spec, chartType) {
     return spec.by !== undefined || chartType === 'indicator' ? ['value'] : ['value', 'share'];
 }
 
+function plainObject(value) {
+    if (!value || typeof value !== 'object') return false;
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === null || Object.hasOwn(prototype, 'constructor')
+        && typeof prototype.constructor === 'function'
+        && Function.prototype.toString.call(prototype.constructor) === Function.prototype.toString.call(Object);
+}
+const filterObjects = value => Array.isArray(value) && [...value].every(plainObject);
+const mergeFilters = (a, b) => [...a, ...b].filter((condition, i, all) => !all.slice(0, i).some(other =>
+    ['column', 'op', 'value'].every(key => condition[key] === other[key])));
+
+export function normalizeChartAnalysis(args) {
+    const original = args.source?.analysis;
+    const changes = [];
+    if (!plainObject(original) || !CHART_ANALYSIS_TYPES.includes(original.type)
+        || !validColumns(original.columns, columnRange(original.type, original))) return { args, changes };
+    const { type, columns } = original;
+    const analysis = { ...original };
+    const source = { ...args.source, analysis };
+    if (filterObjects(source.filter) && (!Object.hasOwn(analysis, 'filter') || filterObjects(analysis.filter))) {
+        const filter = mergeFilters(analysis.filter ?? [], source.filter);
+        if (filter.length <= 4) {
+            analysis.filter = filter;
+            delete source.filter;
+            changes.push({ entry: 'source.filter → source.analysis.filter',
+                ko: 'source.filter를 source.analysis.filter에 합쳤습니다(중복 조건은 한 번만 적용)',
+                en: 'merged source.filter into source.analysis.filter (duplicate conditions applied once)' });
+        }
+    }
+    for (const key of ['labels', 'x']) {
+        if (['aggregate', 'pivot'].includes(type) && source[key] === columns[0]) {
+            delete source[key];
+            changes.push({ entry: `source.${key} → (dropped)`,
+                ko: `source.${key} ${JSON.stringify(columns[0])}는 분석의 범주 열이라 뺐습니다`,
+                en: `dropped source.${key} ${JSON.stringify(columns[0])} because the analysis already supplies that category column` });
+        }
+    }
+    if (type === 'pivot' && ['original', 'label'].includes(analysis.sort)) {
+        const sort = JSON.stringify(analysis.sort);
+        delete analysis.sort;
+        changes.push({ entry: 'source.analysis.sort → (dropped)',
+            ko: `pivot의 analysis.sort ${sort}은 뺐습니다(기간은 시간순, 그 밖은 이름순으로 놓습니다)`,
+            en: `dropped pivot analysis.sort ${sort} (periods are ordered chronologically and other labels by name)` });
+    }
+    const value = type === 'pivot' ? columns[2] : type === 'aggregate' ? columns[1]
+        : type === 'summary' && columns.length === 1 ? columns[0] : undefined;
+    const chartType = args.type ?? (type === 'summary' && columns.length === 1 && analysis.by === undefined ? 'indicator' : undefined);
+    const fields = ['summary', 'pivot'].includes(type) ? matrixFields(analysis, chartType)
+        : !analysis.function || analysis.function === 'sum' ? ['value', 'share'] : ['value'];
+    let series = args.series;
+    if (value !== undefined && analysis.function !== 'count' && !fields.includes(value) && Array.isArray(series)) {
+        series = series.map((item, i) => {
+            if (!plainObject(item) || item.column !== value) return item;
+            const key = `series[${i}].column`, from = JSON.stringify(value);
+            changes.push({ entry: `${key} → value`, ko: `${key} ${from} → "value"`, en: `${key} ${from} → "value"` });
+            return { ...item, column: 'value' };
+        });
+    }
+    return { args: changes.length ? { ...args, source, ...(Object.hasOwn(args, 'series') ? { series } : {}) } : args, changes };
+}
+
 export function defaultAnalysisSeries(args) {
     const spec = args.source?.analysis;
     if (Object.hasOwn(args, 'series') || !['summary', 'pivot'].includes(spec?.type)) return;
@@ -990,21 +1062,20 @@ export function analysisChartDefaults(result, spec) {
     }
 }
 
-function analysisSourceExample(args, locale) {
+function analysisSourceExample(args, locale, resolvedFields) {
     const source = args.source;
     const path = typeof source.path === 'string' && source.path.trim() ? source.path : 'data.csv';
     const isObj = v => Boolean(v && typeof v === 'object' && !Array.isArray(v));
     const hasPlainAnalysis = isObj(source.analysis);
     const analysis = hasPlainAnalysis
-        ? { ...source.analysis }
+        ? Object.fromEntries(Object.entries(source.analysis).filter(([key]) =>
+            !CHART_ANALYSIS_TYPES.includes(source.analysis.type) || analysisKeys(source.analysis.type).includes(key)))
         : { type: 'aggregate', columns: locale === 'ko' ? ['<범주 열>', '<값 열>'] : ['<group column>', '<value column>'] };
     let filterOverflow = false;
     if (hasPlainAnalysis && Array.isArray(source.filter) && source.filter.length) {
-        if (analysis.filter === undefined) {
-            if (source.filter.length <= 4) analysis.filter = [...source.filter];
-            else filterOverflow = true;
-        } else if (Array.isArray(analysis.filter)) {
-            if (analysis.filter.length + source.filter.length <= 4) analysis.filter = [...analysis.filter, ...source.filter];
+        if (filterObjects(source.filter) && (analysis.filter === undefined || filterObjects(analysis.filter))) {
+            const merged = mergeFilters(analysis.filter ?? [], source.filter);
+            if (merged.length <= 4) analysis.filter = merged;
             else filterOverflow = true;
         }
     }
@@ -1035,6 +1106,8 @@ function analysisSourceExample(args, locale) {
         singleSeries = true;
         defaultField = 'value';
     }
+    fields = resolvedFields ?? fields;
+    if (!fields.includes(defaultField)) defaultField = fields[0];
     const cleanSeries = entry => {
         const cleaned = {};
         for (const [k, v] of Object.entries(entry)) {
@@ -1287,24 +1360,32 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         value: sourceColumn(entry.column, `series[${i}].column`, true),
         size: args.type === 'bubble' ? sourceColumn(entry.sizeColumn, `series[${i}].sizeColumn`, true) : undefined
     }));
+    const changes = [];
     let sortOrder, valueSorted = false;
     if (source.sort) {
         const i = sourceColumn(source.sort.column, 'source.sort.column');
         const { role: sortRole, period } = inspectColumn(selectedDataset, i, { weeks: true });
         const columnKind = sortRole === 'empty' ? role(i) : sortRole;
         if (!['period', 'numeric', 'empty'].includes(columnKind)) {
-            const { input } = example('source.sort.column');
-            fail(`source.sort.column ${source.sort.column}: 값 순서는 숫자 열, 시간 순서는 기간 열을 쓰세요. 예: ${input}`, `source.sort.column ${source.sort.column}: use a numeric column for value order or a period column for chronological order. Example: ${input}`);
+            if (!points || (source.limit ?? selected.length) < selected.length) {
+                const { input } = example('source.sort.column');
+                fail(`source.sort.column ${source.sort.column}: 값 순서는 숫자 열, 시간 순서는 기간 열을 쓰세요. 예: ${input}`, `source.sort.column ${source.sort.column}: use a numeric column for value order or a period column for chronological order. Example: ${input}`);
+            }
+            const column = JSON.stringify(source.sort.column);
+            changes.push({ entry: 'source.sort → (dropped)',
+                ko: `source.sort의 ${column} 열은 숫자나 기간이 아니고 남길 행도 달라지지 않아 정렬을 생략했습니다`,
+                en: `skipped source.sort on ${column} because the column is neither numeric nor a period and all selected rows are shown` });
+        } else {
+            valueSorted = columnKind === 'numeric';
+            if (valueSorted) sourceColumn(source.sort.column, 'source.sort.column', true);
+            sortOrder = source.sort.order ?? (columnKind === 'period' ? 'asc' : 'desc');
+            const direction = sortOrder === 'asc' ? 1 : -1;
+            const value = row => missing(row[i]) ? null : period ? period.keyMap.get(row[i].trim()) : number(row[i]);
+            selected.sort((a, b) => {
+                const av = value(a.row), bv = value(b.row);
+                return av === null ? (bv === null ? 0 : 1) : bv === null ? -1 : direction * (period ? compareText(av, bv) : av - bv);
+            });
         }
-        valueSorted = columnKind === 'numeric';
-        if (valueSorted) sourceColumn(source.sort.column, 'source.sort.column', true);
-        sortOrder = source.sort.order ?? (columnKind === 'period' ? 'asc' : 'desc');
-        const direction = sortOrder === 'asc' ? 1 : -1;
-        const value = row => missing(row[i]) ? null : period ? period.keyMap.get(row[i].trim()) : number(row[i]);
-        selected.sort((a, b) => {
-            const av = value(a.row), bv = value(b.row);
-            return av === null ? (bv === null ? 0 : 1) : bv === null ? -1 : direction * (period ? compareText(av, bv) : av - bv);
-        });
     }
     if (source.limit !== undefined) selected = selected.slice(0, source.limit);
     if (!selected.length || selected.length > 200) fail('source의 결과는 1~200행이어야 합니다. source.filter 또는 source.limit을 고치세요.', 'source must match 1–200 rows. Change source.filter or source.limit.');
@@ -1322,10 +1403,25 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     if (sourceLabels && !points) resolved.labels = sourceLabels;
     if (needsLabels) checkDuplicateLabels(resolved.labels, locale);
     const x = points ? column(xIndex, true) : undefined;
+    const pointLabels = points && sourceLabels ? sourceLabels.map(label) : undefined;
+    const names = pointLabels && sourceLabels.map(value => value.trim());
+    const sortedNames = names && [...names].sort();
     const normalize = (s, max) => { const v = String(s).replace(/\p{Cc}/gu, ' '); return v.length > max ? `${v.slice(0, max - 1)}…` : v; };
     resolved.series = args.series.map(({ column: name, sizeColumn, ...rest }, i) => {
         const { value, size } = seriesIndexes[i];
-        return { ...rest, ...(args.series.length > 1 && rest.name === undefined ? { name: normalize(name, 100) } : {}), values: column(value, true), ...(points ? { x } : {}), ...(size !== undefined ? { size: column(size, true) } : {}), ...(points && sourceLabels && rest.text === undefined ? { text: sourceLabels.map(label) } : {}) };
+        if (pointLabels && Array.isArray(rest.text) && rest.text.every(value => typeof value === 'string')) {
+            const trimmed = rest.text.map(value => value.trim());
+            if (trimmed.length === names.length && [...trimmed].sort().every((name, j) => name === sortedNames[j])) {
+                if (trimmed.some((name, j) => name !== names[j])) {
+                    const key = `series[${i}].text`;
+                    changes.push({ entry: `${key} → source.labels`,
+                        ko: `${key}의 이름 순서가 행 순서와 달라 source.labels에서 점 이름을 가져왔습니다`,
+                        en: `used point names from source.labels because ${key} listed the same names in a different order` });
+                }
+                delete rest.text;
+            }
+        }
+        return { ...rest, ...(args.series.length > 1 && rest.name === undefined ? { name: normalize(name, 100) } : {}), values: column(value, true), ...(points ? { x } : {}), ...(size !== undefined ? { size: column(size, true) } : {}), ...(pointLabels && rest.text === undefined ? { text: pointLabels } : {}) };
     });
     const seriesUnits = args.series.map(s => units[s.column] || '');
     for (const secondary of [false, true]) {
@@ -1363,7 +1459,8 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         labelColumn: { value: labelColumn },
         sortOrder: { value: sortOrder },
         valueSorted: { value: valueSorted },
-        normalizedArgs: { value: alias ? ['source.x → source.labels'] : [] }
+        normalizedArgs: { value: alias ? ['source.x → source.labels'] : [] },
+        argumentChanges: { value: changes }
     });
     if (Object.keys(units).length) Object.defineProperty(resolved, 'sourceUnits', { value: { ...units } });
     return orderHorizontal(resolved, Boolean(source.sort));
@@ -1404,9 +1501,11 @@ function resolveMatrixSource(dataset, args, locale) {
         `${path}.type ${spec.type}: chart type must be one of ${types.join(', ')}.`);
     const fields = matrixFields(spec, args.type);
     const groupCategories = grouped && spec.columns?.length === 1 && args.type !== 'heatmap';
-    if (args.series.length !== 1 || !fields.includes(args.series[0].column)) fail(
-        `series: ${spec.type}에는 column이 ${fields.join(' 또는 ')}인 계열 하나를 주세요. 예: [{"column":"value"}]`,
-        `series: ${spec.type} needs one series with column ${fields.join(' or ')}. Example: [{"column":"value"}]`);
+    if (args.series.length !== 1 || !fields.includes(args.series[0].column)) {
+        const example = analysisSourceExample(args, locale).text;
+        fail(`series: ${spec.type}에는 column이 ${fields.join(' 또는 ')}인 계열 하나를 주세요. 예: ${example}`,
+            `series: ${spec.type} needs one series with column ${fields.join(' or ')}. Example: ${example}`);
+    }
     const { column, ...entry } = args.series[0];
     let result, labels, series, unit;
     if (isPivot || grouped) {
@@ -1513,7 +1612,11 @@ function resolveAnalysisSource(dataset, args, locale) {
     checkDuplicateLabels(labels, locale);
     const fields = result.type === 'aggregate' ? (['sum', 'count'].includes(result.function) ? ['value', 'share'] : ['value'])
         : result.mode === 'period' ? ['base', 'target', 'difference', 'rate', ...(result.shareTotals ? compareShareFields : [])] : ['value', 'reference', 'difference', 'ratio'];
-    for (const s of args.series) if (!fields.includes(s.column)) fail(`분석 결과 필드는 ${fields.join(', ')} 중 하나여야 합니다.`, `Analysis result field must be one of: ${fields.join(', ')}.`);
+    if (args.series.some(s => !fields.includes(s.column))) {
+        const example = analysisSourceExample(args, locale, fields).text;
+        fail(`분석 결과 필드는 ${fields.join(', ')} 중 하나여야 합니다. 예: ${example}`,
+            `Analysis result field must be one of: ${fields.join(', ')}. Example: ${example}`);
+    }
     if (args.type === 'waterfall' && (result.mode !== 'period' || result.function !== 'sum' || ['%', '%p', 'pp'].includes(result.unit) || result.truncated || args.series.length !== 1 || args.series[0].column !== 'difference' || Object.hasOwn(args, 'measure'))) fail('waterfall은 더할 수 있는 증감(합계 기준, 잘리지 않은 결과)에만 씁니다. 평균이나 비율의 변화는 barh로 그리세요.', 'Use waterfall only for additive changes (sum, untruncated results). Use barh for changes in averages or ratios.');
     const percentFields = ['share', 'rate', 'ratio', 'base_share', 'target_share'];
     const unitFor = field => percentFields.includes(field) ? '%' : field === 'share_change' || (field === 'difference' && result.unit === '%') ? '%p' : result.function === 'count' ? '' : result.unit || '';
@@ -1560,6 +1663,8 @@ function resolveAnalysisSource(dataset, args, locale) {
     Object.defineProperties(resolved, {
         sourceCaption: { value: sourceCaption },
         seriesUnits: { value: seriesUnits },
+        seriesFields: { value: args.series.map(s => s.column) },
+        callerSeriesNames: { value: args.series.map(s => Boolean(s.name)) },
         analysisResult: { value: result },
         calculatedValues: { value: true },
         sourceUnits: { value: Object.fromEntries(args.series.map(s => [s.column, units[s.column]])) }

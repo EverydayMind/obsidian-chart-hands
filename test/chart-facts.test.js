@@ -70,7 +70,8 @@ test('source and compare scope distinguish displayed, valid and whole population
     assert.deepEqual(facts.series[0].scope, { shown: 10, valid: 10, beforeLimit: 12, common: 12 });
     assert.equal(facts.compare.overall.scope, 'common');
     assert.equal(facts.compare.overall.difference, 12);
-    assert.match(compared.structuredContent.titleDraft, /양 기간 공통 12항목/);
+    assert.match(compared.structuredContent.titleDraft, /전체 12항목 중 10항목 표시/);
+    assert.doesNotMatch(compared.structuredContent.titleDraft, /양 기간 공통/);
 });
 
 test('scatter, bubble and heatmap count only valid pairs, triples and cells', () => {
@@ -138,32 +139,31 @@ test('facts titles prioritize the target series, comparisons, actual highlights 
     assert.deepEqual(plain(facts.series[1].target.lastGap), { value: -3, display: '−3%p' });
     assert.doesNotMatch(title, /80억원/);
     const ref = await provider('부서,value,reference\nA,120,100').callTool('build_chart', analysisChart({ type: 'compare', columns: ['부서', 'value', 'reference'] }, 'ratio'));
-    assert.match(ref.structuredContent.titleDraft, /기준 대비 120\.0%.*공통 1곳/);
+    assert.equal(ref.structuredContent.titleDraft, '기준 대비 120.0%, 차이 +20');
     assert.doesNotMatch(ref.structuredContent.titleDraft, /달성/);
     const highlighted = chartFacts(bar(['A', 'B', 'C', 'D'], [4, 1, 2, 3], { highlight: { bottom: 3 } }), { labelColumn: '지역' });
     assert.deepEqual(highlighted.highlighted, ['B', 'C', 'D']);
-    assert.match(titleDraft(highlighted), /B, C, D 하위 3곳.*실제 강조 3곳\) · 표시 4곳 중 유효 4곳/);
-    assert.match(titleDraft(chartFacts(bar(['A', 'B'], [4, 4]))), /A 4로 가장 큼 · 표시 2항목 중 유효 2항목/);
-    assert.match(titleDraft(chartFacts(bar(['서울', '부산'], [120, 80], { unit: '억원' }))), /서울 120억원으로 가장 큼 · 표시 2항목 중 유효 2항목/);
-    assert.match(titleDraft(chartFacts(bar(['서울', '부산'], [84, 70], { unit: '%' }))), /서울 84%로 가장 큼 · 표시 2항목 중 유효 2항목/);
-    assert.match(titleDraft(chartFacts(bar(['A', 'B'], [3, 1]))), /A 3으로 가장 큼 · 표시 2항목 중 유효 2항목/);
-    assert.match(titleDraft(chartFacts(bar(['A', 'B'], [7, 2]))), /A 7로 가장 큼 · 표시 2항목 중 유효 2항목/);
-    // F7: scope with middot, trend without inner parens, highlight.labels template before value rank
+    assert.equal(titleDraft(highlighted), 'B, C, D 하위 3곳');
+    assert.equal(titleDraft(chartFacts(bar(['A', 'B'], [4, 4]))), 'A 4로 가장 큼');
+    assert.equal(titleDraft(chartFacts(bar(['서울', '부산'], [120, 80], { unit: '억원' }))), '서울 120억원으로 가장 큼');
+    assert.equal(titleDraft(chartFacts(bar(['서울', '부산'], [84, 70], { unit: '%' }))), '서울 84%로 가장 큼');
+    assert.equal(titleDraft(chartFacts(bar(['A', 'B'], [3, 1]))), 'A 3으로 가장 큼');
+    assert.equal(titleDraft(chartFacts(bar(['A', 'B'], [7, 2]))), 'A 7로 가장 큼');
     const targetDraft = titleDraft(chartFacts(bar(['A', 'B', 'C', 'D'], [80, 85, 88, 92], { unit: '%', target: { value: 90 } })));
-    assert.equal(targetDraft, '목표 90% 미달 3/4항목 · 표시 4항목 중 유효 4항목');
+    assert.equal(targetDraft, '목표 90% 미달 3/4항목');
     const trendDraft = titleDraft(chartFacts(bar(['2026-01', '2026-02', '2026-03'], [10, 20, 30]), { labelColumn: '연월' }));
-    assert.equal(trendDraft, '2026-01~2026-03 10→30, 2026-02→2026-03 +10 · 표시 3항목 중 유효 3항목');
+    assert.equal(trendDraft, '2026년 1~3월 10→30(+20)');
     const labelHi = chartFacts(bar(['A', 'B', 'C', 'D'], [1, 2, 3, 4], { highlight: { labels: ['A', 'B', 'C', 'D'] } }));
-    assert.equal(titleDraft(labelHi, 'ko'), '강조: A, B, C · 표시 4항목 중 유효 4항목');
-    assert.equal(titleDraft(labelHi, 'en'), 'Highlighted: A, B, C · 4 items shown, 4 items valid');
+    assert.equal(titleDraft(labelHi, 'ko'), '강조: A, B, C');
+    assert.equal(titleDraft(labelHi, 'en'), 'Highlighted: A, B, C');
     // With several series the draft says which one it describes; one series needs no name.
     const two = (values, name) => [{ values, name }, { values: values.map(v => v * 2), name: '계획' }];
     const months = chartFacts({ type: 'line', labels: ['2026-01', '2026-02', '2026-03'], series: two([10, 20, 30], '실적') }, { labelColumn: '연월' });
-    assert.equal(titleDraft(months), '실적 · 2026-01~2026-03 10→30, 2026-02→2026-03 +10 · 표시 3항목 중 유효 3항목');
+    assert.equal(titleDraft(months), '실적 · 2026년 1~3월 10→30(+20)');
     const names = chartFacts({ type: 'bar', labels: ['A', 'B'], series: two([3, 1], '실적') });
-    assert.equal(titleDraft(names), '실적 · A 3으로 가장 큼 · 표시 2항목 중 유효 2항목');
-    assert.match(titleDraft(names, 'en'), /^실적 · A highest at 3 /);
-    assert.equal(titleDraft(chartFacts({ type: 'bar', labels: ['A', 'B'], series: [{ values: [3, 1], name: '실적' }] })), 'A 3으로 가장 큼 · 표시 2항목 중 유효 2항목');
+    assert.equal(titleDraft(names), '실적 · A 3으로 가장 큼');
+    assert.equal(titleDraft(names, 'en'), '실적 · A highest at 3');
+    assert.equal(titleDraft(chartFacts({ type: 'bar', labels: ['A', 'B'], series: [{ values: [3, 1], name: '실적' }] })), 'A 3으로 가장 큼');
 });
 
 test('title_from applies only an available draft and freezes the normalized title', async () => {

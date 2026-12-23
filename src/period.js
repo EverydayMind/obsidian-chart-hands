@@ -83,3 +83,5 @@ export function periodRangeEnd(text, firstKey) {
     if (/^W\d{1,2}$/i.test(text)) return periodKey(`${year}-${text}`);
     return key;
 }
+
+export const PERIOD_RANGE_SEPARATOR = /\s*(?:[~～〜–—]|\.\.)\s*/;

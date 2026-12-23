@@ -1,12 +1,12 @@
 import * as obsidian from 'obsidian';
-import { parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, defaultAnalysisSeries, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
+import { parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { GUIDE_TOPICS } from './chart-guide.js';
 import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, validateBuildArgs } from './chart-builder.js';
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { joinDatasets, validateJoinSpec } from './join.js';
-import { analysisPresentation, chartFacts, factLines, isTargetReference, titleDraft } from './chart-facts.js';
+import { analysisPresentation, chartDisplay, chartFacts, factLines, isTargetReference, legacyTargetTitle, titleDraft } from './chart-facts.js';
 import { unitCheckLines } from './unit-check.js';
 import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
@@ -1294,14 +1294,16 @@ const comparisonSummary = (traces, locale) => {
         ? `${traces.length}계열 · 비교 ${points}점 · 다른 값 ${differences}개${preview} · 차트에만 ${chartOnly}개 · 자료에만 ${dataOnly}개`
         : `${traces.length} trace(s) · ${points} compared · ${differences} different${preview} · ${chartOnly} chart-only · ${dataOnly} data-only`;
 };
-const factsFromDefinition = (definition, target, rebuild, targetUnit = '') => definition.data.flatMap((trace, index) => {
+// Keeps the parts of the facts that are for the wording only (not enumerable).
+const traceFacts = (index, facts) => Object.defineProperties({ trace: index + 1 }, Object.getOwnPropertyDescriptors(facts));
+const factsFromDefinition = (definition, target, rebuild, targetUnit = '', beforeLimit) => definition.data.flatMap((trace, index) => {
     const type = trace.type === 'bar' && trace.orientation === 'h' ? 'barh' : trace.type ?? 'scatter';
     let [labels, values] = tracePoints(trace);
     if (['histogram', 'box', 'violin'].includes(type)) values = trace.y ?? trace.x;
     if (type === 'indicator') values = [trace.value, ...(Number.isFinite(trace.delta?.reference) ? [trace.delta.reference] : [])];
     if (type === 'heatmap' && Array.isArray(trace.z) && trace.z.length && trace.z.every(row => Array.isArray(row) && row.every(v => v === null || Number.isFinite(v)))) {
         const columns = Array.isArray(trace.x) && trace.x.length === trace.z[0].length ? trace.x : trace.z[0].map((_, i) => i);
-        return [{ trace: index + 1, ...chartFacts({ type, labels: columns, series: trace.z.map((row, i) => ({ values: row, name: trace.y?.[i] })) }) }];
+        return [traceFacts(index, chartFacts({ type, labels: columns, series: trace.z.map((row, i) => ({ values: row, name: trace.y?.[i] })) }))];
     }
     if (trace.z !== undefined || type === 'heatmap') return [];
     if (!Array.isArray(values) || !values.some(Number.isFinite) || !values.every(value => value === null || Number.isFinite(value))) return [];
@@ -1314,12 +1316,37 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '') => de
         if (targetUnit) args.unit = targetUnit;
     }
     const analysis = rebuild?.source.analysis;
+    if (type === 'barh' && (rebuild?.source.sort || analysis && analysis.sort !== 'original')) {
+        args.labels = [...labels].reverse();
+        args.series[0].values = [...values].reverse();
+    }
     const meta = rebuild ? {
-        labelColumn: rebuild.source.labels ?? analysis?.columns?.[0],
+        labelColumn: analysis?.type === 'summary' ? (analysis.columns?.length === 1 ? analysis.by : '')
+            : rebuild.source.labels ?? analysis?.columns?.[0] ?? (points ? undefined : rebuild.source.x),
+        beforeLimit,
         valueSorted: ['compare', 'aggregate', 'summary'].includes(analysis?.type) && !['label', 'original'].includes(analysis.sort)
             || rebuild.source.sort?.column === rebuild.series[index]?.column
     } : undefined;
-    return [{ trace: index + 1, ...chartFacts(args, meta) }];
+    if (args.target && !points && !['indicator', 'histogram', 'box', 'violin'].includes(factType)) {
+        const axis = trace.yaxis ?? 'y';
+        const sameAxis = definition.data.flatMap((other, i) => {
+            if (trace === other || (other.yaxis ?? 'y') !== axis) return [];
+            const [, values] = tracePoints(other);
+            return Array.isArray(values) ? [{ values, quantity: readQuantity(i) }] : [];
+        });
+        function readQuantity(i) {
+            const field = rebuild?.series[i]?.column;
+            if (analysis?.type === 'compare') return ['rate', 'ratio', 'difference', 'share_change', 'base_share', 'target_share'].includes(field)
+                ? field === 'share_change' ? 'difference' : field : 'value';
+            return analysis && field === 'share' ? 'share' : 'value';
+        }
+        args.series[0].quantity = readQuantity(index);
+        args.calculatedValues = ['summary', 'pivot'].includes(analysis?.type);
+        args.averaged = ['mean', 'median'].includes(analysis?.function);
+        const displays = chartDisplay({ ...args, series: [...args.series, ...sameAxis] });
+        return [traceFacts(index, chartFacts(args, { ...meta, displays }))];
+    }
+    return [traceFacts(index, chartFacts(args, meta))];
 });
 const factTitle = draft => {
     if (!draft) return undefined;
@@ -1480,16 +1507,26 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const { rebuild, version } = readRebuild(block.source, normalizeAgentPath, locale);
         const notes = [];
         let editedArgs = args, unit = rebuild?.unit ?? '';
-        let replacement;
+        let replacement, units;
         const current = typeof definition.layout?.title === 'string' ? definition.layout.title : definition.layout?.title?.text;
         if (args.target !== undefined || args.style !== undefined && rebuild?.target) {
-            const axis = rebuild?.type === 'barh' ? 'xaxis' : 'yaxis';
+            const targetTrace = definition.data[rebuild?.target?.series ?? 0];
+            const axis = rebuild?.type === 'barh' ? 'xaxis' : `yaxis${targetTrace?.yaxis === 'y2' ? '2' : ''}`;
             const axisTitle = definition.layout?.[axis]?.title;
             const axisUnit = /\(([^()]+)\)$/.exec(typeof axisTitle === 'string' ? axisTitle : axisTitle?.text)?.[1];
-            const targetText = rebuild?.title_from === 'facts' && /^.*(?:목표 (.+?) (?:대비|미달)|(?:below|vs) target (.+?) ·)/.exec(current);
-            const titleUnit = targetText ? parseCell(targetText[1] ?? targetText[2])?.unit : undefined;
+            const titleUnits = [];
+            if (rebuild?.title_from === 'facts' && typeof current === 'string') {
+                const targetName = /^(?:.*(?:, | · ))?(.+?) (?:대비|미달) | (?:below|vs) (.+?)(?: · |$)/.exec(current);
+                const text = targetName?.[1] ?? targetName?.[2] ?? '';
+                const value = text.replace(/^(?:목표|target) /, '');
+                const cell = parseCell(/\(([^()]*)\)$/.exec(value)?.[1] ?? value);
+                if (cell) titleUnits.push(cell.unit);
+                const gap = / 대비 (.+?)(?: · |$)|, (.+?) vs /.exec(current);
+                const gapCell = gap && parseCell(gap[1] ?? gap[2]);
+                if (gapCell) titleUnits.push(gapCell.unit === '%p' ? '%' : gapCell.unit);
+            }
             const annotations = definition.layout?.annotations;
-            const units = new Set(rebuild?.unit !== undefined ? [rebuild.unit] : [axisUnit ?? titleUnit ?? '', '']);
+            units = new Set(rebuild?.unit !== undefined ? [rebuild.unit] : [axisUnit, ...titleUnits, ''].filter(value => value !== undefined));
             if (rebuild?.unit === undefined && rebuild?.target && Array.isArray(annotations)) {
                 for (const annotation of annotations) {
                     const value = /^(?:목표|Target) (.+)$/.exec(annotation?.text)?.[1];
@@ -1498,7 +1535,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 }
             }
             replacement = findBuiltTarget(definition, rebuild, units);
-            unit = replacement?.unit ?? rebuild?.unit ?? axisUnit ?? titleUnit ?? '';
+            unit = replacement?.unit ?? rebuild?.unit ?? axisUnit ?? titleUnits[0] ?? '';
         }
         if (args.target !== undefined) {
             if (!replacement) notes.push(locale === 'ko' ? '옛 목표선이 남아 있을 수 있습니다.' : 'The old target line may still be present.');
@@ -1508,11 +1545,19 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     : 'The bar emphasis may still follow the previous target. Check the chart.');
             }
             if (args.title === undefined && rebuild?.title_from === 'facts' && rebuild.target && Number.isFinite(args.target?.value)) {
-                const oldFacts = factsFromDefinition(definition, rebuild.target, rebuild, unit).find(fact => fact.trace === (rebuild.target.series ?? 0) + 1);
-                // Charts built before the series was named keep a title without it: recognize both forms.
                 const several = definition.data.length > 1;
-                if (oldFacts && ['ko', 'en'].some(lang => [several, false].some(named => current === factTitle(titleDraft(oldFacts, lang, named))))) {
-                    const nextFacts = factsFromDefinition(definition, args.target, rebuild, unit).find(fact => fact.trace === (args.target.series ?? 0) + 1);
+                const limitText = / · (?:전체 ([\d,]+)(?:항목|곳) 중 [\d,]+(?:항목|곳) 표시|[\d,]+ of ([\d,]+) items shown)(?:, [^·]+)?$/.exec(current);
+                const beforeLimit = limitText ? Number((limitText[1] ?? limitText[2]).replace(/,/g, '')) : undefined;
+                const targetFact = (target, ownUnit) => factsFromDefinition(definition, target, rebuild, ownUnit, beforeLimit)
+                    .find(fact => fact.trace === (target.series ?? 0) + 1);
+                const generatedUnit = [...new Set([unit, ...units])].find(candidate => {
+                    const oldFacts = targetFact(rebuild.target, candidate);
+                    return oldFacts && ['ko', 'en'].some(lang => [several, false].some(named =>
+                        [titleDraft(oldFacts, lang, named), legacyTargetTitle(oldFacts, lang, named)].some(draft => draft && current === factTitle(draft))));
+                });
+                if (generatedUnit !== undefined) {
+                    unit = generatedUnit;
+                    const nextFacts = targetFact(args.target, unit);
                     const title = nextFacts && factTitle(titleDraft(nextFacts, locale, several));
                     if (title) editedArgs = { ...args, title };
                     else notes.push(locale === 'ko' ? '새 목표로 제목을 만들 수 없습니다. 제목을 확인하세요.' : 'Could not generate a title for the new target. Check the title.');
@@ -2000,6 +2045,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         };
         const requestedAnalysis = args.source?.analysis;
         let input;
+        let changes;
         if (requestedAnalysis && (args.type == null || requestedAnalysis.type == null)) {
             input = snapshot ?? await readSource(args.source);
             try {
@@ -2008,9 +2054,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     args.source = { ...args.source, analysis: spec };
                     filled['analysis.type'] = spec.type;
                 }
+                ({ args, changes } = normalizeChartAnalysis(args));
                 if (args.type == null) {
-                    const result = analyze(input.dataset, spec, locale, { path: 'source.analysis', meanForPercent: true });
-                    const defaults = analysisChartDefaults(result, spec);
+                    const analysis = args.source.analysis;
+                    const result = analyze(input.dataset, analysis, locale, { path: 'source.analysis', meanForPercent: true });
+                    const defaults = analysisChartDefaults(result, analysis);
                     if (defaults) args.type = filled.type = defaults.type;
                 }
             } catch (error) {
@@ -2018,7 +2066,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 toolError.resourceMeta = input.resource ?? chartResource(input.path, []);
                 throw toolError;
             }
-        }
+        } else ({ args, changes } = normalizeChartAnalysis(args));
         if (args.type == null) throw missingType();
         const defaultSeries = defaultAnalysisSeries(args);
         if (defaultSeries) args.series = defaultSeries;
@@ -2071,6 +2119,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             recipe = rebuildComment(callerArgs, Boolean(args.analysisResult?.basePeriods));
             unitLines = unitCheckLines(dataset, callerArgs, args, locale);
             normalizedArgs = args.normalizedArgs;
+            changes.push(...(args.argumentChanges ?? []));
             const requestedRank = requestedSource.analysis?.rank_by;
             if (args.analysisResult?.type === 'compare' && requestedRank && requestedRank !== args.analysisResult.rankedBy) {
                 const applied = args.analysisResult.rankedBy;
@@ -2086,7 +2135,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             };
             const labels = args.labels ?? args.series[0].x ?? [];
             const bounds = args.horizontalReversed ? { first: labels.at(-1), last: labels[0] } : { first: labels[0], last: labels.at(-1) };
-            source = { path, ...(dataset.table ? { table: dataset.table } : {}), rows: args.series[0].values.length, labels: labels.length ? bounds : {}, ...(args.sourceUnits ? { units: args.sourceUnits } : {}), ...('sort' in requestedSource ? { sort: requestedSource.sort } : {}), ...('limit' in requestedSource ? { limit: requestedSource.limit } : {}) };
+            source = { path, ...(dataset.table ? { table: dataset.table } : {}), rows: args.series[0].values.length, labels: labels.length ? bounds : {}, ...(args.sourceUnits ? { units: args.sourceUnits } : {}), ...(args.sortOrder ? { sort: requestedSource.sort } : {}), ...('limit' in requestedSource ? { limit: requestedSource.limit } : {}) };
             if (args.analysisResult) {
                 const r = args.analysisResult;
                 source.analysis = { type: r.type, columns: r.columns, ...(r.by !== undefined ? { by: r.by } : {}), function: r.function, ...(r.period ? { period: r.period } : {}), ...(r.filter ? { filter: r.filter } : {}) };
@@ -2097,7 +2146,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
             const details = [`# chart-hands source: ${path}${dataset.table ? ` table ${dataset.table.index}` : ''}`, `rows ${source.rows} of ${dataset.rows.length}`];
             if (!joinInfo && requestedSource.filter?.length) details.push(`filter ${requestedSource.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
-            if (requestedSource.sort) details.push(`sort ${requestedSource.sort.column} ${args.sortOrder}`);
+            if (args.sortOrder) details.push(`sort ${requestedSource.sort.column} ${args.sortOrder}`);
             if (requestedSource.limit !== undefined) details.push(`limit ${requestedSource.limit}`);
             if (source.analysis) { const a = source.analysis; details.push(`analysis ${a.type} ${a.columns.join(' ')}${a.by !== undefined ? ` by ${a.by}` : ''} ${a.function}${a.period ? ` ${a.period.base}→${a.period.target}` : ''}`); }
             if (!joinInfo && matrix && source.analysis.filter?.length) details.push(`filter ${source.analysis.filter.map(f => `${f.column} ${f.op} ${f.value}`).join('; ')}`);
@@ -2184,6 +2233,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         } else if (defaultSeries) fillLine = locale === 'ko' ? 'series를 [{column:"value"}]로 채웠습니다.' : 'Filled series with [{column:"value"}].';
         const appliedArgs = [
             ...(normalizedArgs ?? []),
+            ...changes.map(change => change.entry),
             ...(filled['analysis.type'] ? [`source.analysis.type → ${filled['analysis.type']}`] : []),
             ...(filled.type ? [`type → ${filled.type}`] : [])
         ];
@@ -2201,6 +2251,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             ...notes,
             ...(rankNote ? [rankNote] : []),
             ...(normalizedArgs?.includes('source.x → source.labels') ? [locale === 'ko' ? 'source.x 요청 → source.labels 적용 (범주 열 별칭).' : 'source.x requested → source.labels applied (category column alias).'] : []),
+            ...(changes.length ? [`${locale === 'ko' ? '인자를 이렇게 읽었습니다' : 'Read the arguments as'}: ${changes.map(change => change[locale === 'ko' ? 'ko' : 'en']).join('; ')}.`] : []),
             ...(ignoredArgs.length ? [`${locale === 'ko' ? '쓰이지 않아 무시한 인자' : 'Ignored unused arguments'}: ${ignoredArgs.join(', ')}`] : []),
         ];
         const exportLine = snippet => staticBlock
