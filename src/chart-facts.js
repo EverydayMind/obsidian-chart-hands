@@ -339,7 +339,7 @@ export function analysisPresentation(result, locale) {
     return { display, factLines: factLines(facts, locale) };
 }
 
-function wording(facts, locale) {
+function wording(facts, locale, several = facts.series?.length > 1) {
     const ko = locale === 'ko';
     const countUnit = ko ? facts.place ? '곳' : '항목' : ' items';
     const number = n => `${countText(n)}${countUnit}`;
@@ -352,7 +352,9 @@ function wording(facts, locale) {
     const commonScope = facts.compare?.mode === 'period'
         ? (ko ? `양 기간 공통 ${number(facts.common)}` : `${number(facts.common)} common to both periods`)
         : (ko ? `공통 ${number(facts.common ?? 0)}` : `${number(facts.common ?? 0)} with both values`);
-    return { ko, series, number, scope, commonScope, scoped: (line, common = false) => `${line} · ${common ? commonScope : scope}` };
+    // With several series a title or a fact line describes one of them (the target, else the first): name it as a heatmap names its row.
+    const seriesName = several && series?.name ? `${series.name} · ` : '';
+    return { ko, series, seriesName, number, scope, commonScope, scoped: (line, common = false) => `${line} · ${common ? commonScope : scope}` };
 }
 
 function compareLine(facts, ko) {
@@ -399,10 +401,11 @@ function ro(text) {
     return '로';
 }
 
-export function titleDraft(facts, locale = 'ko') {
-    const { ko, series, number, scoped } = wording(facts, locale);
+// several: the chart has more series than these facts (facts read back from one trace of a chart).
+export function titleDraft(facts, locale = 'ko', several = undefined) {
+    const { ko, series, seriesName, number, scoped } = wording(facts, locale, several);
     const target = targetLine(series, ko, number);
-    if (target) return scoped(target);
+    if (target) return scoped(`${seriesName}${target}`);
     const compare = compareLine(facts, ko);
     if (compare) return scoped(compare, true);
     if (series?.count && facts.highlighted?.length) {
@@ -415,18 +418,18 @@ export function titleDraft(facts, locale = 'ko') {
     }
     if (series?.change?.display) {
         const { first, last, change } = series;
-        return scoped(`${first.label}~${last.label} ${first.display}→${last.display}, ${change.from}→${change.to} ${change.display}`);
+        return scoped(`${seriesName}${first.label}~${last.label} ${first.display}→${last.display}, ${change.from}→${change.to} ${change.display}`);
     }
     const max = series?.max ?? facts.max;
-    if (max && typeof max === 'object') return scoped(ko ? `${max.row ? `${max.row} · ` : ''}${max.label} ${max.display}${ro(max.display)} 가장 큼` : `${max.row ? `${max.row} · ` : ''}${max.label} highest at ${max.display}`);
+    if (max && typeof max === 'object') return scoped(ko ? `${max.row ? `${max.row} · ` : seriesName}${max.label} ${max.display}${ro(max.display)} 가장 큼` : `${max.row ? `${max.row} · ` : seriesName}${max.label} highest at ${max.display}`);
     return undefined;
 }
 
-export function factLines(facts, locale = 'ko') {
-    const { ko, series, number, scoped } = wording(facts, locale);
+export function factLines(facts, locale = 'ko', several = undefined) {
+    const { ko, series, seriesName, number, scoped } = wording(facts, locale, several);
     const lines = [];
     const target = targetLine(series, ko, number);
-    if (target) lines.push(scoped(target));
+    if (target) lines.push(scoped(`${seriesName}${target}`));
     const compare = compareLine(facts, ko);
     if (compare) lines.push(scoped(compare, true));
     if (facts.onlyInBase || facts.onlyInTarget) {
@@ -441,8 +444,6 @@ export function factLines(facts, locale = 'ko') {
         const rank = rankLine(facts, ko, number);
         lines.push(scoped(`${ko ? `실제 강조 ${count}` : `${count} highlighted`}: ${rank ?? facts.highlighted.slice(0, 3).join(', ')}`));
     }
-    // With several series these lines describe one of them (the target, else the first): name it as a heatmap names its row.
-    const seriesName = facts.series?.length > 1 && series?.name ? `${series.name} · ` : '';
     if (series?.change?.display) lines.push(scoped(`${seriesName}${series.change.from}→${series.change.to} ${series.change.display}`));
     for (const [key, label] of [['max', ko ? '최댓값' : 'Maximum'], ['min', ko ? '최솟값' : 'Minimum']]) {
         const item = series?.[key] ?? facts[key];

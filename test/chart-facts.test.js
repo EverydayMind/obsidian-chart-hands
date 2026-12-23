@@ -133,7 +133,8 @@ test('facts titles prioritize the target series, comparisons, actual highlights 
     const built = await p.callTool('build_chart', { type: 'combo', source: { path: 'data.csv', labels: '연월' }, series: [{ column: '집행액' }, { column: '집행률', secondary: true }], target: { value: 95, series: 1 } });
     const { titleDraft: title, factLines: lines, facts } = built.structuredContent;
     assert.match(title, /92%.*95%.*−3%p/);
-    assert.match(lines[0], /92%.*−3%p/);
+    assert.match(title, /^집행률 · /);
+    assert.match(lines[0], /^집행률 · .*92%.*−3%p/);
     assert.deepEqual(plain(facts.series[1].target.lastGap), { value: -3, display: '−3%p' });
     assert.doesNotMatch(title, /80억원/);
     const ref = await provider('부서,value,reference\nA,120,100').callTool('build_chart', analysisChart({ type: 'compare', columns: ['부서', 'value', 'reference'] }, 'ratio'));
@@ -155,6 +156,14 @@ test('facts titles prioritize the target series, comparisons, actual highlights 
     const labelHi = chartFacts(bar(['A', 'B', 'C', 'D'], [1, 2, 3, 4], { highlight: { labels: ['A', 'B', 'C', 'D'] } }));
     assert.equal(titleDraft(labelHi, 'ko'), '강조: A, B, C · 표시 4항목 중 유효 4항목');
     assert.equal(titleDraft(labelHi, 'en'), 'Highlighted: A, B, C · 4 items shown, 4 items valid');
+    // With several series the draft says which one it describes; one series needs no name.
+    const two = (values, name) => [{ values, name }, { values: values.map(v => v * 2), name: '계획' }];
+    const months = chartFacts({ type: 'line', labels: ['2026-01', '2026-02', '2026-03'], series: two([10, 20, 30], '실적') }, { labelColumn: '연월' });
+    assert.equal(titleDraft(months), '실적 · 2026-01~2026-03 10→30, 2026-02→2026-03 +10 · 표시 3항목 중 유효 3항목');
+    const names = chartFacts({ type: 'bar', labels: ['A', 'B'], series: two([3, 1], '실적') });
+    assert.equal(titleDraft(names), '실적 · A 3으로 가장 큼 · 표시 2항목 중 유효 2항목');
+    assert.match(titleDraft(names, 'en'), /^실적 · A highest at 3 /);
+    assert.equal(titleDraft(chartFacts({ type: 'bar', labels: ['A', 'B'], series: [{ values: [3, 1], name: '실적' }] })), 'A 3으로 가장 큼 · 표시 2항목 중 유효 2항목');
 });
 
 test('title_from applies only an available draft and freezes the normalized title', async () => {

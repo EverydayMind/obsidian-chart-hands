@@ -1487,7 +1487,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const axis = rebuild?.type === 'barh' ? 'xaxis' : 'yaxis';
             const axisTitle = definition.layout?.[axis]?.title;
             const axisUnit = /\(([^()]+)\)$/.exec(typeof axisTitle === 'string' ? axisTitle : axisTitle?.text)?.[1];
-            const targetText = rebuild?.title_from === 'facts' && /(?:목표 (.+?) (?:대비|미달)|(?:below|vs) target (.+?) ·)/.exec(current);
+            const targetText = rebuild?.title_from === 'facts' && /^.*(?:목표 (.+?) (?:대비|미달)|(?:below|vs) target (.+?) ·)/.exec(current);
             const titleUnit = targetText ? parseCell(targetText[1] ?? targetText[2])?.unit : undefined;
             const annotations = definition.layout?.annotations;
             const units = new Set(rebuild?.unit !== undefined ? [rebuild.unit] : [axisUnit ?? titleUnit ?? '', '']);
@@ -1505,9 +1505,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (!replacement) notes.push(locale === 'ko' ? '옛 목표선이 남아 있을 수 있습니다.' : 'The old target line may still be present.');
             if (args.title === undefined && rebuild?.title_from === 'facts' && rebuild.target && Number.isFinite(args.target?.value)) {
                 const oldFacts = factsFromDefinition(definition, rebuild.target, rebuild, unit).find(fact => fact.trace === (rebuild.target.series ?? 0) + 1);
-                if (oldFacts && ['ko', 'en'].some(lang => current === factTitle(titleDraft(oldFacts, lang)))) {
+                // Charts built before the series was named keep a title without it: recognize both forms.
+                const several = definition.data.length > 1;
+                if (oldFacts && ['ko', 'en'].some(lang => [several, false].some(named => current === factTitle(titleDraft(oldFacts, lang, named))))) {
                     const nextFacts = factsFromDefinition(definition, args.target, rebuild, unit).find(fact => fact.trace === (args.target.series ?? 0) + 1);
-                    const title = nextFacts && factTitle(titleDraft(nextFacts, locale));
+                    const title = nextFacts && factTitle(titleDraft(nextFacts, locale, several));
                     if (title) editedArgs = { ...args, title };
                     else notes.push(locale === 'ko' ? '새 목표로 제목을 만들 수 없습니다. 제목을 확인하세요.' : 'Could not generate a title for the new target. Check the title.');
                 }
@@ -1547,7 +1549,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 valid: chart.problems.length === 0, problems: chart.problems.length,
                 ...(chart.advice.length ? { advice: chart.advice } : {}),
                 ignoredArgs, replaces: { startLine: block.startLine, endLine: block.endLine },
-                staticBlockMissing: 'unsupported', facts, factLines: facts.flatMap(fact => factLines(fact, locale)),
+                staticBlockMissing: 'unsupported', facts, factLines: facts.flatMap(fact => factLines(fact, locale, definition.data.length > 1)),
                 block: `\`\`\`plotly\n${body}\n\`\`\``
             },
             _meta: chartResource(found.path, rebuild ? sourceEvidence(rebuild.source) : [])

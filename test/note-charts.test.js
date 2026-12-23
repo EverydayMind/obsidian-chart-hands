@@ -289,6 +289,28 @@ test('C6 changing a saved target replaces its exact pair and regenerates only a 
     assert.match(customEdit.layout.title.text, /목표 90%/);
 });
 
+test('a generated title of a chart with several series keeps naming the target series when the target changes', async () => {
+    const paths = { [csv]: '연월,목표 달성률,집행률\n2026-01,91%,80%\n2026-02,92%,85%', [note]: '' };
+    const p = provider(paths, { locale: 'ko' });
+    const built = await p.callTool('build_chart', {
+        type: 'line', source: { path: csv, labels: '연월' }, series: [{ column: '목표 달성률' }, { column: '집행률' }], target: { value: 95 }, title_from: 'facts'
+    });
+    const title = ok(built).titleDraft;
+    assert.match(title, /^목표 달성률 · 2026-02 92%, 목표 95% 대비 −3%p/);
+    const edit = async block => {
+        paths[note] = block;
+        const result = await p.callTool('build_chart', { from_chart: { path: note, chart: 1 }, target: { value: 90 } });
+        return [checkedDefinition(result).layout.title.text, ok(result).factLines];
+    };
+    const expected = title.replace('목표 95% 대비 −3%p', '목표 90% 대비 +2%p');
+    const [text, lines] = await edit(chartBlock(built));
+    assert.equal(text, expected);
+    assert.ok(lines.every(line => /(?:목표 달성률|집행률) · /.test(line)), lines.join('\n'));
+    // A chart made before the series was named: its generated title is still recognized and brought up to date.
+    assert.equal((await edit(chartBlock(built).replaceAll(title, title.replace('목표 달성률 · ', ''))))[0], expected);
+    assert.equal((await edit(chartBlock(built).replaceAll(title, '사람이 고친 제목')))[0], '사람이 고친 제목');
+});
+
 test('H5 compare selects one chart, matches period labels and reports mismatches and both missing directions', async () => {
     const p = provider({
         [note]: [plot({ x: ['skip'], y: [99] }), plot({
