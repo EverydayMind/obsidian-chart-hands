@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.1
+
+- `build_chart` asks once, with the corrected arguments, when the title names a period that the filter left out, when the chart begins before the period in the title, or when a money unit in the title, the caption, a series name or an axis title names another scale than the source column. The same call again builds the chart.
+- `eda_profile` states the first and last period of a period column. The filter description says which periods `prefix` and `gte` select.
+- One-column aggregates are computed as a summary; top-level labels that repeat the source and months listed in `labels` are read as the matching filter; a title for the right-hand axis alone puts the matching series on that axis. The result says how the arguments were read.
+- A copied chart block that cannot be read is answered with the series and the number of values, or with the place where the JSON breaks. An unknown analysis key is answered with the arguments without that key.
+- Blocks without values are reported as empty by `check_chart` and the block image API.
+- A comparison of periods that differ in length says so first.
+- Tool descriptions changed; tool names are unchanged.
+
 ## 0.15.0
 
 - `plotly` and `chart-hands-static` blocks can be drawn to a PNG in memory for other plugins (`Symbol.for('dev.chart-hands.block-image-v1')`: `check` and `render`), without the note being open. Maps, WebGL traces, images and anything that would load a resource are refused with the reason. The static chart API v1 is unchanged.
