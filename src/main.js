@@ -774,7 +774,7 @@ const tools = [
                     filter: { type: 'array', maxItems: FILTER_LIMIT, description: 'Same conditions as eda_analyze; applied before charting, without pagination.', items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: {
                         column: { type: 'string' }, op: { type: 'string', description: filterOpDescription(locale), enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' }
                     } } },
-                    sort: { type: 'object', additionalProperties: false, required: ['column'], properties: { column: { type: 'string', description: 'Numeric or period column.' }, order: { type: 'string', enum: ['desc', 'asc'], description: 'Default desc for numbers, asc for periods.' } } },
+                    sort: { type: 'object', additionalProperties: false, required: ['column'], properties: { column: { type: 'string', description: 'Numeric or period column.' }, order: { type: 'string', enum: ['desc', 'asc'], description: 'Default desc for numbers, asc for periods. desc with limit picks the latest periods and draws them in time order.' } } },
                     limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Maximum rows after filtering and sorting.' }
                 } },
                 labels: { type: 'array', maxItems: 200, items: { type: 'string', maxLength: 100 }, description: 'Category names (x axis; y axis for barh and funnel stages), slice or node names (pie, donut, treemap, sunburst), heatmap columns or radar axes. Not used by scatter, bubble, histogram, box, violin or indicator.' },

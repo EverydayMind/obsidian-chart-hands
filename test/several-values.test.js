@@ -131,3 +131,19 @@ test('the last change of a series comes with its rate, except for values that ar
         ['집행률', [50, 60, 66]], ['전년동월비_%', [5, 6, 7]], ['비중', ['10%', '12%', '15%']], ['점수', [5, 6, 7], { y_title: '달성률(%)' }], ['증감', [5, -2, 7]], ['잔액', [5, 0, 7]], ['Growth rate (annual)', [5, 5, 6]]
     ]) assert.doesNotMatch(await lines(header, values, args), /\([+−]/, header);
 });
+
+test('the latest periods picked with desc and a limit are drawn in time order', async () => {
+    const csv = '주차,정상,관심\n2026-W43,170,30\n2026-W45,180,21\n2026-W44,176,25';
+    const build = async (source, type = 'bar') => {
+        const result = await provider(csv).callTool('build_chart', { type, source: { path: 'a.csv', labels: '주차', ...source }, series: [{ column: '정상' }, { column: '관심' }] });
+        assert.notEqual(result.isError, true, result.content[0].text);
+        return { data: chart(result).data, text: result.content[0].text };
+    };
+    const latest = await build({ sort: { column: '주차', order: 'desc' }, limit: 2 });
+    assert.deepEqual([latest.data[0].x, latest.data[0].y, latest.data[1].y], [['2026-W44', '2026-W45'], [176, 180], [25, 21]]);
+    assert.match(latest.text, /가장 최근 2개를 골라 시간 순으로 그렸습니다/);
+    // An order asked for all rows, by value, or for bars that run downwards is kept.
+    assert.deepEqual((await build({ sort: { column: '주차', order: 'desc' } })).data[0].x, ['2026-W45', '2026-W44', '2026-W43']);
+    assert.deepEqual((await build({ sort: { column: '정상', order: 'desc' }, limit: 2 })).data[0].x, ['2026-W45', '2026-W44']);
+    assert.doesNotMatch((await build({ sort: { column: '주차', order: 'desc' }, limit: 2 }, 'barh')).text, /시간 순으로/);
+});

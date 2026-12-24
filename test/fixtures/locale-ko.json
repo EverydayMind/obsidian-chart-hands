@@ -949,7 +949,7 @@
                         "desc",
                         "asc"
                       ],
-                      "description": "Default desc for numbers, asc for periods."
+                      "description": "Default desc for numbers, asc for periods. desc with limit picks the latest periods and draws them in time order."
                     }
                   }
                 },
@@ -1414,7 +1414,7 @@
       }
     ]
   },
-  "digest": "c16ce28b88f31365305d6cd8d734596e44dd6a5c6e10373bd5e46e06173bdc03",
+  "digest": "17e86462d4310af527d6b7adb45a53551134352c7d88b0cc383f4cf664607685",
   "results": [
     {
       "name": "eda_profile",

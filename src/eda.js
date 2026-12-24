@@ -1535,7 +1535,17 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
             });
         }
     }
-    if (source.limit !== undefined) selected = selected.slice(0, source.limit);
+    if (source.limit !== undefined) {
+        const cut = source.limit < selected.length;
+        selected = selected.slice(0, source.limit);
+        // Newest first with a limit is how the latest periods are picked, not a wish for an axis that runs backwards.
+        if (cut && selected.length > 1 && sortOrder === 'desc' && !valueSorted && !points && source.sort.column === labelColumn && args.type !== 'barh') {
+            selected.reverse();
+            changes.push({ entry: 'source.sort → asc',
+                ko: `가장 최근 ${selected.length}개를 골라 시간 순으로 그렸습니다`,
+                en: `picked the latest ${selected.length} and drew them in time order` });
+        }
+    }
     if (!selected.length || selected.length > 200) fail('source의 결과는 1~200행이어야 합니다. source.filter 또는 source.limit을 고치세요.', 'source must match 1–200 rows. Change source.filter or source.limit.');
     args.series.forEach((entry, i) => {
         if (entry.text !== undefined && entry.text.length !== selected.length) {
