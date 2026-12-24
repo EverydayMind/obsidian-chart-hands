@@ -624,6 +624,8 @@ const agentMeta = (effect, maxResultChars = AGENT_MAX_RESULT_CHARS) => ({
 });
 const edaMeta = () => ({ ...agentMeta('read', DATA_MAX_RESULT_CHARS), 'dev.agentinterop/group': 'data', 'dev.agentinterop/resourceTypes': ['.csv'], 'dev.agentinterop/keywords': EDA_KEYWORDS });
 const GUIDE_TOPIC_NAMES = Object.keys(GUIDE_TOPICS);
+// Both readings side by side: with one of them alone, models took "from 2025" for the year 2025, or the other way round.
+const filterOpDescription = locale => locale === 'ko' ? 'prefix "2025" = 2025년만. gte "2025-01" = 2025년부터 끝까지.' : 'prefix "2025" = 2025 only. gte "2025-01" = from 2025 to the end.';
 const joinSchema = (locale, chart) => ({
     type: 'object', additionalProperties: false, required: ['path', 'on'],
     description: locale === 'ko'
@@ -668,7 +670,7 @@ const tools = [
                 type: { type: 'string', enum: ANALYSIS_TYPES, description: locale === 'ko' ? '생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. compare는 period가 있으면 [그룹, 값], 또는 그룹마다 열이 따로 있으면 그 값 열들을 받고, period가 없으면 [그룹, 값, 기준값]을 받습니다. histogram은 열 하나, correlation은 열 두 개가 필요합니다.' : 'If omitted, uses the only type that accepts these keys and columns. states: [group, period, state]. compare: with period, [group, value], or the value columns when each group is its own column. Without period, [group, value, reference]. histogram needs one column, correlation two.' },
                 columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' } },
                 by: { type: 'string', description: 'summary only. Category column: rank the listed columns by function within each group.' },
-                filter: { type: 'array', description: 'Up to four conditions combined with AND before analysis.', maxItems: 4, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string', description: 'CSV column to compare.' }, op: { type: 'string', description: 'Comparison operator.', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string', description: 'Value to compare against the cell.' } } } },
+                filter: { type: 'array', description: 'Up to four conditions combined with AND before analysis.', maxItems: 4, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string', description: 'CSV column to compare.' }, op: { type: 'string', description: filterOpDescription(locale), enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string', description: 'Value to compare against the cell.' } } } },
                 period: { type: 'object', additionalProperties: false, required: ['column', 'base', 'target'], description: comparePeriodDescription, properties: { column: { type: 'string' }, base: { type: 'string' }, target: { type: 'string' } } },
                 rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'], description: 'For compare, rank by difference or the relative rate or ratio.' },
                 method: { type: 'string', enum: ['pearson'] },
@@ -739,8 +741,8 @@ const tools = [
         name: 'build_chart',
         title: 'Build a Plotly chart block',
         description: (locale === 'ko'
-            ? 'CSV의 값을 그릴 때는 값을 옮겨 적지 말고, source에 path와 labels(범주·기간 열 이름)와 필요한 filter·sort·limit을, series[]에 column을 준다. 예: {"type":"line","source":{"path":"a.csv","labels":"연월","filter":[{"column":"연월","op":"prefix","value":"2026"}]},"series":[{"column":"수출액"}]}. '
-            : 'To plot values from a CSV, do not copy the numbers: put path, labels (the name of the category or period column) and any filter, sort or limit inside source, and column in series[]. Example: {"type":"line","source":{"path":"a.csv","labels":"month","filter":[{"column":"month","op":"prefix","value":"2026"}]},"series":[{"column":"sales"}]}. ')
+            ? 'CSV의 값을 그릴 때는 값을 옮겨 적지 말고, source에 path와 labels(범주·기간 열 이름)와 필요한 filter·sort·limit을, series[]에 column을 준다. 예: {"type":"line","source":{"path":"a.csv","labels":"연월","filter":[{"column":"품목","op":"eq","value":"DRAM"}]},"series":[{"column":"수출액"}]}. '
+            : 'To plot values from a CSV, do not copy the numbers: put path, labels (the name of the category or period column) and any filter, sort or limit inside source, and column in series[]. Example: {"type":"line","source":{"path":"a.csv","labels":"month","filter":[{"column":"item","op":"eq","value":"DRAM"}]},"series":[{"column":"sales"}]}. ')
             + 'Build a plotly block and check it against Plotly\'s schema. Raw sources read 1–200 rows after filtering and sorting. Blanks are gaps. Insert reportSnippet or block with host editing tools; in a note an agent will export to HWPX, insert staticBlock instead (it also renders in notes; create_deck takes it as slides[].chart).',
         inputSchema: {
             type: 'object',
@@ -766,7 +768,7 @@ const tools = [
                     labels: { type: 'string', description: 'Category column, or point names for scatter and bubble.' },
                     x: { type: 'string', description: 'Scatter/bubble x column: source.x; y: series[].column; point names: source.labels. No top-level x. Also an alias for category labels.' },
                     filter: { type: 'array', maxItems: 4, description: 'Same AND conditions as eda_analyze; applied before charting, without pagination.', items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: {
-                        column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' }
+                        column: { type: 'string' }, op: { type: 'string', description: filterOpDescription(locale), enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' }
                     } } },
                     sort: { type: 'object', additionalProperties: false, required: ['column'], properties: { column: { type: 'string', description: 'Numeric or period column.' }, order: { type: 'string', enum: ['desc', 'asc'], description: 'Default desc for numbers, asc for periods.' } } },
                     limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Maximum rows after filtering and sorting.' }

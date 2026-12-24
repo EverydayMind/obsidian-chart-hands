@@ -447,8 +447,8 @@ test('build_chart descriptions stay within 1,024 chars and examples parse as JSO
     for (const locale of ['ko', 'en']) {
         const provider = createProvider({
             'a.csv': locale === 'ko'
-                ? '연월,수출액\n2026-01,10\n2026-02,20'
-                : 'month,sales\n2026-01,10\n2026-02,20'
+                ? '연월,품목,수출액\n2026-01,DRAM,10\n2026-02,DRAM,20\n2026-02,NAND,5'
+                : 'month,item,sales\n2026-01,DRAM,10\n2026-02,DRAM,20\n2026-02,NAND,5'
         }, locale);
         const descriptor = await provider.describe();
         const buildTool = descriptor.tools.find(tool => tool.name === 'build_chart');

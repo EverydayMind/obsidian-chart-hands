@@ -235,7 +235,7 @@
                       },
                       "op": {
                         "type": "string",
-                        "description": "Comparison operator.",
+                        "description": "prefix \"2025\" = 2025년만. gte \"2025-01\" = 2025년부터 끝까지.",
                         "enum": [
                           "eq",
                           "ne",
@@ -608,7 +608,7 @@
       {
         "name": "build_chart",
         "title": "Build a Plotly chart block",
-        "description": "CSV의 값을 그릴 때는 값을 옮겨 적지 말고, source에 path와 labels(범주·기간 열 이름)와 필요한 filter·sort·limit을, series[]에 column을 준다. 예: {\"type\":\"line\",\"source\":{\"path\":\"a.csv\",\"labels\":\"연월\",\"filter\":[{\"column\":\"연월\",\"op\":\"prefix\",\"value\":\"2026\"}]},\"series\":[{\"column\":\"수출액\"}]}. Build a plotly block and check it against Plotly's schema. Raw sources read 1–200 rows after filtering and sorting. Blanks are gaps. Insert reportSnippet or block with host editing tools; in a note an agent will export to HWPX, insert staticBlock instead (it also renders in notes; create_deck takes it as slides[].chart).",
+        "description": "CSV의 값을 그릴 때는 값을 옮겨 적지 말고, source에 path와 labels(범주·기간 열 이름)와 필요한 filter·sort·limit을, series[]에 column을 준다. 예: {\"type\":\"line\",\"source\":{\"path\":\"a.csv\",\"labels\":\"연월\",\"filter\":[{\"column\":\"품목\",\"op\":\"eq\",\"value\":\"DRAM\"}]},\"series\":[{\"column\":\"수출액\"}]}. Build a plotly block and check it against Plotly's schema. Raw sources read 1–200 rows after filtering and sorting. Blanks are gaps. Insert reportSnippet or block with host editing tools; in a note an agent will export to HWPX, insert staticBlock instead (it also renders in notes; create_deck takes it as slides[].chart).",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
@@ -914,6 +914,7 @@
                       },
                       "op": {
                         "type": "string",
+                        "description": "prefix \"2025\" = 2025년만. gte \"2025-01\" = 2025년부터 끝까지.",
                         "enum": [
                           "eq",
                           "ne",
@@ -1413,7 +1414,7 @@
       }
     ]
   },
-  "digest": "f88286069459f08797419e360a48c1fd0623c69cee1c0f2d23e3b3299f5c5c2f",
+  "digest": "fe72ea849deefa1a2fe0718ceffe5ed77d4e1ae7f46f565f95862ab2765e1df1",
   "results": [
     {
       "name": "eda_profile",
