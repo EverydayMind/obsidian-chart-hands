@@ -48,7 +48,8 @@ test('expanded Korean golden matches HEAD and current runtime without normalizat
     const capture = await captureExtended(buildPlugin(), 'ko');
     const previous = JSON.parse(head);
     assert.deepEqual(bytes(capture.descriptor), bytes(previous.descriptor), 'agent descriptor');
-    assert.deepEqual(bytes(capture.calls), bytes(previous.calls), 'agent results');
+    const unchangedCalls = calls => calls.filter(call => !(call.name === 'eda_profile' && ['file.pdf', 'file.xlsx'].includes(call.args.path)));
+    assert.deepEqual(bytes(unchangedCalls(capture.calls)), bytes(unchangedCalls(previous.calls)), 'other agent results');
     assert.deepEqual(bytes(capture.ui.slice(0, previous.ui.length)), bytes(previous.ui), 'existing UI');
     const current = bytes(capture);
     if (process.env.UPDATE_LOCALE_GOLDEN === '1') fs.writeFileSync(golden, current);

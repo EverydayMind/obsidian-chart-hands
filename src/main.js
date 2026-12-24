@@ -1410,7 +1410,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const ext = file.extension.toLowerCase();
         try {
             if (ext === 'base') throw new AgentToolError('UNSUPPORTED_FORMAT', locale === 'ko' ? 'Bases 파일(.base)은 Chart Hands가 읽는 자료가 아닙니다. 호스트의 render_base로 Base를 렌더링하고(그룹 합계는 summaries로), 그 수를 labels와 series 값으로 넘기세요.' : "Bases files (.base) are not a data source for Chart Hands. Render the Base with the host's render_base (with summaries for group totals), then pass the numbers as labels and series values.", false);
-            if (!['csv', 'md'].includes(ext)) throw new AgentToolError('UNSUPPORTED_FORMAT', (locale === 'ko' ? 'CSV 파일(.csv) 또는 표가 있는 Markdown 노트(.md)만 분석할 수 있습니다.' : 'Only CSV files (.csv) or Markdown notes (.md) containing tables can be analyzed.') + candidateText(csvCandidates(path, true)), true);
+            if (['xlsx', 'xlsm', 'xls', 'ods'].includes(ext)) throw new AgentToolError('UNSUPPORTED_FORMAT', locale === 'ko' ? `엑셀 파일(.${ext})은 Chart Hands가 읽는 자료가 아닙니다. 엑셀을 읽는 도구로 필요한 시트의 값을 읽거나 집계한 뒤, 그 수를 build_chart의 labels와 series 값으로 넘기세요.` : `Excel files (.${ext}) are not a data source for Chart Hands. Read or aggregate the sheet you need with a tool that reads workbooks, then pass the numbers to build_chart as labels and series values.`, false);
+            if (!['csv', 'md'].includes(ext)) {
+                const candidates = csvCandidates(path, true);
+                throw new AgentToolError('UNSUPPORTED_FORMAT', (locale === 'ko' ? 'CSV 파일(.csv) 또는 표가 있는 Markdown 노트(.md)만 분석할 수 있습니다.' : 'Only CSV files (.csv) or Markdown notes (.md) containing tables can be analyzed.') + (locale === 'ko' ? ` 이 폴더의 CSV(같은 자료일 때만 쓰세요): ${candidates.length ? candidates.join(', ') : '(없음)'}.` : ` CSV files in this folder (use one only if it holds the same data): ${candidates.length ? candidates.join(', ') : '(none)'}.`), true);
+            }
             if (ext === 'csv' && table !== undefined && table !== 1) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'table은 Markdown 노트(.md)에만 씁니다.' : 'table is only for Markdown notes (.md).', true);
             if (file.stat && file.stat.size > 5 * 1024 * 1024) throw new AgentToolError('INVALID_ARGUMENT', ext === 'csv' ? 'CSV must be at most 5 MiB.' : 'Markdown must be at most 5 MiB.', true);
             const text = await plugin.app.vault.cachedRead(file);

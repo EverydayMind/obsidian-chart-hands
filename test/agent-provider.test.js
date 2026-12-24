@@ -35,7 +35,8 @@ const provide = (markdown, locale) => createAgentProvider({
         vault: {
             getAbstractFileByPath: (file) => file === 'notes/chart.md' ? { path: file, extension: 'md' }
                 : file === 'doc.pdf' ? { path: file, extension: 'pdf' }
-                : file === 'data.base' ? { path: file, extension: 'base' } : null,
+                : file === 'data.base' ? { path: file, extension: 'base' }
+                : /^data\.(xlsx|xlsm|xls|ods)$/.test(file) ? { path: file, extension: file.split('.').pop() } : null,
             cachedRead: async () => markdown
         }
     },
@@ -81,9 +82,16 @@ test('data source paths reject Bases with guidance across all entry points', asy
         }
         const pdf = await provider.callTool('eda_profile', { path: 'doc.pdf' });
         assert.equal(text(pdf), locale === 'ko'
-            ? 'CSV 파일(.csv) 또는 표가 있는 Markdown 노트(.md)만 분석할 수 있습니다. CSV 후보: (없음). 후보의 path로 다시 호출하세요.'
-            : 'Only CSV files (.csv) or Markdown notes (.md) containing tables can be analyzed. CSV candidates: (none). Call again with a candidate path.');
+            ? 'CSV 파일(.csv) 또는 표가 있는 Markdown 노트(.md)만 분석할 수 있습니다. 이 폴더의 CSV(같은 자료일 때만 쓰세요): (없음).'
+            : 'Only CSV files (.csv) or Markdown notes (.md) containing tables can be analyzed. CSV files in this folder (use one only if it holds the same data): (none).');
         assert.deepEqual(pdf.structuredContent, { code: 'UNSUPPORTED_FORMAT', retryable: true });
+        for (const ext of ['xlsx', 'xlsm', 'xls', 'ods']) {
+            const result = await provider.callTool('suggest_chart', { path: `data.${ext}` });
+            assert.equal(text(result), locale === 'ko'
+                ? `엑셀 파일(.${ext})은 Chart Hands가 읽는 자료가 아닙니다. 엑셀을 읽는 도구로 필요한 시트의 값을 읽거나 집계한 뒤, 그 수를 build_chart의 labels와 series 값으로 넘기세요.`
+                : `Excel files (.${ext}) are not a data source for Chart Hands. Read or aggregate the sheet you need with a tool that reads workbooks, then pass the numbers to build_chart as labels and series values.`);
+            assert.deepEqual(result.structuredContent, { code: 'UNSUPPORTED_FORMAT', retryable: false });
+        }
     }
 });
 

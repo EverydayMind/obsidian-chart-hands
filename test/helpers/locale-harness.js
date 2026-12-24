@@ -112,7 +112,7 @@ const fixtureFiles = {
     'nopairs.csv': 'x,y\n1,\n,2',
     'facts.csv': 'group,value,year\nA,$1,2025\nA,$2,2026\nB,$3,2025\nC,$4,2026\nC,n/a,2026',
     'note.md': '```plotly\n{"data":[{"y":[1,2]}]}\n```',
-    'empty.md': '', 'file.pdf': 'synthetic',
+    'empty.md': '', 'file.pdf': 'synthetic', 'file.xlsx': 'synthetic',
     'large.csv': 'name,value\n' + Array.from({ length: 100 }, (_, i) => `${'a'.repeat(25)}${i},${i}`).join('\n'),
     'table.md': '| amount | label |\n|---|---|\n' + ['합계', '총계', '소계', '계', '합', '총합', 'total', 'subtotal', 'grand total', 'sum'].map((v, i) => `| ${i % 2 ? '1원' : '2명'} | ${v} |`).join('\n'),
     'invalid.md': '| x | x |\n|---|---|',
@@ -197,7 +197,7 @@ async function captureExtended(code, locale) {
         const result = await p.callTool(name, args, ctx);
         calls.push({ name, args, result });
     };
-    for (const args of [{ path: 'data.csv' }, { path: 'empty.csv' }, { path: 'bad.csv' }, { path: 'missing.csv' }, { path: 'file.pdf' }, { path: 'data.csv', from: 20 }]) await call('eda_profile', args);
+    for (const args of [{ path: 'data.csv' }, { path: 'empty.csv' }, { path: 'bad.csv' }, { path: 'missing.csv' }, { path: 'file.pdf' }, { path: 'file.xlsx' }, { path: 'data.csv', from: 20 }]) await call('eda_profile', args);
     for (const args of [{ path: 'table.md' }, { path: 'table.md', table: 2 }, { path: 'empty.md' }, { path: 'invalid.md' }, { path: 'many.md' }, { path: 'long.md' }, { path: 'data.csv', table: 2 }]) await call('eda_profile', args);
     await call('eda_analyze', { path: 'table.md', analysis: { type: 'rows', columns: ['label'] } });
     for (const analysis of [
