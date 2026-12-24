@@ -36,6 +36,8 @@ export function formatConditions(filter, locale = 'ko') {
         const high = list.find(condition => condition.op === 'lte');
         if (low && high) ranges.set(column, { low: low.value, high: high.value, emitted: false });
     }
+    const picked = new Map();
+    for (const { column, op, value } of filter) if (op === 'eq') picked.set(column, [...(picked.get(column) ?? []), value]);
     const parts = [];
     for (const { column, op, value } of filter) {
         if (RANGE_OPS.has(op) && ranges.has(column)) {
@@ -48,7 +50,9 @@ export function formatConditions(filter, locale = 'ko') {
         }
         switch (op) {
         case 'eq':
-            parts.push(`${column} ${value}`);
+            // Several eq on one column pick any of the values: name them together, once.
+            if (picked.has(column)) parts.push(`${column} ${picked.get(column).join(ko ? '·' : ', ')}`);
+            picked.delete(column);
             break;
         case 'ne':
             parts.push(ko ? `${column} ${value} 제외` : `${column} not ${value}`);

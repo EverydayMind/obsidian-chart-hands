@@ -40,7 +40,7 @@ test('months with a gap, unknown months and months a condition left out are stil
     for (const [labels, source] of [
         [[...months.slice(0, 3), ...months.slice(5)]], [[months[4]]], [['2027-01', '2027-02']], [[...months.slice(12), '2026-11']],
         [months.slice(12), { filter: [{ column: '연월', op: 'prefix', value: '2025' }] }], [months.slice(12), { limit: 5 }],
-        [months.slice(12), { filter: Array(4).fill({ column: '연월', op: 'gte', value: '2024-01' }) }]
+        [months.slice(12), { filter: Array(8).fill({ column: '연월', op: 'gte', value: '2024-01' }) }]
     ]) {
         const result = await call(labels, source);
         assert.equal(result.isError, true, JSON.stringify([labels.length, source]));

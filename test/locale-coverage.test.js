@@ -130,6 +130,18 @@ test('every authored Korean source literal is exercised by the Korean output fix
         await call('build_chart', { type: 'bar', source: { path: sourcePath, analysis }, series: [{ column: analysis.period ? 'rate' : 'ratio' }] });
     }
     await call('build_chart', { type: 'bar', source: { path: 'plan.csv', labels: 'group', analysis: { type: 'aggregate', columns: ['value'], function: 'sum' } } });
+    files['long.csv'] = `월,품목,값\n${['2026-01', '2026-02', '2026-03'].flatMap(month => ['가', '나', '다'].map((item, i) => `${month},${item}품,${i + 1}`)).join('\n')}`;
+    files['many.csv'] = `월,지역,금액\n${['2026-01', '2026-02', '2026-03'].flatMap(month => Array.from({ length: 13 }, (_, i) => `${month},R${i},${i + 1}원`)).join('\n')}`;
+    const several = ['가품', '나품'].map(value => ({ column: '품목', op: 'eq', value }));
+    await call('eda_analyze', { path: 'long.csv', analysis: { type: 'pivot', columns: ['월', '품목', '값'], function: 'mean', sort: 'original', filter: several } });
+    await call('eda_analyze', { path: 'long.csv', analysis: { type: 'compare', columns: ['품목', '값'], period: { column: '월', base: '2026-01', target: '2026-02' }, sort: 'label', rank_by: 'rate' } });
+    await call('suggest_chart', { path: 'long.csv', request: '값 추이' });
+    await call('suggest_chart', { path: 'long.csv', request: '품목별 값 추이' });
+    await call('suggest_chart', { path: 'many.csv', request: '지역별 금액 추이' });
+    const nine = Array.from({ length: 9 }, (_, i) => ({ column: '값', op: 'ne', value: String(50 + i) }));
+    await call('build_chart', { type: 'bar', source: { path: 'long.csv', filter: nine.slice(6), analysis: { type: 'aggregate', columns: ['품목', '값'], filter: nine.slice(0, 6) } }, series: [{ column: 'value' }] });
+    collect(await call('suggest_chart', { path: 'inferred.csv', request: '2026-01~2026-01', filter: Array(8).fill({ column: 'value', op: 'gte', value: '20' }) }));
+    try { (await import('../src/eda.js')).selectRows({ headers: ['값'], rows: [] }, nine.map(condition => ({ ...condition })), 'ko', 'join.filter'); } catch (error) { collect(error.message); }
     files['kinds.csv'] = ['period,value,group', '2025,1,A', '2026-10,2,A', '2026-W05,1,A', '2026-03-02,1,A', ...['2024-01', '2024-02', '2023-01'].map(month => `${month},1,A`)].join('\n');
     for (const [base, target] of [['2025', '2026-10'], ['2026-W05', '2026-03-02'], ['2024-01~2024-02', '2023-01']]) {
         await call('eda_analyze', { path: 'kinds.csv', analysis: { type: 'compare', columns: ['value'], period: { column: 'period', base, target } } });

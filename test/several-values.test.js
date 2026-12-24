@@ -1,0 +1,133 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { analyze, parseDataset, selectRows } from '../src/eda.js';
+import { suggestChart } from '../src/suggest.js';
+import { formatConditions } from '../src/source-line.js';
+import { readRebuild } from '../src/note-charts.js';
+
+const require = createRequire(import.meta.url);
+const { chartBlock } = require('./helpers/chart-block');
+const { loadHarness } = require('./helpers/locale-harness');
+const code = require('./helpers/build-plugin')();
+const plain = value => JSON.parse(JSON.stringify(value));
+const provider = (csv, locale = 'ko') => loadHarness(code, locale).exports.createAgentProvider({
+    manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' },
+    app: { vault: { getAbstractFileByPath: path => ({ path, extension: 'csv' }), cachedRead: async () => csv } }
+}, locale, { now: () => new Date(2026, 11, 25) });
+const chart = result => JSON.parse(chartBlock(plain(result)).split('\n').slice(1, -1).filter(line => !line.startsWith('#')).join('\n'));
+
+const items = ['구리', '리튬', '니켈'];
+const stock = ['연월,품목,재고일수', ...['2026-01', '2026-02', '2026-03'].flatMap((month, m) => items.map((item, i) => `${month},${item},${(i + 1) * 10 + m}`))].join('\n');
+const eq = (...values) => values.map(value => ({ column: '품목', op: 'eq', value }));
+
+test('several eq on one column select rows with any of those values, and other conditions still narrow them', () => {
+    const ds = parseDataset(stock);
+    const pick = filter => selectRows(ds, filter, 'ko').map(({ row }) => `${row[0]} ${row[1]}`);
+    assert.equal(pick(eq('구리', '리튬')).length, 6);
+    assert.deepEqual(pick([...eq('구리', '니켈'), { column: '연월', op: 'gte', value: '2026-03' }]), ['2026-03 구리', '2026-03 니켈']);
+    assert.deepEqual(pick([...eq('구리'), { column: '연월', op: 'eq', value: '2026-02' }]), ['2026-02 구리']);
+    assert.deepEqual(pick([...eq('구리', '리튬'), { column: '품목', op: 'ne', value: '구리' }, { column: '연월', op: 'eq', value: '2026-01' }]), ['2026-01 리튬']);
+    assert.throws(() => selectRows(ds, Array(9).fill(eq('구리')[0]), 'ko'), /at most 8 conditions/);
+    assert.equal(formatConditions([...eq('구리', '리튬'), { column: '연월', op: 'gte', value: '2026-02' }], 'ko'), '품목 구리·리튬, 연월 2026-02 이상');
+    assert.equal(formatConditions(eq('구리'), 'en'), '품목 구리');
+});
+
+test('a pivot of two items of a long table is analyzed and charted from one filter', async () => {
+    const analysis = { type: 'pivot', columns: ['연월', '품목', '재고일수'], function: 'mean', sort: 'original', filter: eq('구리', '니켈') };
+    for (const locale of ['ko', 'en']) {
+        const p = provider(stock, locale);
+        const analyzed = await p.callTool('eda_analyze', { path: 'stock.csv', analysis });
+        assert.notEqual(analyzed.isError, true, analyzed.content[0].text);
+        assert.match(analyzed.content[0].text, locale === 'ko' ? /같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: 품목 구리·니켈\./ : /Several eq on one column select rows with any of those values: 품목 구리, 니켈\./);
+        assert.deepEqual(plain(analyzed.structuredContent.chart.series), [{ name: '구리', values: [10, 11, 12] }, { name: '니켈', values: [30, 31, 32] }]);
+        assert.ok(analyzed.structuredContent.notes.some(note => note.includes('sort')));
+        const { sort: _sort, ...rest } = analysis;
+        const built = await p.callTool('build_chart', { type: 'line', source: { path: 'stock.csv', analysis: rest }, series: [{ column: 'value' }], style: 'report' });
+        assert.notEqual(built.isError, true, built.content[0].text);
+        assert.deepEqual(chart(built).data.map(trace => trace.name), ['구리', '니켈']);
+    }
+});
+
+test('suggest_chart keeps the items of a long table apart when the request names them', () => {
+    const ds = parseDataset(stock);
+    const first = (request, args = {}) => suggestChart(ds, { path: 'stock.csv', request, ...args }, 'ko').candidates[0];
+    const named = first('구리와 니켈 재고일수 추이를 한 그래프로');
+    assert.equal(named.type, 'line');
+    assert.deepEqual(named.build.source.analysis, { type: 'pivot', columns: ['연월', '품목', '재고일수'], function: 'mean', filter: eq('구리', '니켈') });
+    assert.deepEqual(named.build.series, [{ column: 'value' }]);
+    const each = first('품목별 재고일수 추이');
+    assert.deepEqual(each.build.source.analysis, { type: 'pivot', columns: ['연월', '품목', '재고일수'], function: 'mean' });
+    // Naming every item is no selection, but they are still kept apart.
+    const all = first('구리와 리튬과 니켈 재고일수 추이').build.source.analysis;
+    assert.deepEqual([all.type, all.filter], ['pivot', undefined]);
+    assert.deepEqual(first('구리와 리튬의 품목별 재고일수 추이').build.source.analysis.filter, eq('구리', '리튬'));
+    // Items to highlight are not a selection.
+    const bars = first('구리와 리튬을 강조한 품목별 재고일수 막대');
+    assert.equal((bars.build.source.filter ?? bars.build.source.analysis?.filter), undefined);
+    // Values that do not all fit under the limit are left out together.
+    const seven = Array.from({ length: 7 }, (_, i) => ({ column: '재고일수', op: 'ne', value: String(90 + i) }));
+    const full = suggestChart(ds, { path: 'stock.csv', request: '구리와 니켈 재고일수 추이', filter: seven }, 'ko');
+    assert.deepEqual(full.inferredFilter, { applied: [], dropped: eq('구리', '니켈').map(condition => ({ condition, reason: 'limit' })) });
+    // One line over all items is still offered when nothing names them, and says what it averages.
+    const whole = first('재고일수 추이');
+    assert.equal(whole.build.source.analysis.type, 'aggregate');
+    assert.ok(whole.cautions.some(text => text.includes('여러 품목(모두 3개)의 값을 평균한 선') && text.includes('"type":"pivot"')), whole.cautions.join('\n'));
+    assert.deepEqual(first('구리 재고일수 추이').build.source.filter, eq('구리'));
+});
+
+test('suggest_chart says that a line adds up items when there are too many of them to draw apart', () => {
+    const many = ['연월,지역,수출액', ...['2026-01', '2026-02', '2026-03'].flatMap(month => Array.from({ length: 13 }, (_, i) => `${month},R${i},${i + 1}원`))].join('\n');
+    for (const locale of ['ko', 'en']) {
+        const [candidate] = suggestChart(parseDataset(many), { path: 'many.csv', request: '지역별 수출액 추이' }, locale).candidates;
+        assert.equal(candidate.build.source.analysis.type, 'aggregate');
+        assert.ok(candidate.cautions.some(text => locale === 'ko' ? text.includes('여러 지역(모두 13개)의 값을 더한 선') : text.includes('adds up the rows of different 지역 values (13 in all)')), candidate.cautions.join('\n'));
+    }
+});
+
+const stages = '주차,정상,관심,주의,심각\nW1,176,25,9,0\nW2,180,21,9,0';
+const spec = { type: 'compare', columns: ['정상', '관심', '주의', '심각'], period: { column: '주차', base: 'W1', target: 'W2' } };
+
+test('bars of both sides keep the listed columns in order; a ranking is made when it is asked for', async () => {
+    const p = provider(stages);
+    const build = async (series, extra = {}, type = 'bar') => {
+        const result = await p.callTool('build_chart', { type, source: { path: 'stages.csv', analysis: { ...spec, ...extra } }, series: series.map(column => ({ column })) });
+        assert.notEqual(result.isError, true, result.content[0].text);
+        return chart(result).data[0].x;
+    };
+    assert.deepEqual(await build(['base', 'target']), ['정상', '관심', '주의', '심각']);
+    assert.deepEqual(await build(['base', 'target'], { sort: 'original', rank_by: 'difference' }), ['정상', '관심', '주의', '심각']);
+    assert.equal((await build(['base', 'target'], { rank_by: 'difference' })).at(-1), '관심');
+    assert.equal((await build(['difference'])).at(-1), '관심');
+    const { notes, rankedBy } = analyze(parseDataset(stages), { ...spec, sort: 'original', rank_by: 'rate' }, 'ko');
+    assert.ok(notes.some(note => note.includes('rank_by는 쓰지 않았습니다')));
+    assert.equal(rankedBy, 'difference');
+});
+
+test('a chart stored in a note keeps the order it was made with', () => {
+    const recipe = (analysis, columns = ['base', 'target']) => `# chart-hands build v2: ${JSON.stringify({ type: 'bar', source: { path: 'stages.csv', analysis }, series: columns.map(column => ({ column })) })}\ndata: []`;
+    const read = (...args) => readRebuild(recipe(...args), path => path, 'ko').rebuild.source.analysis;
+    assert.equal(read(spec).sort, 'desc');
+    assert.equal(read({ ...spec, sort: 'original' }).sort, 'original');
+    assert.equal(read({ ...spec, rank_by: 'rate' }).sort, undefined);
+    assert.equal(read(spec, ['difference']).sort, undefined);
+});
+
+test('a new chart in the listed order says so in its recipe', async () => {
+    const result = await provider(stages).callTool('build_chart', { type: 'bar', source: { path: 'stages.csv', analysis: spec }, series: [{ column: 'base' }, { column: 'target' }] });
+    assert.equal(readRebuild(chartBlock(plain(result)).split('\n').slice(1, -1).join('\n'), path => path, 'ko').rebuild.source.analysis.sort, 'original');
+});
+
+test('the last change of a series comes with its rate, except for values that are rates themselves', async () => {
+    const lines = async (header, values, args = {}) => {
+        const csv = `연월,${header}\n${values.map((value, i) => `2026-0${i + 1},${value}`).join('\n')}`;
+        const result = await provider(csv).callTool('build_chart', { type: 'line', source: { path: 'a.csv', labels: '연월' }, series: [{ column: header }], ...args });
+        assert.notEqual(result.isError, true, result.content[0].text);
+        return result.structuredContent.factLines[0];
+    };
+    assert.match(await lines('수출_억달러', [150, 160.7, 172.4]), /^2026-02→2026-03 \+11\.7 \(\+7\.3%\)/);
+    assert.match(await lines('재고일수', [50, 40, 30]), /−10 \(−25(\.0)?%\)/);
+    for (const [header, values, args] of [
+        ['집행률', [50, 60, 66]], ['전년동월비_%', [5, 6, 7]], ['비중', ['10%', '12%', '15%']], ['점수', [5, 6, 7], { y_title: '달성률(%)' }], ['증감', [5, -2, 7]], ['잔액', [5, 0, 7]], ['Growth rate (annual)', [5, 5, 6]]
+    ]) assert.doesNotMatch(await lines(header, values, args), /\([+−]/, header);
+});

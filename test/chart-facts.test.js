@@ -109,7 +109,7 @@ test('period facts require chronological keys and count interior and trailing nu
         assert.equal(Boolean(facts.change), ordered, header);
         if (values.includes(null) && ordered) {
             assert.deepEqual(facts.last, { label: '202603', value: 30, display: '30' });
-            assert.deepEqual(facts.change, { from: '202601', to: '202603', value: 20, display: '+20', skippedNulls: 2, skippedNullsDisplay: '2' });
+            assert.deepEqual(facts.change, { from: '202601', to: '202603', value: 20, display: '+20', rate: 2, rateDisplay: '+200%', skippedNulls: 2, skippedNullsDisplay: '2' });
         }
     }
     const sorted = await provider('month,value\n2026-01,1\n2026-02,2').callTool('build_chart', raw('month', { sort: { column: 'value', order: 'asc' } }));

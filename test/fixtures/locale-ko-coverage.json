@@ -148,7 +148,7 @@
                 },
                 "filter": {
                   "type": "array",
-                  "maxItems": 4,
+                  "maxItems": 8,
                   "description": "붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.",
                   "items": {
                     "type": "object",
@@ -218,8 +218,8 @@
                 },
                 "filter": {
                   "type": "array",
-                  "description": "Up to four conditions combined with AND before analysis.",
-                  "maxItems": 4,
+                  "description": "Conditions combined with AND before analysis. Several eq on one column select rows with any of those values.",
+                  "maxItems": 8,
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -282,7 +282,7 @@
                     "rate",
                     "ratio"
                   ],
-                  "description": "For compare, rank by difference or the relative rate or ratio."
+                  "description": "For compare, rank by difference or the relative rate or ratio. Leave it out with sort label or original."
                 },
                 "method": {
                   "type": "string",
@@ -316,7 +316,7 @@
                     "label",
                     "original"
                   ],
-                  "description": "aggregate: desc (default), asc, label, original; rows: asc (default) or desc with sort_by."
+                  "description": "aggregate and compare: desc (default), asc, label, original (keeps the given order, e.g. stages); rows: asc (default) or desc with sort_by."
                 },
                 "sort_by": {
                   "type": "string",
@@ -731,7 +731,7 @@
                     },
                     "filter": {
                       "type": "array",
-                      "maxItems": 4,
+                      "maxItems": 8,
                       "description": "붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.",
                       "items": {
                         "type": "object",
@@ -798,7 +798,7 @@
                     },
                     "filter": {
                       "type": "array",
-                      "maxItems": 4,
+                      "maxItems": 8,
                       "items": {
                         "type": "object",
                         "additionalProperties": false,
@@ -898,8 +898,8 @@
                 },
                 "filter": {
                   "type": "array",
-                  "maxItems": 4,
-                  "description": "Same AND conditions as eda_analyze; applied before charting, without pagination.",
+                  "maxItems": 8,
+                  "description": "Same conditions as eda_analyze; applied before charting, without pagination.",
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -1276,8 +1276,8 @@
             },
             "filter": {
               "type": "array",
-              "maxItems": 4,
-              "description": "Up to four AND conditions applied before classification and charting.",
+              "maxItems": 8,
+              "description": "Same conditions as eda_analyze, applied before classification and charting.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -2411,21 +2411,126 @@
         }
       },
       "result": {
-        "isError": true,
         "content": [
           {
             "type": "text",
-            "text": "label 또는 original 정렬에는 rank_by를 쓰지 마세요. 예: {\"sort\":\"label\"}"
+            "text": "CSV data.csv: compare 분석, 전체 2행 중 2행을 선택했습니다.\n이 결과를 차트로 그리려면 chartArgs를 그대로 build_chart에 주세요."
           }
         ],
         "structuredContent": {
-          "code": "INVALID_ARGUMENT",
-          "retryable": true
+          "type": "compare",
+          "mode": "reference",
+          "columns": [
+            "month",
+            "value",
+            "other"
+          ],
+          "function": "sum",
+          "sort": "label",
+          "rankedBy": "difference",
+          "groups": [
+            {
+              "group": "2025-01",
+              "value": 2,
+              "reference": 3,
+              "difference": -1,
+              "ratio": 0.666666666666667
+            },
+            {
+              "group": "2025-02",
+              "value": 4,
+              "reference": 6,
+              "difference": -2,
+              "ratio": 0.666666666666667
+            }
+          ],
+          "groupCount": 2,
+          "truncated": false,
+          "overall": {
+            "value": 6,
+            "reference": 9,
+            "difference": -3,
+            "ratio": 0.666666666666667,
+            "method": "sum of common groups"
+          },
+          "excludedRows": 0,
+          "missingGroupRows": 0,
+          "chart": {
+            "labels": [
+              "2025-01",
+              "2025-02"
+            ],
+            "value": [
+              2,
+              4
+            ],
+            "reference": [
+              3,
+              6
+            ],
+            "difference": [
+              -1,
+              -2
+            ],
+            "ratio": [
+              0.666666666666667,
+              0.666666666666667
+            ]
+          },
+          "notes": [
+            "sort label이 순서를 정하므로 rank_by는 쓰지 않았습니다."
+          ],
+          "totalRows": 2,
+          "display": {
+            "value": [
+              "2",
+              "4"
+            ],
+            "reference": [
+              "3",
+              "6"
+            ],
+            "difference": [
+              "−1",
+              "−2"
+            ],
+            "ratio": [
+              "66.7%",
+              "66.7%"
+            ]
+          },
+          "factLines": [
+            "기준 대비 66.7%, 차이 −3 · 공통 2항목",
+            "2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목",
+            "최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목",
+            "최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목"
+          ],
+          "chartArgs": {
+            "type": "bar",
+            "style": "report",
+            "source": {
+              "path": "data.csv",
+              "analysis": {
+                "type": "compare",
+                "columns": [
+                  "month",
+                  "value",
+                  "other"
+                ],
+                "sort": "label",
+                "function": "sum"
+              }
+            },
+            "series": [
+              {
+                "column": "ratio"
+              }
+            ]
+          }
         },
         "_meta": {
-          "dev.agentinterop/error": {
-            "code": "INVALID_ARGUMENT",
-            "retryable": true
+          "dev.agentinterop/resource": {
+            "path": "data.csv"
           }
         }
       }
@@ -7845,7 +7950,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-cc22eb39\". 노트에는 번호가 아니라 블록을 넣습니다.\n2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-cc22eb39\". 노트에는 번호가 아니라 블록을 넣습니다.\n2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -7909,6 +8014,8 @@
                   "to": "2025-02",
                   "value": 2,
                   "display": "+2",
+                  "rate": 1,
+                  "rateDisplay": "+100%",
                   "skippedNulls": 0,
                   "skippedNullsDisplay": "0"
                 },
@@ -7926,11 +8033,11 @@
           },
           "titleDraft": "2025년 1~2월 2→4(+2)",
           "factLines": [
-            "2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목",
+            "2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목",
             "최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목",
             "최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목"
           ],
-          "reportSnippet": "```plotly\n# chart-hands source: data.csv · rows 2 of 2 · filter value gt 0 · built 2026-11-23\n# chart-hands build v1: {\"type\":\"bar\",\"source\":{\"path\":\"data.csv\",\"labels\":\"month\",\"filter\":[{\"column\":\"value\",\"op\":\"gt\",\"value\":\"0\"}]},\"series\":[{\"column\":\"value\"}],\"style\":\"report\"}\n{\n  \"data\": [\n    {\n      \"x\": [\n        \"2025-01\",\n        \"2025-02\"\n      ],\n      \"y\": [\n        2,\n        4\n      ],\n      \"type\": \"bar\",\n      \"marker\": {\n        \"color\": \"#2563EB\"\n      },\n      \"texttemplate\": \"%{text}\",\n      \"textposition\": \"outside\",\n      \"cliponaxis\": false,\n      \"text\": [\n        \"2\",\n        \"4\"\n      ]\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"automargin\": true,\n      \"showgrid\": false,\n      \"showline\": false,\n      \"zeroline\": false,\n      \"type\": \"date\",\n      \"range\": [\n        \"2024-12-16\",\n        \"2025-02-16\"\n      ],\n      \"tick0\": \"2025-01-01\",\n      \"dtick\": \"M1\",\n      \"tickformat\": \"%-m월\\n%Y년\",\n      \"hoverformat\": \"%Y년 %-m월\"\n    },\n    \"yaxis\": {\n      \"title\": {\n        \"text\": \"value\",\n        \"standoff\": 10\n      },\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 90,\n      \"autoexpand\": true,\n      \"t\": 24\n    },\n    \"font\": {\n      \"color\": \"#334155\",\n      \"family\": \"\\\"Malgun Gothic\\\", \\\"Apple SD Gothic Neo\\\", \\\"Noto Sans KR\\\", sans-serif\",\n      \"size\": 13\n    },\n    \"annotations\": [\n      {\n        \"xref\": \"paper\",\n        \"yref\": \"paper\",\n        \"x\": 0,\n        \"y\": -0.2,\n        \"xanchor\": \"left\",\n        \"yanchor\": \"top\",\n        \"showarrow\": false,\n        \"text\": \"자료: data.csv · 2행 · 조건 value 0 초과\",\n        \"font\": {\n          \"size\": 11,\n          \"color\": \"#6B7280\"\n        }\n      }\n    ]\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n- 최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n- 최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n\n자료: data.csv · 2행 · 조건 value 0 초과"
+          "reportSnippet": "```plotly\n# chart-hands source: data.csv · rows 2 of 2 · filter value gt 0 · built 2026-11-23\n# chart-hands build v1: {\"type\":\"bar\",\"source\":{\"path\":\"data.csv\",\"labels\":\"month\",\"filter\":[{\"column\":\"value\",\"op\":\"gt\",\"value\":\"0\"}]},\"series\":[{\"column\":\"value\"}],\"style\":\"report\"}\n{\n  \"data\": [\n    {\n      \"x\": [\n        \"2025-01\",\n        \"2025-02\"\n      ],\n      \"y\": [\n        2,\n        4\n      ],\n      \"type\": \"bar\",\n      \"marker\": {\n        \"color\": \"#2563EB\"\n      },\n      \"texttemplate\": \"%{text}\",\n      \"textposition\": \"outside\",\n      \"cliponaxis\": false,\n      \"text\": [\n        \"2\",\n        \"4\"\n      ]\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"automargin\": true,\n      \"showgrid\": false,\n      \"showline\": false,\n      \"zeroline\": false,\n      \"type\": \"date\",\n      \"range\": [\n        \"2024-12-16\",\n        \"2025-02-16\"\n      ],\n      \"tick0\": \"2025-01-01\",\n      \"dtick\": \"M1\",\n      \"tickformat\": \"%-m월\\n%Y년\",\n      \"hoverformat\": \"%Y년 %-m월\"\n    },\n    \"yaxis\": {\n      \"title\": {\n        \"text\": \"value\",\n        \"standoff\": 10\n      },\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 90,\n      \"autoexpand\": true,\n      \"t\": 24\n    },\n    \"font\": {\n      \"color\": \"#334155\",\n      \"family\": \"\\\"Malgun Gothic\\\", \\\"Apple SD Gothic Neo\\\", \\\"Noto Sans KR\\\", sans-serif\",\n      \"size\": 13\n    },\n    \"annotations\": [\n      {\n        \"xref\": \"paper\",\n        \"yref\": \"paper\",\n        \"x\": 0,\n        \"y\": -0.2,\n        \"xanchor\": \"left\",\n        \"yanchor\": \"top\",\n        \"showarrow\": false,\n        \"text\": \"자료: data.csv · 2행 · 조건 value 0 초과\",\n        \"font\": {\n          \"size\": 11,\n          \"color\": \"#6B7280\"\n        }\n      }\n    ]\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목\n- 최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n- 최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n\n자료: data.csv · 2행 · 조건 value 0 초과"
         },
         "_meta": {
           "dev.agentinterop/resource": {
@@ -9451,7 +9558,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-90400cd2\". 노트에는 번호가 아니라 블록을 넣습니다.\n2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-90400cd2\". 노트에는 번호가 아니라 블록을 넣습니다.\n2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -9515,6 +9622,8 @@
                   "to": "2025-02",
                   "value": 2,
                   "display": "+2",
+                  "rate": 1,
+                  "rateDisplay": "+100%",
                   "skippedNulls": 0,
                   "skippedNullsDisplay": "0"
                 },
@@ -9532,11 +9641,11 @@
           },
           "titleDraft": "2025년 1~2월 2→4(+2)",
           "factLines": [
-            "2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목",
+            "2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목",
             "최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목",
             "최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목"
           ],
-          "reportSnippet": "```plotly\n# chart-hands source: data.csv · rows 2 of 2 · built 2026-11-23\n# chart-hands build v1: {\"type\":\"bar\",\"source\":{\"path\":\"data.csv\",\"labels\":\"month\"},\"series\":[{\"column\":\"value\"}]}\n{\n  \"data\": [\n    {\n      \"x\": [\n        \"2025-01\",\n        \"2025-02\"\n      ],\n      \"y\": [\n        2,\n        4\n      ],\n      \"type\": \"bar\",\n      \"marker\": {\n        \"color\": \"#2563EB\"\n      },\n      \"texttemplate\": \"%{text}\",\n      \"textposition\": \"outside\",\n      \"cliponaxis\": false,\n      \"text\": [\n        \"2\",\n        \"4\"\n      ]\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"automargin\": true,\n      \"showgrid\": false,\n      \"showline\": false,\n      \"zeroline\": false,\n      \"type\": \"date\",\n      \"range\": [\n        \"2024-12-16\",\n        \"2025-02-16\"\n      ],\n      \"tick0\": \"2025-01-01\",\n      \"dtick\": \"M1\",\n      \"tickformat\": \"%-m월\\n%Y년\",\n      \"hoverformat\": \"%Y년 %-m월\"\n    },\n    \"yaxis\": {\n      \"title\": {\n        \"text\": \"value\",\n        \"standoff\": 10\n      },\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 50,\n      \"autoexpand\": true,\n      \"t\": 24\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n- 최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n- 최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n\n자료: data.csv · 2행"
+          "reportSnippet": "```plotly\n# chart-hands source: data.csv · rows 2 of 2 · built 2026-11-23\n# chart-hands build v1: {\"type\":\"bar\",\"source\":{\"path\":\"data.csv\",\"labels\":\"month\"},\"series\":[{\"column\":\"value\"}]}\n{\n  \"data\": [\n    {\n      \"x\": [\n        \"2025-01\",\n        \"2025-02\"\n      ],\n      \"y\": [\n        2,\n        4\n      ],\n      \"type\": \"bar\",\n      \"marker\": {\n        \"color\": \"#2563EB\"\n      },\n      \"texttemplate\": \"%{text}\",\n      \"textposition\": \"outside\",\n      \"cliponaxis\": false,\n      \"text\": [\n        \"2\",\n        \"4\"\n      ]\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"automargin\": true,\n      \"showgrid\": false,\n      \"showline\": false,\n      \"zeroline\": false,\n      \"type\": \"date\",\n      \"range\": [\n        \"2024-12-16\",\n        \"2025-02-16\"\n      ],\n      \"tick0\": \"2025-01-01\",\n      \"dtick\": \"M1\",\n      \"tickformat\": \"%-m월\\n%Y년\",\n      \"hoverformat\": \"%Y년 %-m월\"\n    },\n    \"yaxis\": {\n      \"title\": {\n        \"text\": \"value\",\n        \"standoff\": 10\n      },\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 50,\n      \"autoexpand\": true,\n      \"t\": 24\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목\n- 최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n- 최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n\n자료: data.csv · 2행"
         },
         "_meta": {
           "dev.agentinterop/resource": {
@@ -16853,7 +16962,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nsource.x 요청 → source.labels 적용 (범주 열 별칭).\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-4bf8c10f\". 노트에는 번호가 아니라 블록을 넣습니다.\n2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nsource.x 요청 → source.labels 적용 (범주 열 별칭).\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-4bf8c10f\". 노트에는 번호가 아니라 블록을 넣습니다.\n2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -16923,6 +17032,8 @@
                   "to": "2025-02",
                   "value": 2,
                   "display": "+2",
+                  "rate": 1,
+                  "rateDisplay": "+100%",
                   "skippedNulls": 0,
                   "skippedNullsDisplay": "0"
                 },
@@ -16940,11 +17051,11 @@
           },
           "titleDraft": "2025년 1~2월 2→4(+2)",
           "factLines": [
-            "2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목",
+            "2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목",
             "최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목",
             "최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목"
           ],
-          "reportSnippet": "```plotly\n# chart-hands source: data.csv · rows 2 of 2 · sort month asc · built 2026-11-23\n# chart-hands build v1: {\"type\":\"barh\",\"source\":{\"path\":\"data.csv\",\"x\":\"month\",\"sort\":{\"column\":\"month\"}},\"series\":[{\"column\":\"value\"}]}\n{\n  \"data\": [\n    {\n      \"x\": [\n        4,\n        2\n      ],\n      \"y\": [\n        \"2025-02\",\n        \"2025-01\"\n      ],\n      \"type\": \"bar\",\n      \"orientation\": \"h\",\n      \"marker\": {\n        \"color\": \"#2563EB\"\n      },\n      \"texttemplate\": \"%{text}\",\n      \"textposition\": \"outside\",\n      \"cliponaxis\": false,\n      \"text\": [\n        \"4\",\n        \"2\"\n      ]\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"title\": {\n        \"text\": \"value\",\n        \"standoff\": 12\n      },\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"yaxis\": {\n      \"type\": \"category\",\n      \"automargin\": true,\n      \"showgrid\": false,\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 50,\n      \"autoexpand\": true,\n      \"t\": 24\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n- 최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n- 최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n\n자료: data.csv · 2행"
+          "reportSnippet": "```plotly\n# chart-hands source: data.csv · rows 2 of 2 · sort month asc · built 2026-11-23\n# chart-hands build v1: {\"type\":\"barh\",\"source\":{\"path\":\"data.csv\",\"x\":\"month\",\"sort\":{\"column\":\"month\"}},\"series\":[{\"column\":\"value\"}]}\n{\n  \"data\": [\n    {\n      \"x\": [\n        4,\n        2\n      ],\n      \"y\": [\n        \"2025-02\",\n        \"2025-01\"\n      ],\n      \"type\": \"bar\",\n      \"orientation\": \"h\",\n      \"marker\": {\n        \"color\": \"#2563EB\"\n      },\n      \"texttemplate\": \"%{text}\",\n      \"textposition\": \"outside\",\n      \"cliponaxis\": false,\n      \"text\": [\n        \"4\",\n        \"2\"\n      ]\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"title\": {\n        \"text\": \"value\",\n        \"standoff\": 12\n      },\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"yaxis\": {\n      \"type\": \"category\",\n      \"automargin\": true,\n      \"showgrid\": false,\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 50,\n      \"autoexpand\": true,\n      \"t\": 24\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목\n- 최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n- 최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n\n자료: data.csv · 2행"
         },
         "_meta": {
           "dev.agentinterop/resource": {
@@ -18844,6 +18955,8 @@
                     "to": "2025-02",
                     "value": 3,
                     "display": "+3",
+                    "rate": 1.5,
+                    "rateDisplay": "+150%",
                     "skippedNulls": 0,
                     "skippedNullsDisplay": "0"
                   },
@@ -18873,7 +18986,7 @@
           ],
           "factLines": [
             "2025-02 5, 목표 3 대비 +2 · 표시 2항목 중 유효 2항목",
-            "2025-01→2025-02 +3 · 표시 2항목 중 유효 2항목",
+            "2025-01→2025-02 +3 (+150%) · 표시 2항목 중 유효 2항목",
             "최댓값: 2025-02 5 · 표시 2항목 중 유효 2항목",
             "최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목"
           ],

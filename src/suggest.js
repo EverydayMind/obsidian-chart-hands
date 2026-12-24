@@ -1,4 +1,4 @@
-import { analyze, compareNatural, compareText, parseCell, profile, selectRows } from './eda.js';
+import { FILTER_LIMIT, analyze, compareNatural, compareText, parseCell, profile, selectRows } from './eda.js';
 import { periodKey } from './period.js';
 import { inspectColumn, periodHeader } from './column-roles.js';
 import { isTargetReference } from './chart-facts.js';
@@ -490,7 +490,7 @@ function extractPeriodTokens(request) {
 }
 
 function parseValueMentionFilters(request, cols, { excludeCols, periodTokens, skipPeriodCols, existingFilterCols }) {
-    const filter = [];
+    const filter = [], severalValues = [];
     const colNameSet = new Set(cols.flatMap(c => [c.name, columnHead(c.name)]));
     // Mask period tokens and their immediate unit+particle suffix (e.g. "2026-W45 주의") so "주의" is not matched as a category value.
     let catRequest = request;
@@ -510,10 +510,12 @@ function parseValueMentionFilters(request, cols, { excludeCols, periodTokens, sk
         }
     }
 
-    // 2. Category column value exact mention (exactly one distinct value mentioned in that column).
+    // 2. Category column values mentioned exactly. Several values of one column become several eq (any of them), unless all are mentioned
+    // or the request only wants them highlighted. The column that groups the chart takes several values, not one.
+    const highlights = HIGHLIGHT_WORD_RE.test(request);
     for (const col of cols) {
         if (col.role !== 'category') continue;
-        if (excludeCols.has(col.name) || existingFilterCols.has(col.name)) continue;
+        if (existingFilterCols.has(col.name)) continue;
         const hits = [];
         for (const val of col.distinctValues) {
             if (!val || [...val].length < 2) continue;
@@ -530,13 +532,12 @@ function parseValueMentionFilters(request, cols, { excludeCols, periodTokens, sk
                 if (!KO_VALUE_BOUNDARY_RE.test(after)) continue;
             }
             hits.push(val);
-            if (hits.length > 1) break;
         }
-        if (hits.length === 1) {
-            filter.push({ column: col.name, op: 'eq', value: hits[0] });
-        }
+        if (hits.length > 1 ? highlights : excludeCols.has(col.name)) continue;
+        if (hits.length > 1) severalValues.push(col.name);
+        if (hits.length === 1 || hits.length < col.distinct) filter.push(...hits.map(value => ({ column: col.name, op: 'eq', value })));
     }
-    return filter;
+    return { filter, severalValues };
 }
 
 function matchDirectionInClause(request, tokA, tokB) {
@@ -590,6 +591,7 @@ export function parseRequest(request, cols, args, locale = 'ko') {
         rankOrder: null,
         mentionedCols: [],
         inferredFilter: [],
+        severalValues: [],
         countRequest: false,
         inferredStyle: 'report',
         inferredRangeSlider: false,
@@ -896,7 +898,7 @@ export function parseRequest(request, cols, args, locale = 'ko') {
     }
     const existingFilterCols = new Set((args.filter ?? []).map(f => f.column));
     const skipPeriodFilter = entries.period.status === 'applied' || entries.period.status === 'ambiguous' || overridden.period;
-    const eqFilters = parseValueMentionFilters(rangeParsed.maskedRequest, cols, {
+    const { filter: eqFilters, severalValues } = parseValueMentionFilters(rangeParsed.maskedRequest, cols, {
         excludeCols: excludeFilterCols,
         periodTokens,
         skipPeriodCols: skipPeriodFilter,
@@ -918,6 +920,7 @@ export function parseRequest(request, cols, args, locale = 'ko') {
         changeRate,
         changeAmount: CHANGE_AMOUNT_RE.test(request),
         inferredFilter,
+        severalValues,
         countRequest,
         inferredStyle,
         inferredRangeSlider,
@@ -1011,6 +1014,9 @@ function aggregateFunctionForUnit(unit) {
     return null;
 }
 
+// build_chart draws at most this many pivot series on one axis.
+const PIVOT_LINES = 12;
+
 function periodLabelsInChronologicalOrder(distinctValues, keyMap) {
     const sorted = [...distinctValues].sort((a, b) => compareNatural(a, b));
     for (let i = 1; i < sorted.length; i++) {
@@ -1069,7 +1075,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         validateExplicitArgs(baseFilteredDataset, args, initialCols, goal, locale, options);
     }
 
-    // Apply inferred filters (from value mention or period range) when valid and within the 4-condition limit.
+    // Apply inferred filters (from value mention or period range) when valid and within the condition limit.
     let effectiveFilter = args.filter ? [...args.filter] : undefined;
     let filteredDataset = baseFilteredDataset;
     let inferredFilter;
@@ -1078,9 +1084,15 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         if (![...(args.filter ?? []), ...uniqueInferred].some(existing => existing.column === condition.column && existing.op === condition.op && existing.value === condition.value)) uniqueInferred.push(condition);
     }
     if (uniqueInferred.length && !parsed.confirm.length) {
-        const combined = [...(args.filter ?? []), ...uniqueInferred].slice(0, 4);
-        const included = uniqueInferred.slice(0, Math.max(0, 4 - (args.filter?.length ?? 0)));
-        const excluded = uniqueInferred.slice(included.length);
+        // Values of one column stand or fall together: some of them alone would draw a part of what was asked for.
+        const included = [];
+        for (const condition of uniqueInferred) {
+            const group = condition.op === 'eq' ? uniqueInferred.filter(other => other.op === 'eq' && other.column === condition.column) : [condition];
+            if (included.includes(condition) || (args.filter?.length ?? 0) + included.length + group.length > FILTER_LIMIT) continue;
+            included.push(...group);
+        }
+        const combined = [...(args.filter ?? []), ...included];
+        const excluded = uniqueInferred.filter(condition => !included.includes(condition));
         const reselected = selectRows(dataset, combined, locale, 'filter');
         inferredFilter = {
             applied: reselected.length ? included : [],
@@ -1218,6 +1230,24 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         }
 
         return { labelCol, valueCols, summaryCaution };
+    };
+
+    // Rows that repeat each period belong to the items of a category column. asked: the request names that column or several of its values.
+    const trendSplit = labelCol => {
+        const columns = categoryCols.filter(c => c.name !== labelCol.name && c.distinct >= 2);
+        const picked = name => (effectiveFilter ?? []).filter(f => f.column === name && f.op === 'eq').length > 1;
+        const asked = columns.find(c => picked(c.name) || parsed.severalValues.includes(c.name)) ?? columns.find(c => mentionedCategoryCols.some(m => m.name === c.name));
+        if (asked) return { split: asked, asked: true };
+        const index = name => filteredDataset.headers.indexOf(name), li = index(labelCol.name);
+        return { split: columns.find(c => new Set(filteredDataset.rows.map(row => JSON.stringify([row[li].trim(), row[index(c.name)].trim()]))).size === rowCount), asked: false };
+    };
+    const splitCaution = (split, labelCol, valueCol, fn) => {
+        const analysis = JSON.stringify({ type: 'pivot', columns: [labelCol.name, split.name, valueCol.name], function: fn, filter: [{ column: split.name, op: 'eq', value: split.distinctValues[0] }, { column: split.name, op: 'eq', value: split.distinctValues[1] }] });
+        return fn === 'mean'
+            ? t(locale, `기간마다 여러 ${split.name}(모두 ${split.distinct}개)의 값을 평균한 선입니다. ${split.name}마다 선을 나누거나 몇 개만 고르려면 source.analysis에 ${analysis}처럼 주세요.`,
+                `This line averages the rows of different ${split.name} values (${split.distinct} in all) in each period. For one line per ${split.name}, or only some of them, give source.analysis like ${analysis}.`)
+            : t(locale, `기간마다 여러 ${split.name}(모두 ${split.distinct}개)의 값을 더한 선입니다. ${split.name}마다 선을 나누려면 filter로 ${PIVOT_LINES}개 이하를 골라 source.analysis에 ${analysis}처럼 주세요.`,
+                `This line adds up the rows of different ${split.name} values (${split.distinct} in all) in each period. For one line per ${split.name}, pick up to ${PIVOT_LINES} with filter and give source.analysis like ${analysis}.`);
     };
 
     const runGoal = (g, { useShape = true, allowThrow = true } = {}) => {
@@ -1363,6 +1393,22 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                                 '기간 표기가 섞여 순서를 맞출 수 없습니다.',
                                 'Mixed period formats prevent chronological ordering.'));
                         } else {
+                            const { split, asked } = trendSplit(labelCol);
+                            if (split && asked && split.distinct <= PIVOT_LINES) {
+                                const type = ['area', 'bar'].includes(hint?.type) ? hint.type : 'line';
+                                const pivotBuild = kind => attachExtras({
+                                    type: kind,
+                                    source: analysisSource({ type: 'pivot', columns: [labelCol.name, split.name, valueCols[0].name], function: fn }),
+                                    series: [{ column: 'value' }],
+                                    ...(hint?.stacked && kind !== 'line' ? { stacked: true } : {}),
+                                    ...(wantSlider || (kind === 'line' && labelCol.distinct > 24) ? { range_slider: true } : {}),
+                                    style
+                                }, kind, split.distinct);
+                                addCandidate(type, t(locale, `${split.name} ${split.distinct}개를 기간별로 나누어 계열 하나씩 보여줍니다.`, `Shows one series for each of the ${split.distinct} values of ${split.name} over the periods.`), pivotBuild(type));
+                                if (type !== 'line') addCandidate('line', t(locale, '기간 흐름을 선으로 연결합니다.', 'Connects the periods as a line.'), pivotBuild('line'));
+                                return { labelCol, valueCols, candidates: localCandidates, needs: localNeeds, cautions: localCautions, notes: localNotes, referenceCandidates: localRefCandidates };
+                            }
+                            if (split && (asked || fn === 'mean')) localCautions.push(splitCaution(split, labelCol, valueCols[0], fn));
                             const spec = {
                                 type: 'aggregate',
                                 columns: [labelCol.name, valueCols[0].name],

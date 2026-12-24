@@ -1,5 +1,5 @@
 import * as obsidian from 'obsidian';
-import { axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
+import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { createChartIds } from './chart-ids.js';
@@ -9,6 +9,7 @@ import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, t
 import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartDisplay, chartFacts, factLines, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
 import { titlePeriodGap, titlePeriodQuestion } from './title-period.js';
+import { formatConditions } from './source-line.js';
 import { placeSecondAxis } from './second-axis.js';
 import { contradictingUnitLabels, unitCheckLines, unitQuestion } from './unit-check.js';
 import { adviseChart } from './chart-advice.js';
@@ -640,7 +641,7 @@ const joinSchema = (locale, chart) => ({
         on: { type: 'string', description: locale === 'ko' ? '이 표의 키 열(기간·지역·품목 등).' : 'Key column of this table (period, region, item …).' },
         right_on: { type: 'string', description: locale === 'ko' ? '붙이는 표의 키 열. 이름이 같으면 생략합니다.' : 'Key column of the joined table; omit it when the name is the same.' },
         columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' }, description: locale === 'ko' ? '붙일 열. 생략하면 키를 뺀 모든 열.' : 'Columns to add; default all but the key.' },
-        filter: { type: 'array', maxItems: 4, description: locale === 'ko' ? '붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.' : 'Applied to the joined table first. It must leave one row per key.', items: {
+        filter: { type: 'array', maxItems: FILTER_LIMIT, description: locale === 'ko' ? '붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.' : 'Applied to the joined table first. It must leave one row per key.', items: {
             type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: {
                 column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' }
             }
@@ -673,13 +674,13 @@ const tools = [
                 type: { type: 'string', enum: ANALYSIS_TYPES, description: locale === 'ko' ? '생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. compare는 period가 있으면 [그룹, 값], 또는 그룹마다 열이 따로 있으면 그 값 열들을 받고, period가 없으면 [그룹, 값, 기준값]을 받습니다. histogram은 열 하나, correlation은 열 두 개가 필요합니다.' : 'If omitted, uses the only type that accepts these keys and columns. states: [group, period, state]. compare: with period, [group, value], or the value columns when each group is its own column. Without period, [group, value, reference]. histogram needs one column, correlation two.' },
                 columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' } },
                 by: { type: 'string', description: 'summary only. Category column: rank the listed columns by function within each group.' },
-                filter: { type: 'array', description: 'Up to four conditions combined with AND before analysis.', maxItems: 4, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string', description: 'CSV column to compare.' }, op: { type: 'string', description: filterOpDescription(locale), enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string', description: 'Value to compare against the cell.' } } } },
+                filter: { type: 'array', description: 'Conditions combined with AND before analysis. Several eq on one column select rows with any of those values.', maxItems: FILTER_LIMIT, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string', description: 'CSV column to compare.' }, op: { type: 'string', description: filterOpDescription(locale), enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string', description: 'Value to compare against the cell.' } } } },
                 period: { type: 'object', additionalProperties: false, required: ['column', 'base', 'target'], description: comparePeriodDescription, properties: { column: { type: 'string' }, base: { type: 'string' }, target: { type: 'string' } } },
-                rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'], description: 'For compare, rank by difference or the relative rate or ratio.' },
+                rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'], description: 'For compare, rank by difference or the relative rate or ratio. Leave it out with sort label or original.' },
                 method: { type: 'string', enum: ['pearson'] },
                 bins: { type: 'integer', minimum: 1, maximum: 50, description: 'Histogram bin count, default 10; intervals are left-closed, right-open except the last.' },
                 function: { type: 'string', enum: AGGREGATE_FUNCTIONS, description: 'aggregate or pivot reducer; for summary, the value that ranks the columns and is charted (summary also returns all statistics without by).' },
-                sort: { type: 'string', enum: AGGREGATE_SORTS, description: 'aggregate: desc (default), asc, label, original; rows: asc (default) or desc with sort_by.' },
+                sort: { type: 'string', enum: AGGREGATE_SORTS, description: 'aggregate and compare: desc (default), asc, label, original (keeps the given order, e.g. stages); rows: asc (default) or desc with sort_by.' },
                 sort_by: { type: 'string', description: 'rows only. Sort by this CSV column before pagination.' },
                 limit: { type: 'integer', minimum: 1, maximum: 1000, description: 'aggregate: default 60, maximum 100 groups (larger values are rejected). rows: default 50; requests above 100 are capped at 100 with limitApplied and offset guidance. states: default 20, maximum 50 groups.' },
                 offset: { type: 'integer', minimum: 0, description: 'rows or states. Zero-based row or group offset, default 0.' }
@@ -764,13 +765,13 @@ const tools = [
                     join: joinSchema(locale, true),
                     analysis: { type: 'object', additionalProperties: false, required: ['columns'], description: locale === 'ko' ? 'eda_analyze의 chartArgs를 쓰세요. summary는 bar 또는 barh에 2~20열, 그 외에 2~8열(indicator는 1열)을 받으며 필드는 value 또는 share입니다. by를 쓰면 value 계열 하나를 지정하세요(bar, barh, line, area, heatmap). pivot은 [x, 계열, 값?]과 value 계열 하나를 받습니다. count일 때는 value(건수) 또는 share(계열 내 비중)를 지정하세요. compare 필드는 base, target, value, reference, difference, rate, ratio, base_share, target_share, share_change입니다.' : 'Use eda_analyze chartArgs. summary: 2–20 columns for bar or barh, 2–8 for other types (indicator 1), value or share; with by, one series with column value (bar, barh, line, area, heatmap). pivot: [x, series, value?], one series with column value; with count, value (count) or share (percent within each series). compare fields: base, target, value, reference, difference, rate, ratio, base_share, target_share, share_change.', properties: {
                         type: { type: 'string', enum: CHART_ANALYSIS_TYPES, description: locale === 'ko' ? '생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다.' : 'If omitted, uses the only type that accepts these keys and columns.' }, columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' } }, by: { type: 'string', description: 'summary only: category column; one series per group.' },
-                        filter: { type: 'array', maxItems: 4, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' } } } },
+                        filter: { type: 'array', maxItems: FILTER_LIMIT, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' } } } },
                         function: { type: 'string', enum: AGGREGATE_FUNCTIONS, description: 'summary/pivot use the unit to choose a default; count can omit the pivot value column.' }, sort: { type: 'string', enum: AGGREGATE_SORTS }, limit: { type: 'integer', minimum: 1, maximum: 100, description: 'For aggregate or compare. Narrow summary or pivot with filter.' },
                         period: { type: 'object', additionalProperties: false, required: ['column', 'base', 'target'], description: comparePeriodDescription, properties: { column: { type: 'string' }, base: { type: 'string' }, target: { type: 'string' } } }, rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'] }
                     } },
                     labels: { type: 'string', description: 'Category column, or point names for scatter and bubble.' },
                     x: { type: 'string', description: 'Scatter/bubble x column: source.x; y: series[].column; point names: source.labels. No top-level x. Also an alias for category labels.' },
-                    filter: { type: 'array', maxItems: 4, description: 'Same AND conditions as eda_analyze; applied before charting, without pagination.', items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: {
+                    filter: { type: 'array', maxItems: FILTER_LIMIT, description: 'Same conditions as eda_analyze; applied before charting, without pagination.', items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: {
                         column: { type: 'string' }, op: { type: 'string', description: filterOpDescription(locale), enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' }
                     } } },
                     sort: { type: 'object', additionalProperties: false, required: ['column'], properties: { column: { type: 'string', description: 'Numeric or period column.' }, order: { type: 'string', enum: ['desc', 'asc'], description: 'Default desc for numbers, asc for periods.' } } },
@@ -834,7 +835,7 @@ const tools = [
                 values: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'string' }, description: 'Override numeric value columns (1–12).' },
                 reference: { type: 'string', description: 'target goal: reference numeric column.' },
                 top: { type: 'integer', minimum: 1, maximum: 50, description: 'rank goal: number of items (default 10).' },
-                filter: { type: 'array', maxItems: 4, description: 'Up to four AND conditions applied before classification and charting.', items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' } } } },
+                filter: { type: 'array', maxItems: FILTER_LIMIT, description: 'Same conditions as eda_analyze, applied before classification and charting.', items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' } } } },
                 period: { type: 'object', additionalProperties: false, required: ['base', 'target'], description: 'change or compare goal: explicit period column and base/target values.', properties: { column: { type: 'string' }, base: { type: 'string' }, target: { type: 'string' } } },
                 target_value: { type: 'number', description: 'Explicit numeric target line value.' },
                 highlight: { type: 'object', additionalProperties: false, description: 'Explicit bar highlight selector.', properties: { labels: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'string' } }, top: { type: 'integer', minimum: 1, maximum: 50 }, bottom: { type: 'integer', minimum: 1, maximum: 50 }, below_target: { type: 'boolean' }, above_target: { type: 'boolean' } } }
@@ -1695,7 +1696,10 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (info) result.join = info;
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
             const selected = locale === 'ko' ? `${prefix}: ${result.type} 분석, 전체 ${result.totalRows}행 중 ${result.filteredRows ?? result.totalRows}행을 선택했습니다.` : `${prefix}: ${result.type} analysis selected ${result.filteredRows ?? result.totalRows} of ${result.totalRows} rows.`;
-            const text = [selected, ...unequalPeriodLines(result, locale)].join('\n');
+            const equals = (args.analysis.filter ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column);
+            const anyOf = new Set(equals).size < equals.length ? [locale === 'ko' ? `같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: ${formatConditions(args.analysis.filter, locale)}.`
+                : `Several eq on one column select rows with any of those values: ${formatConditions(args.analysis.filter, locale)}.`] : [];
+            const text = [selected, ...anyOf, ...unequalPeriodLines(result, locale)].join('\n');
             const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
                 ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'
                 : 'Computed as summary instead of aggregate, because there is one column and no group column. For values per group, give columns as [group column, value column].\n'
@@ -1720,8 +1724,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 }
             }
             const spec = { ...args.analysis, type: result.type };
+            if (['label', 'original'].includes(result.sort)) delete spec.rank_by;
             const chartDefaults = analysisChartDefaults(result, spec);
-            if (result.type === 'compare' && args.analysis.rank_by && args.analysis.rank_by !== result.rankedBy) {
+            if (result.type === 'compare' && ['desc', 'asc'].includes(result.sort) && args.analysis.rank_by && args.analysis.rank_by !== result.rankedBy) {
                 content[0].text += locale === 'ko' ? `\nrank_by 요청 ${args.analysis.rank_by} → 적용 ${result.rankedBy} (${result.mode === 'period' ? '기간 비교' : '기준값 비교'}).` : `\nrank_by requested ${args.analysis.rank_by} → applied ${result.rankedBy} (${result.mode} comparison).`;
             }
             if (['aggregate', 'compare'].includes(result.type)) {
@@ -2050,7 +2055,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     : `Goal ${result.goal ?? 'unset'} · candidates: ${types}${extra.length ? ` · ${extra.join(' · ')}` : ''}`;
             const dropped = result.inferredFilter?.dropped ?? [];
             const droppedLine = dropped.length ? (locale === 'ko' ? '적용하지 않은 추론 조건: ' : 'Inferred conditions not applied: ') + dropped.map(({ condition, reason }) =>
-                `${JSON.stringify(condition)} (${reason === 'limit' ? (locale === 'ko' ? '조건 상한 4개' : '4-condition limit') : (locale === 'ko' ? '합치면 0행' : 'combined result has 0 rows')})`).join('; ') : null;
+                `${JSON.stringify(condition)} (${reason === 'limit' ? (locale === 'ko' ? `조건 상한 ${FILTER_LIMIT}개` : `${FILTER_LIMIT}-condition limit`) : (locale === 'ko' ? '합치면 0행' : 'combined result has 0 rows')})`).join('; ') : null;
             const text = [summaryLine, ...result.candidates.map(c => `${c.type}: ${c.why}`), ...(droppedLine ? [droppedLine] : [])].join('\n');
             const content = [{ type: 'text', text }];
             while (resultLength(content, result) > DATA_RESULT_CHARS) {
@@ -2175,7 +2180,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 toolError.resourceMeta = resource;
                 throw toolError;
             }
-            recipe = rebuildComment(callerArgs, Boolean(args.analysisResult?.basePeriods));
+            const listed = args.analysisResult?.type === 'compare' && args.analysisResult.sort === 'original';
+            recipe = rebuildComment(listed ? { ...callerArgs, source: { ...callerArgs.source, analysis: { ...callerArgs.source.analysis, sort: 'original' } } } : callerArgs, Boolean(args.analysisResult?.basePeriods));
             unitLines = unitCheckLines(dataset, callerArgs, args, locale);
             const askOnce = (key, message) => questions.push(() => {
                 if (!firstQuestion(JSON.stringify([ctx.caller?.conversationId, path, ...key]))) return;
@@ -2191,7 +2197,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             normalizedArgs = args.normalizedArgs;
             changes.push(...(args.argumentChanges ?? []));
             const requestedRank = requestedSource.analysis?.rank_by;
-            if (args.analysisResult?.type === 'compare' && requestedRank && requestedRank !== args.analysisResult.rankedBy) {
+            if (args.analysisResult?.type === 'compare' && ['desc', 'asc'].includes(args.analysisResult.sort) && requestedRank && requestedRank !== args.analysisResult.rankedBy) {
                 const applied = args.analysisResult.rankedBy;
                 rankNote = locale === 'ko' ? `rank_by 요청 ${requestedRank} → 적용 ${applied} (${args.analysisResult.mode === 'period' ? '기간 비교' : '기준값 비교'}).` : `rank_by requested ${requestedRank} → applied ${applied} (${args.analysisResult.mode} comparison).`;
             }

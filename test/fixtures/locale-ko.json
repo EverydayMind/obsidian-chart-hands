@@ -148,7 +148,7 @@
                 },
                 "filter": {
                   "type": "array",
-                  "maxItems": 4,
+                  "maxItems": 8,
                   "description": "붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.",
                   "items": {
                     "type": "object",
@@ -218,8 +218,8 @@
                 },
                 "filter": {
                   "type": "array",
-                  "description": "Up to four conditions combined with AND before analysis.",
-                  "maxItems": 4,
+                  "description": "Conditions combined with AND before analysis. Several eq on one column select rows with any of those values.",
+                  "maxItems": 8,
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -282,7 +282,7 @@
                     "rate",
                     "ratio"
                   ],
-                  "description": "For compare, rank by difference or the relative rate or ratio."
+                  "description": "For compare, rank by difference or the relative rate or ratio. Leave it out with sort label or original."
                 },
                 "method": {
                   "type": "string",
@@ -316,7 +316,7 @@
                     "label",
                     "original"
                   ],
-                  "description": "aggregate: desc (default), asc, label, original; rows: asc (default) or desc with sort_by."
+                  "description": "aggregate and compare: desc (default), asc, label, original (keeps the given order, e.g. stages); rows: asc (default) or desc with sort_by."
                 },
                 "sort_by": {
                   "type": "string",
@@ -731,7 +731,7 @@
                     },
                     "filter": {
                       "type": "array",
-                      "maxItems": 4,
+                      "maxItems": 8,
                       "description": "붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.",
                       "items": {
                         "type": "object",
@@ -798,7 +798,7 @@
                     },
                     "filter": {
                       "type": "array",
-                      "maxItems": 4,
+                      "maxItems": 8,
                       "items": {
                         "type": "object",
                         "additionalProperties": false,
@@ -898,8 +898,8 @@
                 },
                 "filter": {
                   "type": "array",
-                  "maxItems": 4,
-                  "description": "Same AND conditions as eda_analyze; applied before charting, without pagination.",
+                  "maxItems": 8,
+                  "description": "Same conditions as eda_analyze; applied before charting, without pagination.",
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -1276,8 +1276,8 @@
             },
             "filter": {
               "type": "array",
-              "maxItems": 4,
-              "description": "Up to four AND conditions applied before classification and charting.",
+              "maxItems": 8,
+              "description": "Same conditions as eda_analyze, applied before classification and charting.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -1414,7 +1414,7 @@
       }
     ]
   },
-  "digest": "fe72ea849deefa1a2fe0718ceffe5ed77d4e1ae7f46f565f95862ab2765e1df1",
+  "digest": "c16ce28b88f31365305d6cd8d734596e44dd6a5c6e10373bd5e46e06173bdc03",
   "results": [
     {
       "name": "eda_profile",

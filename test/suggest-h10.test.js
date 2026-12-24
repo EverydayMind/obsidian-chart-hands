@@ -259,12 +259,12 @@ test('H10 rules: summary column exclusion, unsupported shape guide, exact column
     assert.equal(targetRes.goal, 'target');
     assert.equal(targetRes.candidates[0].build.target.value, 95);
 
-    // Exact single category value mention -> eq filter; two values -> no filter
+    // Exact category value mentions -> eq filters; several on one column pick any of them
     const items = await loadCsv('h10-items.csv');
     const oneCat = suggestChart(items, { path: 'h10-items.csv', request: '노광 품목별 재고일수를 막대 차트로' }, 'ko');
     assert.deepEqual(oneCat.candidates[0].build.source.filter, [{ column: '분야', op: 'eq', value: '노광' }]);
     const twoCats = suggestChart(items, { path: 'h10-items.csv', request: '노광과 식각 품목별 재고일수를 막대 차트로' }, 'ko');
-    assert.equal(twoCats.candidates[0].build.source.filter, undefined);
+    assert.deepEqual(twoCats.candidates[0].build.source.filter, [{ column: '분야', op: 'eq', value: '식각' }, { column: '분야', op: 'eq', value: '노광' }]);
 
     // English shape + order + overview + highlight preservation
     const enWorkforce = await loadCsv('h10-workforce-en.csv');

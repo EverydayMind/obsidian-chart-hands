@@ -50,6 +50,10 @@ export function readRebuild(source, normalizePath, locale) {
             || !Array.isArray(recipe.series) || !recipe.series.length || recipe.series.some(series => !isRecord(series) || typeof series.column !== 'string')
             || Object.keys(recipe).some(key => !REBUILD_KEYS.includes(key))) throw new Error();
         recipe.source.path = normalizePath(recipe.source.path);
+        // Recipes made before listed columns kept their order ranked them. New ones state the order.
+        const analysis = recipe.source.analysis;
+        if (isRecord(analysis) && analysis.type === 'compare' && ['sort', 'rank_by', 'limit'].every(key => analysis[key] === undefined)
+            && recipe.series.every(series => ['base', 'target'].includes(series.column))) analysis.sort = 'desc';
         if (recipe.source.join !== undefined) {
             validateJoinSpec(recipe.source.join, locale);
             recipe.source.join.path = normalizePath(recipe.source.join.path);

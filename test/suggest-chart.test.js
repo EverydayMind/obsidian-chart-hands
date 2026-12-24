@@ -42,7 +42,7 @@ test('CHT-04 reports inferred filter application and preserves recommendation re
     const range = [{ column: 'month', op: 'gte', value: '2026-01' }, { column: 'month', op: 'lte', value: '2026-01' }];
     const explicit = { column: 'value', op: 'gte', value: '20' };
     const scenarios = [
-        { name: 'limit', filter: Array(4).fill(explicit), expected: { applied: [], dropped: range.map(condition => ({ condition, reason: 'limit' })) } },
+        { name: 'limit', filter: Array(8).fill(explicit), expected: { applied: [], dropped: range.map(condition => ({ condition, reason: 'limit' })) } },
         { name: 'no_rows', filter: [explicit], expected: { applied: [], dropped: range.map(condition => ({ condition, reason: 'no_rows' })) } },
         { name: 'applied', filter: [], expected: { applied: range, dropped: [] } },
         { name: 'no inference', filter: [], request: 'Recommend charts', expected: undefined }
@@ -65,7 +65,7 @@ test('CHT-04 reports inferred filter application and preserves recommendation re
                 const dropped = lines[lines.length - 1];
                 assert.ok(dropped.startsWith(locale === 'ko' ? '적용하지 않은 추론 조건: ' : 'Inferred conditions not applied: '), dropped);
                 for (const { condition } of scenario.expected.dropped) assert.ok(dropped.includes(JSON.stringify(condition)), dropped);
-                assert.match(dropped, scenario.name === 'limit' ? (locale === 'ko' ? /조건 상한 4개/ : /4-condition limit/) : (locale === 'ko' ? /합치면 0행/ : /combined result has 0 rows/));
+                assert.match(dropped, scenario.name === 'limit' ? (locale === 'ko' ? /조건 상한 8개/ : /8-condition limit/) : (locale === 'ko' ? /합치면 0행/ : /combined result has 0 rows/));
             } else assert.equal(lines.length, candidateLines.length + 1, scenario.name);
         }
     }

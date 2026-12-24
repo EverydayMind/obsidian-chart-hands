@@ -675,13 +675,13 @@ function compare(dataset, spec, locale, meanForPercent, chartDetails) {
         if (cols.every(name => name === p.column)) invalidColumns();
     }
     let fn = spec.function ?? 'sum';
-    const sort = spec.sort ?? 'desc', limit = spec.limit ?? 60;
+    let sort = spec.sort ?? 'desc';
+    const limit = spec.limit ?? 60;
     if (!['sum', 'mean'].includes(fn)) fail('compare function은 sum 또는 mean이어야 합니다. 예: {"function":"mean"}', 'compare function must be sum or mean. Example: {"function":"mean"}');
     if (!AGGREGATE_SORTS.includes(sort)) fail('compare sort는 desc, asc, label, original 중 하나여야 합니다. 예: {"sort":"desc"}', 'compare sort must be desc, asc, label or original. Example: {"sort":"desc"}');
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) fail('compare limit은 1~100 정수여야 합니다. 예: {"limit":60}', 'compare limit must be an integer from 1 to 100. Example: {"limit":60}');
     if (spec.rank_by !== undefined && !['difference', 'rate', 'ratio'].includes(spec.rank_by)) fail('rank_by는 difference, rate, ratio 중 하나여야 합니다. 예: {"rank_by":"difference"}', 'rank_by must be difference, rate or ratio. Example: {"rank_by":"difference"}');
-    if (spec.rank_by !== undefined && ['label', 'original'].includes(sort)) fail('label 또는 original 정렬에는 rank_by를 쓰지 마세요. 예: {"sort":"label"}', 'Do not use rank_by with label or original sorting. Example: {"sort":"label"}');
-    const relative = periodMode ? 'rate' : 'ratio', rankedBy = spec.rank_by && spec.rank_by !== 'difference' ? relative : 'difference';
+    const relative = periodMode ? 'rate' : 'ratio', rankedBy = spec.rank_by && spec.rank_by !== 'difference' && !['label', 'original'].includes(sort) ? relative : 'difference';
     const valueCols = periodMode ? cols.filter(name => name !== p.column) : cols;
     const indexes = valueCols.map(c => indexOf(dataset, c, locale));
     const [gi, vi, ri] = indexes;
@@ -692,6 +692,8 @@ function compare(dataset, spec, locale, meanForPercent, chartDetails) {
         && holdsAmounts(rows, sides, gi, valueCols[0], periods.periodCount);
     const wide = periodMode && (cols.length !== 2 || indexes.length !== 2 || amounts);
     const selected = wide ? rows : rows.filter(row => !missing(row[gi]));
+    // Listed columns such as stages have an order of their own. Bars of the two sides keep it; a ranking is asked for.
+    if (wide && chartDetails?.sidesOnly && spec.sort === undefined && spec.rank_by === undefined && spec.limit === undefined) sort = 'original';
     const wideValues = wide ? wideCompareFacts(selected, valueCols, indexes, locale) : null;
     const vf = wide ? null : checkedFacts(selected, vi, cols[1], locale), rf = periodMode ? null : checkedFacts(selected, ri, cols[2], locale);
     const unit = wideValues?.unit ?? vf.units[0] ?? '', refUnit = rf?.units[0] || '';
@@ -758,6 +760,8 @@ function compare(dataset, spec, locale, meanForPercent, chartDetails) {
     const commonRows = common.flatMap(g => g.rows);
     const shown = list.slice(0, limit), notes = summaryNotes(dataset, locale, wide ? new Set(commonRows) : commonRows);
     if (meanNote) notes.push(meanNote);
+    if (spec.rank_by !== undefined && ['label', 'original'].includes(sort)) notes.push(locale === 'ko' ? `sort ${sort}이 순서를 정하므로 rank_by는 쓰지 않았습니다.`
+        : `rank_by was not used, because sort ${sort} sets the order.`);
     if (amounts) notes.push(locale === 'ko' ? `${cols[0]} 열은 숫자라서 그룹 이름이 아니라 값 열로 읽었습니다.`
         : `Read ${cols[0]} as a value column, not as group names, because it holds numbers.`);
     if (periods?.note) notes.push(periods.note);
@@ -769,14 +773,17 @@ function compare(dataset, spec, locale, meanForPercent, chartDetails) {
     return output;
 }
 
+export const FILTER_LIMIT = 8;
+
 // Shared by analysis and CSV chart input. Never paginate or shorten cells here.
+// Conditions are combined with AND; several eq on one column pick any of those values, because a cell never equals two values.
 export function selectRows(dataset, filter, locale = 'en', filterName = 'analysis.filter') {
     const spec = { filter };
     const ko = locale === 'ko' && filterName === 'join.filter';
     const fail = (korean, english) => { throw new Error(ko ? korean : english); };
     let selected = dataset.rows.map((row, i) => ({ row, rowNumber: i + 1, ...(dataset.lines ? { line: dataset.lines[i] } : {}) }));
     if (spec.filter !== undefined) {
-        if (!Array.isArray(spec.filter) || spec.filter.length > 4) fail(`${filterName}에는 조건을 최대 4개까지 배열로 주세요.`, `${filterName} must be an array of at most 4 conditions.`);
+        if (!Array.isArray(spec.filter) || spec.filter.length > FILTER_LIMIT) fail(`${filterName}에는 조건을 최대 ${FILTER_LIMIT}개까지 배열로 주세요.`, `${filterName} must be an array of at most ${FILTER_LIMIT} conditions.`);
         const ops = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'];
         const conditions = spec.filter.map((condition, i) => {
             const where = ko ? `${filterName} 조건 ${i + 1}` : `${filterName} condition ${i + 1}`;
@@ -802,7 +809,7 @@ export function selectRows(dataset, filter, locale = 'en', filterName = 'analysi
                 throw new Error(locale === 'ko' ? `filter 조건 ${i + 1}: 셀 단위(${display})와 비교값 단위(${target.unit})가 다릅니다. 같은 단위로 쓰거나 단위를 빼세요.` : `filter condition ${i + 1}: cell unit (${display}) differs from comparison unit (${target.unit}). Use the same unit or omit the unit.`);
             }
         });
-        selected = selected.filter(({ row }) => conditions.every(({ index, op, value }) => {
+        const matches = ({ index, op, value }, row) => {
             const cell = row[index];
             if (op === 'prefix') return cell.startsWith(value);
             if (op === 'contains') return cell.includes(value);
@@ -818,7 +825,12 @@ export function selectRows(dataset, filter, locale = 'en', filterName = 'analysi
             if (op === 'gte') return left >= right;
             if (op === 'lt') return left < right;
             return left <= right;
-        }));
+        };
+        const picks = new Map();
+        for (const condition of conditions) if (condition.op === 'eq') picks.set(condition.index, [...(picks.get(condition.index) ?? []), condition]);
+        const others = conditions.filter(({ op }) => op !== 'eq');
+        selected = selected.filter(({ row }) => others.every(condition => matches(condition, row))
+            && [...picks.values()].every(list => list.some(condition => matches(condition, row))));
     }
     return selected;
 }
@@ -908,8 +920,16 @@ export function analyze(dataset, spec, locale = 'ko', { meanForPercent = false, 
         const { type, sort, limit, ...rest } = normalized;
         normalized = { type: 'summary', ...rest };
     }
+    const typed = normalized;
+    const keepsOrder = path === 'analysis' && normalized?.type === 'pivot' && ['label', 'original'].includes(normalized.sort);
+    if (keepsOrder) {
+        const { sort, ...rest } = normalized;
+        normalized = rest;
+    }
     const result = analyzeSource(dataset, normalized, locale, undefined, path, meanForPercent);
-    if (normalized !== spec) result.filled = { 'analysis.type': normalized.type };
+    if (typed !== spec) result.filled = { 'analysis.type': normalized.type };
+    if (keepsOrder) result.notes = [...(result.notes ?? []), locale === 'ko' ? `pivot에는 sort가 없어 뺐습니다(기간은 시간순, 그 밖은 이름순으로 놓습니다).`
+        : 'Dropped sort: pivot orders periods chronologically and other labels by name.'];
     return result;
 }
 
@@ -1073,7 +1093,7 @@ export function normalizeChartAnalysis(args) {
     const source = { ...args.source, analysis };
     if (filterObjects(source.filter) && (!Object.hasOwn(analysis, 'filter') || filterObjects(analysis.filter))) {
         const filter = mergeFilters(analysis.filter ?? [], source.filter);
-        if (filter.length <= 4) {
+        if (filter.length <= FILTER_LIMIT) {
             analysis.filter = filter;
             delete source.filter;
             changes.push({ entry: 'source.filter → source.analysis.filter',
@@ -1159,7 +1179,7 @@ function analysisSourceExample(args, locale, resolvedFields) {
     if (hasPlainAnalysis && Array.isArray(source.filter) && source.filter.length) {
         if (filterObjects(source.filter) && (analysis.filter === undefined || filterObjects(analysis.filter))) {
             const merged = mergeFilters(analysis.filter ?? [], source.filter);
-            if (merged.length <= 4) analysis.filter = merged;
+            if (merged.length <= FILTER_LIMIT) analysis.filter = merged;
             else filterOverflow = true;
         }
     }
@@ -1206,8 +1226,8 @@ function analysisSourceExample(args, locale, resolvedFields) {
     const demoSource = { path, ...(source.table !== undefined ? { table: source.table } : {}), ...(source.join ? { join: source.join } : {}), analysis };
     const overflowNote = filterOverflow
         ? (locale === 'ko'
-            ? ' 조건이 4개를 넘어 합칠 수 없으니 analysis.filter를 4개 이하로 줄이세요.'
-            : ' Cannot merge more than 4 filter conditions; reduce analysis.filter to at most 4.')
+            ? ` 조건이 ${FILTER_LIMIT}개를 넘어 합칠 수 없으니 analysis.filter를 ${FILTER_LIMIT}개 이하로 줄이세요.`
+            : ` Cannot merge more than ${FILTER_LIMIT} filter conditions; reduce analysis.filter to at most ${FILTER_LIMIT}.`)
         : '';
     return {
         fields,
@@ -1404,7 +1424,7 @@ function repeatedLabels(dataset, { labels, series, source }, locale) {
         const ends = labels.length > 1 && all.every(value => /^\d{4}\b/.test(String(value).trim())) ? [labels[0], labels.at(-1)].map(value => String(value).trim()) : [];
         const picks = filter => { try { return text(entries(filter)) === text(labels); } catch { return false; } };
         const [from, to] = ends.map((value, i) => ({ column: source.labels, op: ['gte', 'lte'][i], value }));
-        const filter = [[from], [to], [from, to]].map(added => [...source.filter ?? [], ...added]).find(item => ends.length && item.length <= 4 && picks(item));
+        const filter = [[from], [to], [from, to]].map(added => [...source.filter ?? [], ...added]).find(item => ends.length && item.length <= FILTER_LIMIT && picks(item));
         return filter ? { column: source.labels, filter, change: { entry: 'labels → source.filter', ko: `labels의 항목만 고르는 조건을 source.filter에 넣었습니다: ${JSON.stringify(filter)}`,
             en: `replaced labels with the source.filter that selects those entries: ${JSON.stringify(filter)}` } } : null;
     }
@@ -1744,7 +1764,7 @@ function resolveAnalysisSource(dataset, args, locale) {
     if (['summary', 'pivot'].includes(spec?.type)) return resolveMatrixSource(dataset, args, locale);
     if (!spec || !['aggregate', 'compare'].includes(spec.type)) fail('source.analysis.type은 aggregate, compare, summary, pivot 중 하나여야 합니다.', 'source.analysis.type must be aggregate, compare, summary or pivot.');
     if (!['bar', 'barh', 'line', 'area', 'combo', 'pie', 'donut', 'funnel', 'radar', 'heatmap', 'waterfall'].includes(args.type)) fail('이 차트 유형에는 source.analysis를 쓸 수 없습니다.', 'This chart type does not support source.analysis.');
-    const chartDetails = {};
+    const chartDetails = { sidesOnly: args.type !== 'barh' && args.series.every(s => ['base', 'target'].includes(s.column)) };
     const result = analyzeSource(dataset, spec, locale, args.type, 'analysis', false, chartDetails);
     if (result.mode === 'period' && chartDetails.shareReason && args.series.some(s => compareShareFields.includes(s.column))) throw edaError(locale, ...chartDetails.shareReason);
     if (!result.groups.length) fail('분석 결과에 그룹이 없습니다.', 'The analysis returned no groups.');

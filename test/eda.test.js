@@ -294,7 +294,7 @@ test('filter operators handle numbers, text and blank cells and reject invalid a
         { type: 'rows', columns: ['x'], filter: [{ column: 'x', op: 'eq', value: '1', extra: true }] },
         { type: 'rows', columns: ['x'], extra: true }, { type: 'rows', columns: ['x'], offset: -1 },
         { type: 'summary', columns: ['x'], limit: 1 }, { type: 'aggregate', columns: ['x'], offset: 1 },
-        { type: 'rows', columns: Array(9).fill('x') }, { type: 'rows', columns: ['x'], filter: Array(5).fill({ column: 'x', op: 'eq', value: '1' }) }
+        { type: 'rows', columns: Array(9).fill('x') }, { type: 'rows', columns: ['x'], filter: Array(9).fill({ column: 'x', op: 'eq', value: '1' }) }
     ]) assert.equal((await call(analysis)).isError, true, JSON.stringify(analysis));
 });
 

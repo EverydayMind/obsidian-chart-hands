@@ -276,19 +276,19 @@ test('WP-1: analysis source rejection examples round-trip through build_chart wi
             : /Provide an analysis result field \(value, share\) in series\[\]\.column\./);
         assert.doesNotMatch(missingSeries.content[0].text, /\blabels\b/);
 
-        // Filter overflow (>4 combined): do not merge, append guidance
-        const filters = Array.from({ length: 5 }, (_, i) => ({ column: '연도', op: 'ne', value: String(2000 + i) }));
+        // Filter overflow (>8 combined): do not merge, append guidance
+        const filters = Array.from({ length: 9 }, (_, i) => ({ column: '연도', op: 'ne', value: String(2000 + i) }));
         const overflow = await p.callTool('build_chart', {
             type: 'bar',
-            source: { path: 'sales.csv', filter: filters.slice(3), analysis: { type: 'aggregate', columns: ['부서', '실적'], filter: filters.slice(0, 3) } },
+            source: { path: 'sales.csv', filter: filters.slice(6), analysis: { type: 'aggregate', columns: ['부서', '실적'], filter: filters.slice(0, 6) } },
             series: [{ column: 'value' }]
         });
         assert.equal(overflow.isError, true);
         const overflowParsed = parseSourceSeriesExample(overflow.content[0].text);
-        assert.equal(overflowParsed.source.analysis.filter.length, 3, `${locale} overflow does not merge`);
+        assert.equal(overflowParsed.source.analysis.filter.length, 6, `${locale} overflow does not merge`);
         assert.match(overflow.content[0].text, locale === 'ko'
-            ? /조건이 4개를 넘어 합칠 수 없으니 analysis\.filter를 4개 이하로 줄이세요\./
-            : /Cannot merge more than 4 filter conditions; reduce analysis\.filter to at most 4\./);
+            ? /조건이 8개를 넘어 합칠 수 없으니 analysis\.filter를 8개 이하로 줄이세요\./
+            : /Cannot merge more than 8 filter conditions; reduce analysis\.filter to at most 8\./);
 
         // Non-plain-object analysis produces placeholder example without throwing
         const nonObj = await p.callTool('build_chart', { type: 'bar', source: { path: '', analysis: null, labels: '부서' }, series: [{ column: 'value' }] });

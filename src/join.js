@@ -1,5 +1,5 @@
 import { inspectColumn } from './column-roles.js';
-import { parseCell, selectRows } from './eda.js';
+import { FILTER_LIMIT, parseCell, selectRows } from './eda.js';
 
 export function validateJoinSpec(spec, locale) {
     const ko = locale === 'ko';
@@ -65,7 +65,7 @@ export function joinDatasets(left, right, spec, locale, names) {
             : `join.columns cannot include the joined table's key column ${column}.`);
         return findColumn(right, column, 'join.columns');
     });
-    if (Array.isArray(spec.filter) && spec.filter.length <= 4) {
+    if (Array.isArray(spec.filter) && spec.filter.length <= FILTER_LIMIT) {
         spec.filter.forEach((condition, i) => {
             if (typeof condition?.column === 'string') findColumn(right, condition.column, `join.filter[${i}].column`);
         });

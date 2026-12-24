@@ -43,7 +43,9 @@ test('period comparison uses common rows, handles absent groups and truncation',
     assert.throws(() => analyze(ds, { type: 'compare', columns: ['g', 'v'] }, 'en'), /Examples/);
     assert.throws(() => analyze(ds, { ...spec, period: { ...spec.period, base: '2026년', target: '2026' } }, 'en'), /base and target overlap \(2026\)/);
     assert.throws(() => analyze(ds, { ...spec, period: { ...spec.period, base: '2020' } }, 'en'), /2025, 2026/);
-    assert.throws(() => analyze(ds, { ...spec, sort: 'label', rank_by: 'rate' }, 'en'), /rank_by/);
+    const ordered = analyze(ds, { ...spec, sort: 'label', rank_by: 'rate' }, 'en');
+    assert.deepEqual(ordered.groups.map(g => g.group), ['A', 'B']);
+    assert.ok(ordered.notes.some(note => note.includes('rank_by was not used')));
 });
 test('reference comparison excludes incomplete pairs and checks units', () => {
     const ds = parseDataset('g,v,r\nA,80%,100%\nB,10%,0\nC,,10%\nD,10%,\n합계,90%,100%');
