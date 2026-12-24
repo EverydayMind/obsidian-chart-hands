@@ -5,6 +5,10 @@ const buildPlugin = require('./helpers/build-plugin');
 const unitMeant = require('./helpers/unit-meant');
 const { loadHarness } = require('./helpers/locale-harness');
 
+// English in both languages: the text the amounts are written in is not Korean.
+const DIVIDE = " To write billions in the note's tables and text and in your answer, divide every value by 10.";
+const WHOLE = `Unit: 1 in 반도체수출_억달러 is US$100 million, not US$1 billion. Example: 33.2 → US$3.32 billion, not US$33.2 billion.${DIVIDE}`;
+const OTHER = `Unit: 1 in 반도체수출_억달러 is US$100 million, not US$1 billion. HBM(메모리 중) names no unit; if it is the same, 33.2 → US$3.32 billion, not US$33.2 billion.${DIVIDE}`;
 const HANGUL = /[가-힣ᄀ-ᇿ㄰-㆏ꥠ-꥿ힰ-퟿]/u;
 
 function createProvider(files, locale = 'ko') {
@@ -130,8 +134,8 @@ test('build_chart emits exact mismatch and conversion lines in Korean and Englis
 
     // Line 2: own column unit, no Hangul in chart's own texts.
     for (const [locale, expected] of [
-        ['ko', '단위 환산: 반도체수출_억달러의 1은 1억 달러 = US$100 million입니다. 예: 33.2 → US$3.32 billion.'],
-        ['en', 'Unit: 1 in 반도체수출_억달러 is US$100 million. Example: 33.2 → US$3.32 billion.']
+        ['ko', WHOLE],
+        ['en', WHOLE]
     ]) {
         const provider = createProvider({ 'semi.csv': csv }, locale);
         const res = await provider.callTool('build_chart', {
@@ -149,10 +153,22 @@ test('build_chart emits exact mismatch and conversion lines in Korean and Englis
         }
     }
 
+    // The nearest English scale above the unit is the one that is mistaken for it; a unit with an English word of its own needs no warning.
+    for (const [unit, expected] of [
+        ['만달러', 'is US$10 thousand, not US$1 million. Example: 33.2 → US$332 thousand, not US$33.2 million. To write millions in the note\'s tables and text and in your answer, divide every value by 100.'],
+        ['백만달러', 'is US$1 million. Example: 33.2 → US$33.2 million.'],
+        ['조원', 'is KRW 1 trillion. Example: 33.2 → KRW 33.2 trillion.']
+    ]) {
+        const res = await createProvider({ 'semi.csv': `연월,수출_${unit}\n2026-01,20\n2026-02,33.2` }).callTool('build_chart', {
+            type: 'line', title: 'Exports', source: { path: 'semi.csv', labels: '연월' }, series: [{ column: `수출_${unit}`, name: 'Exports' }]
+        });
+        assert.equal(res.content[0].text.split('\n')[1], `Unit: 1 in 수출_${unit} ${expected}`);
+    }
+
     // Line 2: unit borrowed from another column (HBM(메모리 중)).
     for (const [locale, expected] of [
-        ['ko', '단위 환산: HBM(메모리 중)에는 단위가 없고 반도체수출_억달러의 1은 1억 달러 = US$100 million입니다. 같은 단위라면 33.2 → US$3.32 billion.'],
-        ['en', 'Unit: HBM(메모리 중) names no unit; 1 in 반도체수출_억달러 is US$100 million. If the unit is the same, 33.2 → US$3.32 billion.']
+        ['ko', OTHER],
+        ['en', OTHER]
     ]) {
         const provider = createProvider({ 'semi.csv': csv }, locale);
         const res = await provider.callTool('build_chart', {

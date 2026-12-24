@@ -560,24 +560,20 @@ function mismatchLine(item, axis, isTable, locale) {
     return `Check the unit: "${axisDetail.text}" in ${argName} differs from the unit in ${sourceText}'s column names (${colName}: ${colNameEn}). ${colOneEn} = ${oneInAxis}, so ${exampleStr} is ${exampleInAxis}. The values were not changed.`;
 }
 
-function conversionLine(item, locale) {
+/**
+ * How to write a column's values in a text that is not Korean. English in both languages, as the text it is for:
+ * models copied the bare numbers next to "billion" when the line only said what 1 in the column is.
+ */
+function conversionLine(item) {
     const { seriesCol, colInfo, example } = item;
-    const { column: colName, unit: colUnit, fromOther } = colInfo;
+    const { column: colName, unit: { factor, currency }, fromOther } = colInfo;
     const sig = Math.max(4, significantDigits(example));
-    const exampleStr = formatSignificant(example, sig);
-    const exampleFree = formatFreeAmount(example * colUnit.factor, colUnit.currency, sig);
-    const colOneEn = englishUnitOne(colUnit);
-    if (locale === 'ko') {
-        const colOneKo = koreanUnitOne(colUnit);
-        if (fromOther) {
-            return `단위 환산: ${seriesCol}에는 단위가 없고 ${colName}의 1은 ${colOneKo} = ${colOneEn}입니다. 같은 단위라면 ${exampleStr} → ${exampleFree}.`;
-        }
-        return `단위 환산: ${colName}의 1은 ${colOneKo} = ${colOneEn}입니다. 예: ${exampleStr} → ${exampleFree}.`;
-    }
-    if (fromOther) {
-        return `Unit: ${seriesCol} names no unit; 1 in ${colName} is ${colOneEn}. If the unit is the same, ${exampleStr} → ${exampleFree}.`;
-    }
-    return `Unit: 1 in ${colName} is ${colOneEn}. Example: ${exampleStr} → ${exampleFree}.`;
+    const [scale, word] = EN_SCALES.findLast(([s]) => s >= factor * (1 - 1e-9)) ?? [factor, ''];
+    const divisor = scale / factor, wrong = !sameFactor(divisor, 1);
+    const line = `Unit: 1 in ${colName} is ${englishUnitOne(colInfo.unit)}${wrong ? `, not ${englishAmount(1, word, currency, 4)}` : ''}. `
+        + `${fromOther ? `${seriesCol} names no unit; if it is the same, ` : 'Example: '}${formatSignificant(example, sig)} → ${formatFreeAmount(example * factor, currency, sig)}`
+        + `${wrong ? `, not ${englishAmount(example, word, currency, sig)}` : ''}.`;
+    return wrong ? `${line} To write ${word}s in the note's tables and text and in your answer, divide every value by ${formatSignificant(divisor, 4)}.` : line;
 }
 
 export function unitCheckLines(dataset, callerArgs, resolvedArgs, locale = 'ko') {
@@ -602,7 +598,7 @@ export function unitCheckLines(dataset, callerArgs, resolvedArgs, locale = 'ko')
         }
         else if (foreignTexts && colInfo.unit.hangul && !labels.length) {
             seen.add(pairKey);
-            lines.push(conversionLine(item, locale));
+            lines.push(conversionLine(item));
         }
     }
     for (const { arg, detail, item } of labels) {
