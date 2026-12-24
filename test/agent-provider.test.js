@@ -284,9 +284,10 @@ test('read_charts finds plotly blocks, reports line ranges and pages without gap
     ]);
     const lines = text(result).split('\n');
     assert.equal(lines[0], 'Note notes/chart.md · 3 plotly chart(s) · showing 1-3 · 1 dataviewjs chart block(s), not checked');
-    assert.equal(lines[1], 'Chart 1 · lines 3-5 · traces: 1(scatter 2 points) · no problems · 2 advice');
-    assert.equal(lines[2], 'Chart 2 · lines 7-9 · traces: 0 · 2 problem(s)');
-    assert.equal(lines[5], 'Chart 3 · lines 19-20 · no closing fence · traces: 1(scatter 1 points) · no problems · 2 advice');
+    assert.match(lines[1], /from_chart:\{"path":"notes\/chart\.md","chart":/);
+    assert.equal(lines[2], 'Chart 1 · lines 3-5 · traces: 1(scatter 2 points) · no problems · 2 advice');
+    assert.equal(lines[3], 'Chart 2 · lines 7-9 · traces: 0 · 2 problem(s)');
+    assert.equal(lines[6], 'Chart 3 · lines 19-20 · no closing fence · traces: 1(scatter 1 points) · no problems · 2 advice');
 
     const many = provide(Array.from({ length: 45 }, (_, index) => `\`\`\`plotly\n{"data": [{"y": [${index}]}]}\n\`\`\`\n`).join('\n'));
     let from = 1, seen = 0, pages = 0;

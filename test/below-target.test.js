@@ -42,6 +42,7 @@ test('empty values, a second axis, a stack and a cut list are respected', () => 
     assert.equal(line({ ...stock, type: 'bar', stacked: true, series: stock.series.slice(0, 1) }, 'ko', { shared: true }), undefined);
     // What a division leaves of 50 is 50, and lines without a name are called what the legend calls them.
     assert.equal(line({ target: { value: 50 }, series: [{ values: [49.99999999999999, 51] }] }), '목표 50일보다 낮은 항목: 없음');
+    assert.equal(chartFacts({ type: 'bar', labels: ['가', '나'], target: { value: 1e12 }, series: [{ values: [999999999999.9, 1e12 + 1] }] }).series[0].target.below, 1);
     assert.match(line({ target: { value: 5 }, series: [{ values: [4, 8] }, { values: [3, 9] }] }), /Series 1 1개\(2026-W27 4일\), Series 2 1개\(2026-W27 3일\)/);
     assert.match(line({ target: { value: 40 }, series: [{ values: [39, 41] }] }, 'ko', { beforeLimit: 9 }), / · 전체 9항목 중 2항목 표시$/);
     assert.equal(line({ series: stock.series }), undefined);

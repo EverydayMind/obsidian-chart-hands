@@ -186,9 +186,9 @@ test('read_charts extracts provenance sources with 120-char clipping and reports
     const result = await provide({ 'notes/report.md': note }, 'ko').callTool('read_charts', { path: 'notes/report.md' });
     assert.notEqual(result.isError, true);
     const lines = text(result).split('\n');
-    assert.match(lines[1], / · source "sales\.csv[^"]{100,}…" · no problems$/);
-    assert.equal(lines[1].match(/ · source "([^"]+)"/)[1].length, 120);
-    assert.match(lines[2], / · no problems · 2 advice$/);
+    assert.match(lines[2], / · source "sales\.csv[^"]{100,}…" · no problems$/);
+    assert.equal(lines[2].match(/ · source "([^"]+)"/)[1].length, 120);
+    assert.match(lines[3], / · no problems · 2 advice$/);
     assert.deepEqual(plain(result.structuredContent.sources), [{ chart: 1, source: longSource }]);
     assert.deepEqual(plain(result.structuredContent.advice), [{ chart: 2, count: 2 }]);
 

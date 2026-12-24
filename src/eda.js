@@ -1518,7 +1518,7 @@ export function itemSeries(dataset, args, locale, { stored = false } = {}) {
     if (!found.length) {
         // The filter picks one item and the series name others of the same column: every line would show the picked one.
         // A chart in a note stays as it was drawn, and an item picked but not named leaves the question open.
-        if (stored || (source.filter ?? []).some(item => item.op === 'eq' && !names.includes(item.value.trim()) && dataset.rows.some(row => row[dataset.headers.indexOf(item.column)].trim() === names[0]))) return null;
+        if (stored || (source.filter ?? []).some(item => item.op === 'eq' && !names.includes(item.value.trim()) && holds(dataset.rows, dataset.headers.indexOf(item.column)))) return null;
         const others = i => (source.filter ?? []).filter(item => item.op !== 'eq' || item.column !== dataset.headers[i]);
         found = columns.filter(i => others(i).length < (source.filter?.length ?? 0) && holds(select(others(i)), i));
         if (found.length === 1) rows = select(others(found[0]));

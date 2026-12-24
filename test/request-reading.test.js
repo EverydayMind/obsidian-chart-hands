@@ -9,6 +9,7 @@ const weeks = ['2026-W43', '2026-W44', '2026-W45'], items = { 구리: [41, 39, 3
 const files = {
     'stock.csv': `주차,품목,단가,재고일수\n${weeks.flatMap((week, i) => Object.entries(items).map(([name, days]) => `${week},${name},${i + 1},${days[i]}`)).join('\n')}`,
     'one.csv': '월,수출\n2026-01,5\n2026-02,7',
+    'region.csv': '월,종류,지역,값\n2026-01,북,서,1\n2026-01,남,서,2\n2026-02,북,서,3\n2026-02,남,서,4\n2026-02,남,북,9',
     'codes.csv': '코드,값\n1000,5\n1,6\n000,7',
     'latin.csv': '지점,rate,Revenue\n갑,1,10\n을,2,20',
     'share.csv': '월,품목\n1월,구리\n1월,니켈\n2월,구리\n2월,니켈',
@@ -77,6 +78,9 @@ test('a request that could mean two things is refused with what is wrong with it
     // An item that the filter picks and no series names leaves the question open.
     const other = await build({ source: { path: 'stock.csv', labels: '주차', filter: [eq('구리'), eq('리튬')] }, series: days('구리', '니켈') });
     assert.equal(other.error, true);
+    // A condition on another column that happens to hold one of the names is no such item.
+    const west = await provider()({ type: 'line', source: { path: 'region.csv', labels: '월', filter: [{ column: '종류', op: 'eq', value: '북' }, { column: '지역', op: 'eq', value: '서' }] }, series: ['북', '남'].map(name => ({ column: '값', name })) });
+    assert.deepEqual(drawn(west), [['남', [2, 4]], ['북', [1, 3]]]);
     // Two copies on the second axis are two copies as well.
     const second = await build({ source: { path: 'stock.csv', labels: '주차', filter: [eq('구리')] }, series: [{ column: '단가' }, ...days('재고', '비축').map(entry => ({ ...entry, secondary: true }))] });
     assert.match(second.text, /^series\[1\]과 series\[2\]이 같은 열/);

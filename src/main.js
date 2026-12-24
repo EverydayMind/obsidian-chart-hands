@@ -1954,7 +1954,13 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const advice = [];
             const items = [];
             const evidence = compare ? [compare.path] : [];
-            let size = 0;
+            const staticCount = found.charts.filter(block => block.language === 'chart-hands-static').length;
+            const plotlyCount = total - staticCount;
+            // rebuild looks like the call to repeat, but that makes a new chart and leaves the old one in the note.
+            const how = plotlyCount ? [locale === 'ko'
+                ? `이 노트의 plotly 차트를 고칠 때는 build_chart에 from_chart:{"path":${JSON.stringify(path)},"chart":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.`
+                : `To edit a plotly chart of this note, call build_chart with from_chart:{"path":${JSON.stringify(path)},"chart":number} and only the title, target, caption or style to change. It also returns the lines to replace.`] : [];
+            let size = how.join('').length;
             let next = from;
             let withProblems = 0;
             while (next <= total && next - from < (single ? 1 : AGENT_MAX_CHARTS)) {
@@ -1994,8 +2000,6 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 next++;
             }
             const complete = single || next > total;
-            const staticCount = found.charts.filter(block => block.language === 'chart-hands-static').length;
-            const plotlyCount = total - staticCount;
             const countSummary = staticCount
                 ? `${total} chart(s): ${plotlyCount} plotly, ${staticCount} chart-hands-static`
                 : `${total} plotly chart(s)`;
@@ -2005,6 +2009,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     comparisonSummary(compare.traces, locale)
                 ] : []),
                 `Note ${path} · ${countSummary}${total ? ` · showing ${from}-${next - 1}` : ''}${found.dataview ? ` · ${found.dataview} dataviewjs chart block(s), not checked` : ''}`,
+                ...how,
                 ...lines,
                 ...(complete ? [] : [`… continue with from=${next} (${total - next + 1} more chart(s))`])
             ].join('\n');

@@ -238,7 +238,7 @@ function perLabel(entry, labels, scope, presentation, options) {
 
 const NAMED_BELOW = 5;
 // 49.999999999999 is 50 that a division left a trace on.
-const isUnder = (value, line) => Number(value.toPrecision(12)) < Number(line.toPrecision(12));
+const isUnder = (value, line) => line - value > 5e-14 * Math.max(Math.abs(line), Math.abs(value));
 
 // The items under the reference line, for every series drawn on its axis. The facts of one series give a count only,
 // and a caller that reads the items off the values tends to name the last one.
