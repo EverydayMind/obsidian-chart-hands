@@ -243,13 +243,10 @@ function aggregate(dataset, spec, locale, forChart, meanForPercent) {
         `analysis.function은 ${AGGREGATE_FUNCTIONS.join(', ')} 중 하나여야 합니다.`,
         `analysis.function must be one of ${AGGREGATE_FUNCTIONS.join(', ')}.`);
     if (fn !== 'count' && cols.length !== 2) {
-        if (forChart) throw edaError(locale,
+        // A chart only: eda_analyze has computed this as summary.
+        throw edaError(locale,
             '차트의 aggregate는 [그룹 열, 값 열]이 필요합니다. 열 하나의 합계 값만 필요하면 eda_analyze의 summary를 쓰세요.',
             'Chart aggregate needs [group column, value column]. For a single column total, use eda_analyze summary.');
-        const summaryExample = JSON.stringify({ type: 'summary', columns: cols, ...(spec.filter !== undefined ? { filter: spec.filter } : {}) });
-        throw edaError(locale,
-            `열 하나의 합계·평균·최솟값·최댓값은 summary로 구합니다(sum·mean·min·max가 한 번에 나옵니다). 예: ${summaryExample}. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.`,
-            `Use summary for a single column's sum, mean, min and max (returned together). Example: ${summaryExample}. For per-group values, pass [group column, value column] in columns.`);
     }
     const sort = spec.sort ?? 'desc';
     if (!AGGREGATE_SORTS.includes(sort)) throw edaError(locale,
@@ -904,7 +901,13 @@ function shortPivotHelp(dataset, spec, locale) {
 }
 
 export function analyze(dataset, spec, locale = 'ko', { meanForPercent = false, path = 'analysis' } = {}) {
-    const normalized = inferAnalysisType(dataset, spec, locale, path, path === 'source.analysis' ? CHART_ANALYSIS_TYPES : ANALYSIS_TYPES);
+    let normalized = inferAnalysisType(dataset, spec, locale, path, path === 'source.analysis' ? CHART_ANALYSIS_TYPES : ANALYSIS_TYPES);
+    // One column without groups: summary holds its total, mean, minimum and maximum, so there is nothing to ask for again.
+    if (path === 'analysis' && normalized?.type === 'aggregate' && Array.isArray(normalized.columns) && normalized.columns.length === 1
+        && AGGREGATE_FUNCTIONS.includes(normalized.function) && normalized.function !== 'count') {
+        const { type, sort, limit, ...rest } = normalized;
+        normalized = { type: 'summary', ...rest };
+    }
     const result = analyzeSource(dataset, normalized, locale, undefined, path, meanForPercent);
     if (normalized !== spec) result.filled = { 'analysis.type': normalized.type };
     return result;
@@ -1383,6 +1386,22 @@ export function joinedSourceLine(source, rows, locale, { prefix, detail = '', fi
     return clip(head + detail + conditions, 200).replace(/\p{Cc}/gu, ' ');
 }
 
+/** Top-level labels that only repeat what source says: the name of its category column, or the categories of its rows. */
+function repeatedLabels(dataset, { labels, series, source }, locale) {
+    if (labels === undefined || source.x !== undefined || !Array.isArray(series) || !series.length
+        || !series.every(s => plainObject(s) && typeof s.column === 'string' && !['values', 'x', 'size'].some(key => Object.hasOwn(s, key)))) return null;
+    const column = Array.isArray(labels) && labels.length === 1 ? labels[0] : labels;
+    if (typeof column === 'string') {
+        if (!dataset.headers.includes(column) || (source.labels ?? column) !== column) return null;
+        const name = JSON.stringify(column);
+        return { column, change: { entry: 'labels → source.labels', ko: `labels ${name}는 열 이름이라 source.labels로 읽었습니다`, en: `read labels ${name} as source.labels, because it names a column` } };
+    }
+    if (!Array.isArray(labels) || !dataset.headers.includes(source.labels) || source.limit !== undefined) return null;
+    const index = dataset.headers.indexOf(source.labels), text = values => JSON.stringify(values.map(value => String(value).trim()).sort());
+    if (text(labels) !== text(selectRows(dataset, source.filter, locale, 'source.filter').map(({ row }) => row[index]))) return null;
+    return { column: source.labels, change: { entry: 'labels → (dropped)', ko: 'labels는 source.labels 열의 항목과 같아 뺐습니다', en: 'dropped labels, because they are the entries of the source.labels column' } };
+}
+
 // Resolve trusted CSV cells into the builder's ordinary data shape.
 export function resolveChartSource(dataset, args, locale = 'ko') {
     const fail = (ko, en) => { throw new Error(locale === 'ko' ? ko : en); };
@@ -1393,6 +1412,13 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     }
     const points = ['scatter', 'bubble'].includes(args.type);
     const needsLabels = ['bar', 'barh', 'line', 'area', 'combo', 'pie', 'donut', 'funnel', 'treemap', 'sunburst', 'waterfall', 'heatmap', 'radar'].includes(args.type);
+    const repeated = needsLabels ? repeatedLabels(dataset, args, locale) : null;
+    if (repeated) {
+        const { labels, ...rest } = args;
+        const resolved = resolveChartSource(dataset, { ...rest, source: { ...source, labels: repeated.column } }, locale);
+        resolved.argumentChanges.unshift(repeated.change);
+        return resolved;
+    }
     const roles = new Map();
     const role = i => {
         if (!roles.has(i)) roles.set(i, inspectColumn(dataset, i, { weeks: true }).role);

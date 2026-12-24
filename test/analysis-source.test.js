@@ -386,24 +386,20 @@ test('WP-7: raw source shape diagnostics, examples, round-trips, resource metada
             assert.equal(ok.structuredContent.valid, true);
         }
 
-        // 2. Top-level labels:["<col>"] and labels:"<col>" + series[].column -> drops top-level labels, preserves series, round-trips
-        for (const topLabels of [['item'], 'item']) {
-            const res = await p.callTool('build_chart', {
-                type: 'bar', labels: topLabels, source: { path: 'd15.csv' }, series: [{ column: 'other', name: 'Other' }]
-            });
-            assert.equal(res.isError, true);
-            const msg = res.content[0].text;
-            assert.match(msg, locale === 'ko'
-                ? /이번 build_chart 호출을 처리하지 않았습니다: 최상위 labels는 source와 함께 쓸 수 없습니다\(범주 열 이름은 source\.labels에 씁니다\)\./
-                : /This build_chart call was not processed: top-level labels cannot be combined with source \(put the category column name in source\.labels\)\./);
-            assert.match(msg, locale === 'ko'
-                ? /이번 호출을 고친 예\(최상위 labels는 빼고 나머지 인자는 그대로\):/
-                : /This call, corrected \(drop top-level labels; other arguments unchanged\):/);
-            const { source, series } = parseSourceSeriesExample(msg);
-            assert.deepEqual(source, { path: 'd15.csv', labels: 'item' });
-            assert.deepEqual(series, [{ column: 'other', name: 'Other' }]);
-            const ok = await p.callTool('build_chart', { type: 'bar', source, series });
-            assert.equal(ok.isError, undefined, ok.content[0].text);
+        // 2. Top-level labels:["<col>"], labels:"<col>" or the categories of the rows only repeat source, and the chart is built
+        const plain = await p.callTool('build_chart', { type: 'bar', source: { path: 'd15.csv', labels: 'item' }, series: [{ column: 'other', name: 'Other' }] });
+        const items = plain.structuredContent.source.rows;
+        const { labels: categories } = JSON.parse(plain.structuredContent.staticBlock.split('\n')[1]);
+        assert.equal(categories.length, items);
+        for (const [labels, source] of [[['item'], {}], ['item', {}], [['item'], { labels: 'item' }], [[...categories].reverse(), { labels: 'item' }]]) {
+            const res = await p.callTool('build_chart', { type: 'bar', labels, source: { path: 'd15.csv', ...source }, series: [{ column: 'other', name: 'Other' }] });
+            assert.equal(res.isError, undefined, res.content[0].text);
+            assert.equal(res.structuredContent.staticBlock, plain.structuredContent.staticBlock);
+            assert.match(res.content[0].text, locale === 'ko' ? /labels(?: "item"는 열 이름이라 source\.labels로 읽었습니다|는 source\.labels 열의 항목과 같아 뺐습니다)/ : /read labels "item" as source\.labels|dropped labels, because they are the entries/);
+        }
+        for (const labels of [categories.slice(1), ['other'], ['missing']]) {
+            const res = await p.callTool('build_chart', { type: 'bar', labels, source: { path: 'd15.csv', labels: 'item' }, series: [{ column: 'other' }] });
+            assert.equal(res.isError, true, JSON.stringify(labels));
         }
 
         // 3. Category column fallback: multi-value labels -> unique category col (skips dup), missing single label -> unique cat col, no cat role -> first col

@@ -182,7 +182,9 @@ test('every authored Korean source literal is exercised by the Korean output fix
         { type: 'bar', source: { ...readings, filter: conditions.slice(0, 2), analysis: { ...summed, filter: conditions.slice(2) } }, series: [{ column: 'value' }] },
         { type: 'scatter', source: { ...readings, labels: 'item', x: 'other', sort: { column: 'item' } }, series: [{ column: 'value', text: ['A', 'B', 'C'] }] },
         { type: 'bar', source: { ...readings, labels: 'item', sort: { column: 'other', order: 'desc' }, limit: 2 }, series: [{ column: 'value' }] },
-        { type: 'bar', source: { ...readings, labels: 'item', sort: { column: 'value', order: 'asc' }, limit: 2 }, series: [{ column: 'value' }] }
+        { type: 'bar', source: { ...readings, labels: 'item', sort: { column: 'value', order: 'asc' }, limit: 2 }, series: [{ column: 'value' }] },
+        { type: 'bar', labels: ['item'], source: readings, series: [{ column: 'value' }] },
+        { type: 'bar', labels: ['A', 'B', 'C'], source: { ...readings, labels: 'item' }, series: [{ column: 'value' }] }
     ]) await call('build_chart', args);
     files['decline.csv'] = 'group,year,value\nA,2025,10\nA,2026,4\nB,2025,10\nB,2026,9';
     await call('build_chart', { type: 'bar', source: { path: 'decline.csv', analysis: { type: 'compare', columns: ['group', 'value'], period: { column: 'year', base: '2025', target: '2026' } } }, series: [{ column: 'rate' }] });

@@ -19484,21 +19484,75 @@
         }
       },
       "result": {
-        "isError": true,
         "content": [
           {
             "type": "text",
-            "text": "열 하나의 합계·평균·최솟값·최댓값은 summary로 구합니다(sum·mean·min·max가 한 번에 나옵니다). 예: {\"type\":\"summary\",\"columns\":[\"value\"]}. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요."
+            "text": "열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\nCSV data.csv: summary 분석, 전체 2행 중 2행을 선택했습니다."
           }
         ],
         "structuredContent": {
-          "code": "INVALID_ARGUMENT",
-          "retryable": true
+          "type": "summary",
+          "columns": [
+            "value"
+          ],
+          "totalRows": 2,
+          "excludedRows": 0,
+          "statistics": {
+            "count": 2,
+            "min": 2,
+            "q1": 2.5,
+            "median": 3,
+            "q3": 3.5,
+            "max": 4,
+            "mean": 3,
+            "stddevSample": 1.4142135623731,
+            "sum": 6,
+            "minAt": {
+              "rowNumber": 1,
+              "label": {
+                "column": "month",
+                "value": "2025-01"
+              }
+            },
+            "maxAt": {
+              "rowNumber": 2,
+              "label": {
+                "column": "month",
+                "value": "2025-02"
+              }
+            }
+          },
+          "shareOf": "sum of the listed columns",
+          "unlistedNumericColumns": [
+            "other"
+          ],
+          "note": "summary는 개수, 합계, 평균, 최솟값, 최댓값, 사분위수를 함께 반환하므로 function을 생략할 수 있습니다.",
+          "filled": {
+            "analysis.type": "summary"
+          },
+          "chartArgs": {
+            "type": "indicator",
+            "style": "report",
+            "source": {
+              "path": "data.csv",
+              "analysis": {
+                "type": "summary",
+                "columns": [
+                  "value"
+                ],
+                "function": "sum"
+              }
+            },
+            "series": [
+              {
+                "column": "value"
+              }
+            ]
+          }
         },
         "_meta": {
-          "dev.agentinterop/error": {
-            "code": "INVALID_ARGUMENT",
-            "retryable": true
+          "dev.agentinterop/resource": {
+            "path": "data.csv"
           }
         }
       }

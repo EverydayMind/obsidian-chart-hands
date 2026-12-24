@@ -1671,7 +1671,10 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
             const selected = locale === 'ko' ? `${prefix}: ${result.type} 분석, 전체 ${result.totalRows}행 중 ${result.filteredRows ?? result.totalRows}행을 선택했습니다.` : `${prefix}: ${result.type} analysis selected ${result.filteredRows ?? result.totalRows} of ${result.totalRows} rows.`;
             const text = [selected, ...unequalPeriodLines(result, locale)].join('\n');
-            const filled = result.filled ? locale === 'ko'
+            const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
+                ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'
+                : 'Computed as summary instead of aggregate, because there is one column and no group column. For values per group, give columns as [group column, value column].\n'
+                : locale === 'ko'
                 ? `analysis.type을 ${result.type}로 채웠습니다(이 키와 열을 받는 형식이 하나뿐입니다).\n`
                 : `Filled analysis.type as ${result.type} (the only type that accepts these keys and columns).\n` : '';
             const heading = (detail = '') => {

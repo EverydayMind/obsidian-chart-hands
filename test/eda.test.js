@@ -357,32 +357,24 @@ test('WP-2: eda_analyze rejections follow locale and single-column aggregate pro
         await check({ type: 'correlation', columns: ['중국', '미국'], method: 'spearman' }, /correlation method는 pearson만 지원합니다\./, /Only Pearson correlation is supported\./);
         await check({ type: 'histogram', columns: ['중국'], bins: 0 }, /histogram bins는 1~50의 정수여야 합니다\./, /Histogram bins must be an integer from 1 to 50\./);
 
-        // Single-column aggregate with non-count reducer returns runnable summary example (strips sort, limit, function)
+        // Single-column aggregate with a non-count reducer is computed as summary: there is nothing to group by.
         for (const fn of ['sum', 'mean', 'min', 'max', 'median']) {
-            const rejected = await check(
-                { type: 'aggregate', columns: ['중국'], filter: [{ column: '연월', op: 'prefix', value: '2026' }], function: fn, sort: 'desc', limit: 5 },
-                /열 하나의 합계·평균·최솟값·최댓값은 summary로 구합니다/,
-                /Use summary for a single column's sum, mean, min and max/
-            );
-            const match = rejected.content[0].text.match(/(\{"type":"summary"[^.]+\})/);
-            assert.ok(match, `${locale} ${fn}: missing JSON summary example in ${rejected.content[0].text}`);
-            const exampleSpec = JSON.parse(match[1]);
-            assert.deepEqual(exampleSpec, { type: 'summary', columns: ['중국'], filter: [{ column: '연월', op: 'prefix', value: '2026' }] });
-            const rerun = await p.callTool('eda_analyze', { path: 'data.csv', analysis: exampleSpec });
-            assert.equal(rerun.isError, undefined, `${locale} ${fn}: rerun failed`);
-            assert.equal(rerun.structuredContent.statistics.sum, 55);
+            const filter = [{ column: '연월', op: 'prefix', value: '2026' }];
+            const read = await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'aggregate', columns: ['중국'], filter, function: fn, sort: 'desc', limit: 5 } });
+            const asked = await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'summary', columns: ['중국'], filter, function: fn } });
+            assert.equal(read.isError, undefined, read.content[0].text);
+            assert.match(read.content[0].text, locale === 'ko' ? /^열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다/ : /^Computed as summary instead of aggregate/);
+            const { filled, ...result } = read.structuredContent;
+            assert.deepEqual([filled, result], [{ 'analysis.type': 'summary' }, asked.structuredContent]);
         }
 
-        // Empty filter result from summary example yields count:0 without sum
-        const emptyRej = await p.callTool('eda_analyze', {
+        // Without matching rows it has a count and no sum
+        const emptyRun = await p.callTool('eda_analyze', {
             path: 'data.csv',
             analysis: { type: 'aggregate', columns: ['중국'], filter: [{ column: '연월', op: 'prefix', value: '2030' }], function: 'sum' }
         });
-        const emptySpec = JSON.parse(emptyRej.content[0].text.match(/(\{"type":"summary"[^.]+\})/)[1]);
-        const emptyRun = await p.callTool('eda_analyze', { path: 'data.csv', analysis: emptySpec });
         assert.equal(emptyRun.isError, undefined);
         assert.deepEqual(emptyRun.structuredContent.statistics, { count: 0 });
-        assert.equal('sum' in emptyRun.structuredContent.statistics, false);
 
         // Single-column aggregate with omitted function or count still succeeds
         for (const spec of [{ type: 'aggregate', columns: ['연월'] }, { type: 'aggregate', columns: ['연월'], function: 'count' }]) {
