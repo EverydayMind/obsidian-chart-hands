@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptyChart, emptyChartMessage, staticToolArgumentHint, toolArgumentHint } from '../src/empty-chart.js';
+import { emptyChart, emptyChartMessage, staticChartHint, toolArgumentHint } from '../src/empty-chart.js';
 import { SMALLEST_TRACES } from './helpers/smallest-traces.js';
 
 test('the smallest normal chart of every trace type has something to draw', () => {
@@ -45,8 +45,8 @@ test('tool arguments in a block name the tool to call, within the length the ima
         assert.doesNotMatch(emptyChartMessage({ data: [{}] }, locale), call);
         assert.match(toolArgumentHint({ source: {}, data: [] }, locale), call);
         assert.equal(toolArgumentHint({ data: [{ source: 'text', y: [1] }] }, locale), '');
-        assert.match(staticToolArgumentHint('{"type":"bar","source":{"path":"data.csv"}}', locale), call);
-        assert.match(staticToolArgumentHint('{"type":"bar","series":[{"column":"value"}]}', locale), call);
-        for (const source of ['{}', '{', 'null', '[]', '{"series":[{"values":[1]}]}', '{"series":[null]}']) assert.equal(staticToolArgumentHint(source, locale), '');
+        assert.match(staticChartHint('{"type":"bar","source":{"path":"data.csv"}}', locale), call);
+        assert.match(staticChartHint('{"type":"bar","series":[{"column":"value"}]}', locale), call);
+        for (const source of ['{}', 'null', '[]', '{"series":[{"values":[1]}]}', '{"series":[null]}', '{"labels":["a"],"series":[{"values":[1]}]}']) assert.equal(staticChartHint(source, locale), '');
     }
 });

@@ -284,7 +284,8 @@ test('every authored Korean source literal is exercised by the Korean output fix
         ['plotly', chartJson([{ y: [1] }], { frames: [] })], ['plotly', 'data: ['], ['plotly', '[]'], ['plotly', chartJson([])], ['plotly', chartJson([1])],
         ['plotly', chartJson([{ type: 'scattergl', y: [1] }])], ['plotly', chartJson([{ y: nested }])],
         ['plotly', chartJson([{ y: [1] }], { layout: { annotations: Array(201).fill({ text: 'a' }) } })],
-        ['plotly', chartJson([{ y: Array(10001).fill(1) }])], ['mermaid', ''], ['plotly', 'x'.repeat(200001)], ['chart-hands-static', '{}']
+        ['plotly', chartJson([{ y: Array(10001).fill(1) }])], ['mermaid', ''], ['plotly', 'x'.repeat(200001)], ['chart-hands-static', '{}'],
+        ['chart-hands-static', '{"type":"bar" "title":"A"}'], ['chart-hands-static', '{"type":"bar","labels":["A","B"],"series":[{"values":[1]}]}']
     ]) {
         const checked = imageApi().check(language, source);
         assert.equal(checked.ok, false, source.slice(0, 60));

@@ -1,12 +1,12 @@
 import { captionsPlacer } from './caption-placement.js';
 import { droppedLabelAxes } from './label-guard.js';
-import { emptyChart, emptyChartMessage, staticToolArgumentHint, toolArgumentHint } from './empty-chart.js';
+import { emptyChart, emptyChartMessage, staticChartHint, toolArgumentHint } from './empty-chart.js';
 import { titlePlacer } from './title-placement.js';
 
 export const BLOCK_IMAGE_API = Symbol.for('dev.chart-hands.block-image-v1');
 export const invalidStaticChartMessage = (locale, source) => (locale === 'ko'
     ? '잘못되었거나 지원하지 않는 chart-hands-static 데이터입니다.'
-    : 'Invalid or unsupported chart-hands-static data.') + staticToolArgumentHint(source, locale);
+    : 'Invalid or unsupported chart-hands-static data.') + (typeof source === 'string' ? staticChartHint(source, locale) : '');
 const LANGUAGES = Object.freeze(['plotly', 'chart-hands-static']);
 const CONFIG = { staticPlot: true, responsive: false, displayModeBar: false, showSendToCloud: false, typesetMath: false };
 // These trace modules are present in the pinned Plotly bundle and do not require WebGL or maps.

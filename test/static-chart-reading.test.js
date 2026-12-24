@@ -128,7 +128,8 @@ test('read_charts reports a refused static block with the shared block-image sen
         assert.equal(lines[1], 'Chart 1 · lines 1-3 · chart-hands-static · traces: 0 · 1 problem(s)');
         assert.equal(lines[2], `  - ${invalidStaticChartMessage(locale)}`);
         assert.equal(lines[3], 'Chart 2 · lines 5-7 · chart-hands-static · traces: 0 · 1 problem(s)');
-        assert.equal(lines[4], `  - ${invalidStaticChartMessage(locale)}`);
+        assert.equal(lines[4], `  - ${invalidStaticChartMessage(locale, '{not json')}`);
+        assert.ok(lines[4].length > lines[2].length + 40, 'broken JSON is named as such');
     }
 });
 
@@ -344,4 +345,18 @@ test('read_charts does not load Plotly when the page has only static blocks', as
     assert.notEqual(page2.isError, true);
     assert.equal(plain(page2.structuredContent).items.at(-1).language, 'plotly');
     assert.equal(loads, 1);
+});
+
+test('a block that lost a value in copying says which series and how many', async () => {
+    const months = Array.from({ length: 22 }, (_, i) => `${2025 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`);
+    const chart = { type: 'line', labels: months, series: [{ name: '가격', values: months.map((_, i) => i) }, { name: 'Exports', values: months.slice(1).map((_, i) => i) }, { values: [1, 2] }] };
+    assert.equal(invalidStaticChartMessage('ko', JSON.stringify(chart)), '잘못되었거나 지원하지 않는 chart-hands-static 데이터입니다. 값의 수가 labels 22개와 다릅니다: "Exports" 21, series[2] 2. '
+        + '옮길 때 빠지거나 더해진 것을 고치거나, build_chart를 다시 불러 staticBlock을 그대로 넣으세요.');
+    assert.equal(invalidStaticChartMessage('en', JSON.stringify(chart)), 'Invalid or unsupported chart-hands-static data. Values differ in number from the 22 labels: "Exports" 21, series[2] 2. '
+        + 'Fix what was lost in copying, or call build_chart again and insert its staticBlock as is.');
+    const broken = '{"type":"bar","labels":["A","B"],"series":[{"values":[1,2]}],"title":"Water" "unit":"m"}';
+    assert.match(invalidStaticChartMessage('ko', broken), /JSON으로 읽을 수 없습니다\(".*Water.*" 근처\)\. 옮길 때/);
+    assert.match(invalidStaticChartMessage('en', broken), /It is not valid JSON \(near ".*Water.*"\)\. Fix what/);
+    const p = makeProvider({ 'notes/lost.md': staticBlock({ ...chart, series: chart.series.slice(0, 2) }) }, { locale: 'ko' });
+    assert.match(text(await p.callTool('read_charts', { path: 'notes/lost.md' })), /"Exports" 21\./);
 });

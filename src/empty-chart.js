@@ -49,12 +49,26 @@ export function toolArgumentHint(chart, locale) {
         : ' source and series are arguments of the build_chart tool. Call build_chart and insert the block it returns as it is.';
 }
 
-export function staticToolArgumentHint(source, locale) {
+/** What is wrong with a static chart block that cannot be read, with a leading space, or nothing. Most were copied from a tool result with a slip. */
+export function staticChartHint(source, locale) {
+    const ko = locale === 'ko';
+    const again = ko ? ' 옮길 때 빠지거나 더해진 것을 고치거나, build_chart를 다시 불러 staticBlock을 그대로 넣으세요.'
+        : ' Fix what was lost in copying, or call build_chart again and insert its staticBlock as is.';
     let chart;
     try { chart = JSON.parse(source); }
-    catch { return ''; }
-    const columns = Array.isArray(chart?.series) && chart.series.some(entry => isRecord(entry) && Object.hasOwn(entry, 'column'));
-    return isRecord(chart?.source) || columns ? toolArgumentHint({ series: [] }, locale) : '';
+    catch (error) {
+        const at = /position (\d+)/.exec(error?.message)?.[1];
+        const near = at === undefined ? '' : JSON.stringify(source.slice(Math.max(0, at - 20), +at + 10));
+        return (ko ? ` JSON으로 읽을 수 없습니다${near && `(${near} 근처)`}.` : ` It is not valid JSON${near && ` (near ${near})`}.`) + again;
+    }
+    if (!Array.isArray(chart?.series)) return isRecord(chart?.source) ? toolArgumentHint({ series: [] }, locale) : '';
+    if (isRecord(chart.source) || chart.series.some(entry => isRecord(entry) && Object.hasOwn(entry, 'column'))) return toolArgumentHint({ series: [] }, locale);
+    if (!Array.isArray(chart.labels) || !chart.labels.length) return '';
+    const count = chart.labels.length, off = chart.series.map((entry, i) => ({ i, name: entry?.name, values: entry?.values }))
+        .filter(({ values }) => Array.isArray(values) && values.length !== count)
+        .map(({ i, name, values }) => `${typeof name === 'string' ? JSON.stringify(name.slice(0, 40)) : `series[${i}]`} ${values.length}`);
+    if (!off.length) return '';
+    return (ko ? ` 값의 수가 labels ${count}개와 다릅니다: ${off.join(', ')}.` : ` Values differ in number from the ${count} labels: ${off.join(', ')}.`) + again;
 }
 
 export const emptyChartMessage = (chart, locale) => (locale === 'ko'
