@@ -147,3 +147,37 @@ test('the latest periods picked with desc and a limit are drawn in time order', 
     assert.deepEqual((await build({ sort: { column: '정상', order: 'desc' }, limit: 2 })).data[0].x, ['2026-W45', '2026-W44']);
     assert.doesNotMatch((await build({ sort: { column: '주차', order: 'desc' }, limit: 2 }, 'barh')).text, /시간 순으로/);
 });
+
+test('series named after items of a column become one series per item', async () => {
+    const build = async (args, csv = stock) => plain(await provider(csv).callTool('build_chart', { type: 'line', source: { path: 'stock.csv', labels: '연월' }, ...args }));
+    const named = (...names) => names.map(name => ({ column: '재고일수', name }));
+    const read = await build({ series: named('니켈', '구리') });
+    assert.notEqual(read.isError, true, read.content[0].text);
+    assert.deepEqual(chart(read).data.map(({ name, x, y }) => [name, x, y]), [['구리', ['2026-01', '2026-02', '2026-03'], [10, 11, 12]], ['니켈', ['2026-01', '2026-02', '2026-03'], [30, 31, 32]]]);
+    assert.match(read.content[0].text, /계열 이름\(니켈, 구리\)이 품목 열의 항목이라/);
+    // The recipe holds the pivot, so a rebuild does not have to guess again.
+    const { rebuild } = readRebuild(chartBlock(read).split('\n').slice(1, -1).join('\n'), path => path, 'ko');
+    assert.deepEqual(rebuild.source.analysis, { type: 'pivot', columns: ['연월', '품목', '재고일수'], filter: eq('니켈', '구리') });
+    assert.deepEqual(rebuild.series, [{ column: 'value' }]);
+    // A name that is no item, two rows for one point, or another column in play is not a clear request.
+    for (const [args, csv] of [
+        [{ series: named('구리', '아연') }], [{ series: named('구리', '리튬') }, `${stock}\n2026-03,구리,99`],
+        [{ series: [{ column: '재고일수', name: '구리' }, { column: '재고일수', name: '리튬', secondary: true }] }]
+    ]) assert.equal((await build(args, csv)).isError, true);
+});
+
+test('repeated labels are explained by the column that tells the rows apart', async () => {
+    const error = async (args, csv = stock) => {
+        const result = plain(await provider(csv).callTool('build_chart', { type: 'line', source: { path: 'stock.csv', labels: '연월' }, series: [{ column: '재고일수' }], ...args }));
+        assert.equal(result.isError, true);
+        return result.content[0].text;
+    };
+    const text = await error({});
+    assert.match(text, /^범주 이름이 겹칩니다: 2026-01\. 연월 하나에 품목마다 행이 따로 있습니다\(품목 3개\)/);
+    // The call it shows works as it stands.
+    const [, source, series] = text.match(/source:(\{.*?\}),series:(\[.*?\])\. /);
+    const shown = plain(await provider(stock).callTool('build_chart', { type: 'line', source: JSON.parse(source), series: JSON.parse(series) }));
+    assert.deepEqual(chart(shown).data.map(entry => entry.name), ['구리', '리튬']);
+    assert.match(await error({}, '연월,재고일수\n2026-01,1\n2026-01,2'), /aggregate하세요/);
+    assert.match(await error({ source: { path: 'stock.csv', labels: '연월', analysis: { type: 'pivot', columns: ['재고일수'] } } }), /pivot의 가로축은 .*"columns":\["연월","<계열로 나눌 열>","재고일수"\]/);
+});

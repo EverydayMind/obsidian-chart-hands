@@ -136,6 +136,10 @@ test('every authored Korean source literal is exercised by the Korean output fix
     await call('eda_analyze', { path: 'long.csv', analysis: { type: 'pivot', columns: ['월', '품목', '값'], function: 'mean', sort: 'original', filter: several } });
     await call('eda_analyze', { path: 'long.csv', analysis: { type: 'compare', columns: ['품목', '값'], period: { column: '월', base: '2026-01', target: '2026-02' }, sort: 'label', rank_by: 'rate' } });
     await call('suggest_chart', { path: 'long.csv', request: '값 추이' });
+    const perItem = { type: 'line', source: { path: 'long.csv', labels: '월' } };
+    await call('build_chart', { ...perItem, series: [{ column: '값', name: '가품' }, { column: '값', name: '나품' }] });
+    await call('build_chart', { ...perItem, series: [{ column: '값' }] });
+    await call('build_chart', { ...perItem, source: { ...perItem.source, analysis: { type: 'pivot', columns: ['값'] } }, series: [{ column: 'value' }] });
     files['months.csv'] = '월,값\n2026-01,1\n2026-02,2\n2026-03,3';
     await call('build_chart', { type: 'bar', source: { path: 'months.csv', labels: '월', sort: { column: '월', order: 'desc' }, limit: 2 }, series: [{ column: '값' }] });
     await call('suggest_chart', { path: 'long.csv', request: '품목별 값 추이' });

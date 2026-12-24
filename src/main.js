@@ -1,5 +1,5 @@
 import * as obsidian from 'obsidian';
-import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
+import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { createChartIds } from './chart-ids.js';
@@ -2168,6 +2168,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             joinInfo = info;
             resource = sourceResource ?? chartResource(path, []);
             resolvedBasename = path !== normalizeAgentPath(args.source.path);
+            const items = itemSeries(dataset, args, locale);
+            if (items) {
+                args = { ...args, source: items.source, series: items.series };
+                changes.push(items.change);
+            }
             const requestedSource = { ...args.source, path, ...(join ? { join, ...(dataset.table ? { table: dataset.table.index } : {}) } : {}) };
             if (isRecord(requestedSource.analysis) && requestedSource.analysis.type !== undefined) {
                 requestedSource.analysis = { type: requestedSource.analysis.type, ...requestedSource.analysis };
