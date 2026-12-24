@@ -380,7 +380,17 @@ export function analysisPresentation(result, locale) {
     const presentation = { unit: result.unit, quantity: 'value', strings: display[field], decimals: common.decimals };
     const facts = chartFacts({ type: 'bar', unit: result.unit, labels, series: [entry] }, { analysis: result, displays: [presentation] });
     if (result.type === 'aggregate' && result.excludedRows) facts.excludedRows = result.excludedRows;
-    return { display, factLines: factLines(facts, locale) };
+    const lines = factLines(facts, locale);
+    if (result.mode !== 'period') return { display, factLines: lines };
+    // The largest total is not the largest change, so each line says what it is the largest of.
+    const ko = locale === 'ko', largest = ['difference', 'rate'].map(name => {
+        const all = result.groups.map(group => group[name]).filter(valid), at = result.groups.findIndex(group => group[name] === Math.max(...all));
+        return all.length > 1 && Math.max(...all) > 0 && display[name] ? `${ko ? { difference: '증감', rate: '증감률' }[name] : { difference: 'change', rate: 'change rate' }[name]} ${labels[at]} ${display[name][at]}` : '';
+    }).filter(Boolean);
+    return { display, factLines: [
+        ...lines.map(line => /^(최댓값|최솟값|Maximum|Minimum): /.test(line) ? `${result.period.target} ${line}` : line),
+        ...(largest.length ? [`${ko ? '가장 크게 늘어난 항목' : 'Largest increase'}: ${largest.join(', ')}`] : [])
+    ] };
 }
 
 function wording(facts, locale, several = facts.series?.length > 1) {

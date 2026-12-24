@@ -44,6 +44,18 @@ test('compare coordinates, axes, waterfall constraints and duplicate labels', ()
     assert.throws(() => resolveChartSource(long, { type: 'bar', source: { path: 'x', analysis: { type: 'aggregate', columns: ['g', 'v'] } }, series: [{ column: 'value' }] }, 'en'), /Duplicate/);
 });
 
+test('one value column with a label column is corrected to a chart without an analysis', () => {
+    const one = (source, locale) => resolveChartSource(data, { type: 'bar', source: { path: 'sales.csv', ...source } }, locale);
+    const sum = { type: 'aggregate', columns: ['실적'], function: 'sum' };
+    assert.throws(() => one({ labels: '부서', analysis: sum }, 'ko'),
+        /^Error: 열 하나를 부서별로 그대로 그리려면 source\.analysis를 빼고 이렇게 부르세요: source:\{"path":"sales\.csv","labels":"부서"\},series:\[\{"column":"실적"\}\]\. 부서 하나에 행이 여럿이라 더해야 하면/);
+    assert.throws(() => one({ x: '부서', analysis: { ...sum, filter: [{ column: '실적', op: 'gt', value: 1 }] } }, 'en'),
+        /leave out source\.analysis: source:\{"path":"sales\.csv","labels":"부서","filter":\[\{"column":"실적","op":"gt","value":1\}\]\},series:\[\{"column":"실적"\}\]\. If one 부서 has several rows/);
+    // Counting rows and two columns keep the correction inside the analysis.
+    for (const analysis of [{ type: 'aggregate', columns: ['실적'], function: 'count' }, aggregate])
+        assert.throws(() => one({ labels: '부서', analysis }, 'ko'), /source\.analysis와 함께 쓸 수 없는 source 키: labels/);
+});
+
 test('source conflicts, empty groups, percent differences and static quantities', () => {
     for (const key of ['labels', 'sort', 'limit', 'filter']) assert.throws(() => resolveChartSource(data, { type: 'bar', source: { path: 'x', analysis: aggregate, [key]: 'x' }, series: [{ column: 'value' }] }, 'en'), new RegExp(`${key}.*inside analysis`));
     // F9: error lists actual offending keys and builds example from the call's path and analysis

@@ -1311,6 +1311,14 @@ export function validateChartSource(args, locale = 'ko') {
         );
     }
     if (hasAnalysis) {
+        // One value column next to a label column asks for the values as they are, so the correction leaves the analysis out.
+        const { type, columns, filter, function: fn } = source.analysis ?? {}, label = source.labels ?? source.x;
+        if (type === 'aggregate' && fn !== 'count' && Array.isArray(columns) && columns.length === 1 && typeof columns[0] === 'string' && typeof label === 'string' && label !== columns[0]) {
+            const rest = Object.fromEntries(Object.entries(source).filter(([key]) => !['analysis', 'labels', 'x'].includes(key)));
+            const plain = `source:${JSON.stringify({ ...rest, labels: label, ...(filter && !rest.filter ? { filter } : {}) })},series:${JSON.stringify([{ column: columns[0] }])}`;
+            fail(`열 하나를 ${label}별로 그대로 그리려면 source.analysis를 빼고 이렇게 부르세요: ${plain}. ${label} 하나에 행이 여럿이라 더해야 하면 labels를 빼고 analysis.columns에 [범주 열, 값 열]을 주세요.`,
+                `To chart one column as it is by ${label}, leave out source.analysis: ${plain}. If one ${label} has several rows to add up, leave out labels and give analysis.columns as [category column, value column].`);
+        }
         const forbidden = ['labels', 'x', 'sort', 'limit', 'filter'].filter(k => Object.hasOwn(source, k));
         if (forbidden.length) {
             const example = analysisSourceExample(args, locale).text;

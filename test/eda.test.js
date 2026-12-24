@@ -108,6 +108,16 @@ test('histogram includes endpoints and excludes invalid values', async () => {
     assert.deepEqual(d.bins, [{ lower: 0, upper: 2, count: 2 }, { lower: 2, upper: 4, count: 3 }]);
     assert.equal(d.excludedRows, 1);
 });
+test('a comparison of two periods says what each largest value is the largest of', async () => {
+    const lines = async (csv, columns = ['A', 'B']) => (await provider(csv).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'compare', columns, period: { column: 'y', base: '2025', target: '2026' } } })).structuredContent.factLines;
+    // A has the largest total and B the largest change.
+    const both = await lines('y,A,B\n2025,100,10\n2026,110,40');
+    assert.ok(both.some(line => line.startsWith('2026 최댓값: A 110')), both.join(' / '));
+    assert.ok(both.some(line => line.startsWith('2026 최솟값: B 40')), both.join(' / '));
+    assert.equal(both.at(-1), '가장 크게 늘어난 항목: 증감 B +30, 증감률 B +300%');
+    const down = await lines('y,A,B\n2025,100,10\n2026,90,5');
+    assert.ok(!down.some(line => line.includes('늘어난')), down.join(' / '));
+});
 test('aggregate groups rows, reports shares, exclusions and changes, and reads grouped thousands', async () => {
     const csv = 'region,quarter,amount\n서울,Q1,"1,200"\n부산,Q1,300\n서울,Q2,"1,500"\n부산,Q2,n/a\n,Q2,10\n대구,Q3,"12,34"\n';
     const total = await provider(csv).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'aggregate', columns: ['region', 'amount'] } });
