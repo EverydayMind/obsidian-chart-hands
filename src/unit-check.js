@@ -386,7 +386,6 @@ function hasOnlyForeignTexts(callerArgs) {
         callerArgs.y_title,
         callerArgs.y2_title,
         callerArgs.unit,
-        callerArgs.caption,
         ...(callerArgs.series ?? []).map(entry => entry?.name)
     ].filter(text => typeof text === 'string' && text.trim());
     return texts.length > 0 && !texts.some(text => HANGUL.test(text));

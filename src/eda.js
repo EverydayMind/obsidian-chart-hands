@@ -519,6 +519,8 @@ const mixedTotalShareNote = [
     'A total column or row is mixed with other groups. Remove the total to calculate shares.'
 ];
 
+const PERIOD_KINDS = { Y: ['연간', 'yearly'], H: ['반기', 'half-yearly'], Q: ['분기', 'quarterly'], M: ['월간', 'monthly'], W: ['주간', 'weekly'], D: ['일간', 'daily'] };
+
 function comparePeriods(rows, index, period, locale) {
     const keys = new Map(), periods = new Map();
     const rowKeys = rows.map(row => {
@@ -573,7 +575,7 @@ function comparePeriods(rows, index, period, locale) {
         ...(target.key && !target.key.startsWith('S:') ? { targetKey: target.key } : {}),
         ...(base.key && target.key ? {} : { basePeriods: describe(base.entries), targetPeriods: describe(target.entries) })
     };
-    let note;
+    let note, suggested = false;
     if (base.entries.length !== target.entries.length) {
         const baseInfo = describe(base.entries), targetInfo = describe(target.entries);
         const kinds = new Set([...base.entries, ...target.entries].map(({ key }) => key[0]));
@@ -594,10 +596,23 @@ function comparePeriods(rows, index, period, locale) {
                 const suggestion = `${format(matching[0])}~${format(matching.at(-1))}`;
                 note += locale === 'ko' ? ` 같은 ${months ? '달' : '분기'}끼리 견주려면 ${longerSide}를 "${suggestion}"으로 주세요.`
                     : ` To compare the same ${months ? 'months' : 'quarters'}, set ${longerSide} to "${suggestion}".`;
+                suggested = true;
             }
         }
     }
-    return { metadata, note, periodCount: baseKeys.size + targetKeys.size, sides: rowKeys.map(key => baseKeys.has(key) ? 'a' : targetKeys.has(key) ? 'b' : null) };
+    else {
+        const kind = ({ entries }) => entries.every(({ key }) => key[0] === entries[0].key[0]) ? PERIOD_KINDS[entries[0].key[0]] : undefined;
+        const [baseKind, targetKind] = [kind(base), kind(target)];
+        if (baseKind && targetKind && baseKind !== targetKind) {
+            const side = ({ entries }, [ko, en]) => {
+                const info = describe(entries);
+                return locale === 'ko' ? `${ko} ${info.count}개(${span(info)})` : `${info.count} ${en} period${info.count === 1 ? '' : 's'} (${span(info)})`;
+            };
+            note = locale === 'ko' ? `base는 ${side(base, baseKind)}, target은 ${side(target, targetKind)}로 기간의 종류가 다릅니다.`
+                : `base covers ${side(base, baseKind)}, and target covers ${side(target, targetKind)}, so they are different kinds of periods.`;
+        }
+    }
+    return { metadata, note, suggested, periodCount: baseKeys.size + targetKeys.size, sides: rowKeys.map(key => baseKeys.has(key) ? 'a' : targetKeys.has(key) ? 'b' : null) };
 }
 
 function wideCompareFacts(rows, cols, indexes, locale) {
@@ -743,7 +758,10 @@ function compare(dataset, spec, locale, meanForPercent, chartDetails) {
     if (periods?.note) notes.push(periods.note);
     if (mixedTotal) notes.push(mixedTotalShareNote[locale === 'ko' ? 0 : 1]);
     const fields = periodMode ? ['base', 'target', 'difference', 'rate'] : ['value', 'reference', 'difference', 'ratio'];
-    return { type: 'compare', mode: periodMode ? 'period' : 'reference', columns: cols, function: fn, ...(periodMode ? { period: p, ...periods.metadata } : {}), ...(unit ? { unit, differenceUnit: unit === '%' ? '%p' : unit } : {}), sort, rankedBy, ...(zeroBaseCount ? { zeroBaseCount } : {}), groups: shown, groupCount: list.length, truncated: list.length > shown.length, ...(list.length > shown.length ? { returnedGroups: shown.length, limit, maxLimit: 100, note: list.length <= 100 ? `Returned the first ${shown.length} of ${list.length} groups. To see all groups, set analysis.limit to ${list.length} (maximum 100).` : `Returned the first ${shown.length} of ${list.length} groups. The maximum analysis.limit is 100; use a smaller CSV to see the remaining groups.` } : {}), overall, ...(shareTotals ? { shareTotals } : {}), ...(onlyA.length ? { onlyInBase: { count: onlyA.length, names: onlyA.slice(0, 20) } } : {}), ...(onlyB.length ? { onlyInTarget: { count: onlyB.length, names: onlyB.slice(0, 20) } } : {}), excludedRows: excluded, missingGroupRows: missingGroup, chart: { labels: shown.map(g => g.group), ...Object.fromEntries(fields.map(field => [field, shown.map(g => g[field])])) }, ...(notes.length ? { notes } : {}) };
+    const output = { type: 'compare', mode: periodMode ? 'period' : 'reference', columns: cols, function: fn, ...(periodMode ? { period: p, ...periods.metadata } : {}), ...(unit ? { unit, differenceUnit: unit === '%' ? '%p' : unit } : {}), sort, rankedBy, ...(zeroBaseCount ? { zeroBaseCount } : {}), groups: shown, groupCount: list.length, truncated: list.length > shown.length, ...(list.length > shown.length ? { returnedGroups: shown.length, limit, maxLimit: 100, note: list.length <= 100 ? `Returned the first ${shown.length} of ${list.length} groups. To see all groups, set analysis.limit to ${list.length} (maximum 100).` : `Returned the first ${shown.length} of ${list.length} groups. The maximum analysis.limit is 100; use a smaller CSV to see the remaining groups.` } : {}), overall, ...(shareTotals ? { shareTotals } : {}), ...(onlyA.length ? { onlyInBase: { count: onlyA.length, names: onlyA.slice(0, 20) } } : {}), ...(onlyB.length ? { onlyInTarget: { count: onlyB.length, names: onlyB.slice(0, 20) } } : {}), excludedRows: excluded, missingGroupRows: missingGroup, chart: { labels: shown.map(g => g.group), ...Object.fromEntries(fields.map(field => [field, shown.map(g => g[field])])) }, ...(notes.length ? { notes } : {}) };
+    // Not enumerable: the same note is already among the notes of the result.
+    if (periods?.note) Object.defineProperty(output, 'unequalPeriods', { value: { note: periods.note, suggested: periods.suggested } });
+    return output;
 }
 
 // Shared by analysis and CSV chart input. Never paginate or shorten cells here.
@@ -1010,7 +1028,9 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', mean
         if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, clean(entry)]));
         return value;
     };
-    return clean({ ...result, ...scope, totalRows: dataset.rows.length, ...(spec.filter !== undefined ? { filter: spec.filter, filteredRows: selected.length } : {}), ...note });
+    const output = clean({ ...result, ...scope, totalRows: dataset.rows.length, ...(spec.filter !== undefined ? { filter: spec.filter, filteredRows: selected.length } : {}), ...note });
+    if (result.unequalPeriods) Object.defineProperty(output, 'unequalPeriods', { value: result.unequalPeriods });
+    return output;
 }
 
 function matrixFields(spec, chartType) {

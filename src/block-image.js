@@ -1,11 +1,12 @@
 import { captionsPlacer } from './caption-placement.js';
 import { droppedLabelAxes } from './label-guard.js';
+import { emptyChart, emptyChartMessage, staticToolArgumentHint, toolArgumentHint } from './empty-chart.js';
 import { titlePlacer } from './title-placement.js';
 
 export const BLOCK_IMAGE_API = Symbol.for('dev.chart-hands.block-image-v1');
-export const invalidStaticChartMessage = locale => locale === 'ko'
+export const invalidStaticChartMessage = (locale, source) => (locale === 'ko'
     ? '잘못되었거나 지원하지 않는 chart-hands-static 데이터입니다.'
-    : 'Invalid or unsupported chart-hands-static data.';
+    : 'Invalid or unsupported chart-hands-static data.') + staticToolArgumentHint(source, locale);
 const LANGUAGES = Object.freeze(['plotly', 'chart-hands-static']);
 const CONFIG = { staticPlot: true, responsive: false, displayModeBar: false, showSendToCloud: false, typesetMath: false };
 // These trace modules are present in the pinned Plotly bundle and do not require WebGL or maps.
@@ -53,15 +54,16 @@ function checkText(text, key, refuseKey) {
 
 function parsePlotly(source, parseChartYaml, locale) {
     const refuse = (ko, en) => { throw new Error(locale === 'ko' ? ko : en); };
-    const refuseKey = key => {
+    const refuseKey = (key, hint = '') => {
         const name = locale === 'ko' ? key : key.replace(/[^ -~]/g, '?');
-        refuse(`plotly에서 지원하지 않는 키: ${name}`, `Unsupported plotly key: ${name}`);
+        const end = hint && '.';
+        refuse(`plotly에서 지원하지 않는 키: ${name}${end}${hint}`, `Unsupported plotly key: ${name}${end}${hint}`);
     };
     let chart;
     try { chart = parseChartYaml(source); }
     catch { refuse('plotly YAML 또는 JSON을 읽을 수 없습니다.', 'Invalid plotly YAML or JSON.'); }
     if (!isRecord(chart)) refuse('plotly 블록은 객체여야 합니다.', 'The plotly block must be an object.');
-    for (const key of Object.keys(chart)) if (!TOP_KEYS.has(key)) refuseKey(key);
+    for (const key of Object.keys(chart)) if (!TOP_KEYS.has(key)) refuseKey(key, toolArgumentHint(chart, locale));
     if (!Array.isArray(chart.data) || chart.data.length < 1 || chart.data.length > 30) {
         refuse('data에는 트레이스가 1~30개 있어야 합니다.', 'data must contain 1 to 30 traces.');
     }
@@ -113,6 +115,9 @@ function parsePlotly(source, parseChartYaml, locale) {
         if (key === 'layout' && isRecord(value)) definition.layout = value;
     }
     definition.layout ??= {};
+    if (emptyChart(definition)) {
+        throw Object.assign(new Error(emptyChartMessage(definition, locale)), { empty: true });
+    }
     return definition;
 }
 
@@ -172,7 +177,7 @@ export function createBlockImageApi({ parseChartYaml, parseStaticChart, getLocal
         let definition;
         if (language === 'chart-hands-static') {
             try { definition = parseStaticChart(source, { locale }); }
-            catch { throw new Error(invalidStaticChartMessage(locale)); }
+            catch { throw new Error(invalidStaticChartMessage(locale, source)); }
         }
         else definition = parsePlotly(source, parseChartYaml, locale);
         return { definition, title: plainTitle(definition.layout) };
@@ -183,7 +188,7 @@ export function createBlockImageApi({ parseChartYaml, parseStaticChart, getLocal
             return { result: { ok: true, ...title, ...imageSize(definition.layout, language) }, definition, title };
         }
         catch (error) {
-            return { result: { ok: false, reason: oneLine(String(error?.message ?? error)) } };
+            return { result: { ok: false, reason: oneLine(String(error?.message ?? error)), ...(error?.empty ? { empty: true } : {}) } };
         }
     };
     return Object.freeze({

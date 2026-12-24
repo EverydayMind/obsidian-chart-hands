@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { parse } from 'yaml';
 import buildPlugin from './helpers/build-plugin.js';
+import { SMALLEST_TRACES } from './helpers/smallest-traces.js';
 import { BLOCK_IMAGE_API, createBlockImageApi } from '../src/block-image.js';
 import { parseStaticChart } from '../src/static-chart.js';
 
@@ -98,7 +99,7 @@ test('plotly defaults each dimension independently, clamps both ends and disable
     }
     const f = fixture();
     await f.api.render('plotly', input({ template: { layout: { autosize: true, transition: {}, xaxis2: { rangeslider: {} } } } },
-        [{ type: 'candlestick', xaxis: 'x2' }, { type: 'ohlc' }]));
+        [{ type: 'candlestick', xaxis: 'x2', close: [1] }, { type: 'ohlc' }]));
     const layout = assertDrawing(f, 700, 450);
     assert.deepEqual(layout.template.layout, { xaxis2: {} });
     for (const axis of ['xaxis', 'xaxis2']) assert.deepEqual(layout[axis], { rangeslider: { visible: false } });
@@ -154,8 +155,9 @@ test('check accepts note YAML comments, JSON and the installed SVG trace types',
     assert.deepEqual(check('plotly', '# chart-hands source: note\ndata:\n  - x: [1, 2]\n    y: [3, 4]\nlayout:\n  title: Sales'), { ok: true, ...SIZE, title: 'Sales' });
     assert.deepEqual(check('plotly', 'data:\n  - x: [!!timestamp 2025-01-01]\n    y: [3]'), { ok: true, ...SIZE });
     assert.deepEqual(check('plotly', input()), { ok: true, ...SIZE });
-    for (const type of 'scatter bar waterfall funnel funnelarea pie sunburst treemap icicle histogram histogram2d histogram2dcontour box violin heatmap contour scatterpolar barpolar scatterternary scattersmith candlestick ohlc indicator sankey table parcats carpet contourcarpet scattercarpet'.split(' ')) {
-        assert.deepEqual(check('plotly', input({}, [{ type }])), { ok: true, ...SIZE }, type);
+    assert.equal(Object.keys(SMALLEST_TRACES).length, 29);
+    for (const [type, trace] of Object.entries(SMALLEST_TRACES)) {
+        assert.deepEqual(check('plotly', input({}, [{ type, ...trace }])), { ok: true, ...SIZE }, type);
     }
     assert.deepEqual(check('plotly', input({}, [{ type: 'sankey', link: { source: [0], target: [1], value: [2] } }])), { ok: true, ...SIZE });
     assert.equal(f.loads(), 0);
@@ -176,10 +178,10 @@ test('check bounds arrays, nested table cells, trace count, placements, source l
     const cells = [1, 'two', false, null, ...Array(9996).fill(5)];
     assert.equal(check('plotly', input({}, [{ type: 'table', cells: { values: [cells] } }])).ok, true);
     assert.match(check('plotly', input({}, [{ type: 'table', cells: { values: [cells, [[false]]] } }])).reason, /data.*10,000/);
-    const nested = size => [{ customdata: [{ field: [Array(size).fill(null)] }] }];
+    const nested = size => [{ y: [1], customdata: [{ field: [Array(size - 1).fill(null)] }] }];
     assert.equal(check('plotly', input({}, nested(10000))).ok, true);
     assert.match(check('plotly', input({}, nested(10001))).reason, /10,000/);
-    assert.equal(check('plotly', input({}, Array(30).fill({}))).ok, true);
+    assert.equal(check('plotly', input({}, Array(30).fill({ y: [1] }))).ok, true);
     assert.match(check('plotly', input({}, Array(31).fill({}))).reason, /data/);
     assert.match(check('plotly', input({}, [])).reason, /data/);
     assert.match(check('plotly', input({}, [null])).reason, /trace.*object/);
@@ -368,4 +370,23 @@ test('plugin installs the frozen API beside v1 and unload aborts renders and del
     await Promise.all([assert.rejects(drawing, { name: 'AbortError' }), assert.rejects(waiting, { name: 'AbortError' })]);
     assert.equal(plugin[BLOCK_IMAGE_API], undefined);
     assert.equal(f.attached.size, 0);
+});
+
+test('a plotly block without values is refused as empty, and tool arguments in a block name the tool', async () => {
+    for (const [locale, nothing, call] of [['ko', /^그릴 값이 없습니다\./, /build_chart를 불러/], ['en', /^Nothing to draw:/, /Call build_chart/]]) {
+        const { api } = fixture({ locale });
+        const empty = api.check('plotly', input({ title: 'Sales' }, [{ type: 'bar', source: { path: 'data.csv' }, series: [{ column: 'value' }] }]));
+        assert.equal(empty.ok, false);
+        assert.equal(empty.empty, true);
+        assert.match(empty.reason, nothing);
+        assert.match(empty.reason, call);
+        await assert.rejects(api.render('plotly', input({}, [{}])), { message: nothing });
+        const top = api.check('plotly', JSON.stringify({ type: 'bar', data: [{ y: [1] }], series: [{ column: 'value' }] }));
+        assert.equal(Object.hasOwn(top, 'empty'), false);
+        assert.match(top.reason, call);
+        const stat = api.check('chart-hands-static', JSON.stringify({ type: 'bar', source: { path: 'data.csv' }, series: [{ column: 'value' }] }));
+        assert.equal(Object.hasOwn(stat, 'empty'), false);
+        assert.match(stat.reason, call);
+        assert.doesNotMatch(api.check('chart-hands-static', '{}').reason, call);
+    }
 });

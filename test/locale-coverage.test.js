@@ -126,6 +126,15 @@ test('every authored Korean source literal is exercised by the Korean output fix
         await call('eda_analyze', { path: sourcePath, analysis });
         await call('build_chart', { type: 'bar', source: { path: sourcePath, analysis }, series: [{ column: analysis.period ? 'rate' : 'ratio' }] });
     }
+    files['kinds.csv'] = ['period,value,group', '2025,1,A', '2026-10,2,A', '2026-W05,1,A', '2026-03-02,1,A', ...['2024-01', '2024-02', '2023-01'].map(month => `${month},1,A`)].join('\n');
+    for (const [base, target] of [['2025', '2026-10'], ['2026-W05', '2026-03-02'], ['2024-01~2024-02', '2023-01']]) {
+        await call('eda_analyze', { path: 'kinds.csv', analysis: { type: 'compare', columns: ['value'], period: { column: 'period', base, target } } });
+    }
+    for (const type of ['bar', 'chart-hands-static']) {
+        const block = { type: 'bar', source: { path: 'plan.csv' }, series: [{ column: 'value' }] };
+        files['arguments.md'] = type === 'bar' ? `\`\`\`plotly\n${JSON.stringify({ data: [block] })}\n\`\`\`` : `\`\`\`${type}\n${JSON.stringify(block)}\n\`\`\``;
+        await call('read_charts', { path: 'arguments.md' });
+    }
     const longPeriod = 'x'.repeat(1000);
     files['long.csv'] = `group,value,year\nA,1,${longPeriod}a\nA,2,${longPeriod}b`;
     await call('build_chart', { type: 'bar', source: { path: 'long.csv', analysis: { type: 'compare', columns: ['group', 'value'], period: { column: 'year', base: `${longPeriod}a`, target: `${longPeriod}b` } } }, series: [{ column: 'difference' }] });

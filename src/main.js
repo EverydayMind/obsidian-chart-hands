@@ -12,6 +12,7 @@ import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
 import { BLOCK_IMAGE_API, createBlockImageApi, invalidStaticChartMessage } from './block-image.js';
+import { emptyChart, emptyChartMessage, toolArgumentHint } from './empty-chart.js';
 import { captionPlacer, captionsPlacer } from './caption-placement.js';
 import { titlePlacer } from './title-placement.js';
 import { droppedLabelAxes } from './label-guard.js';
@@ -1128,6 +1129,10 @@ const analyzeChart = (source, locale = getLocale(), plotly = Plotly) => {
         result.title = agentClip(typeof json.layout.title === 'string' ? json.layout.title : json.layout.title.text, 80);
     }
     lintChart(source, json, result.problems);
+    const toolArguments = toolArgumentHint(json, locale).trim();
+    // A problem of a trace already says which values it lacks.
+    if (emptyChart(json) && !result.problems.some(problem => problem.startsWith('Trace '))) result.problems.push(emptyChartMessage(json, locale));
+    else if (toolArguments) result.problems.push(toolArguments);
     const validator = plotly && typeof plotly.validate === 'function' ? plotly : null;
     if (validator && Array.isArray(json.data)
         && (!json.layout || (typeof json.layout === 'object' && !Array.isArray(json.layout)))) {
@@ -1143,6 +1148,13 @@ const analyzeChart = (source, locale = getLocale(), plotly = Plotly) => {
     result.advice = adviseChart(json, locale);
     if (emptyFit(json.fit)) result.advice.unshift(locale === 'ko' ? '빈 fit을 지우세요.' : 'Remove the empty fit value.');
     return result;
+};
+const unequalPeriodLines = ({ unequalPeriods } = {}, locale) => {
+    if (!unequalPeriods) return [];
+    const { note, suggested } = unequalPeriods;
+    return [locale === 'ko'
+        ? `⚠ 두 기간의 길이가 다릅니다. ${note}${suggested ? ' 길이가 다른 채로 나온 증감률은 같은 기간 비교가 아닙니다.' : ''}`
+        : `⚠ The two periods differ in length. ${note}${suggested ? ' Rates computed over unequal lengths are not a same-period comparison.' : ''}`];
 };
 const stripPlotlyFence = (source) => {
     const raw = String(source);
@@ -1206,7 +1218,7 @@ const analyzeStaticChart = (source, locale = getLocale()) => {
         };
     }
     catch {
-        return { problems: [invalidStaticChartMessage(locale)], advice: [], traces: [], title: '' };
+        return { problems: [invalidStaticChartMessage(locale, source)], advice: [], traces: [], title: '' };
     }
 };
 // Fenced blocks whose language is "plotly" or "chart-hands-static", with the 1-based line range of the fence.
@@ -1465,7 +1477,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 return parseStaticChart(block.source, { encodeText: false, locale });
             }
             catch {
-                throw new AgentToolError('INVALID_ARGUMENT', invalidStaticChartMessage(locale), true);
+                throw new AgentToolError('INVALID_ARGUMENT', invalidStaticChartMessage(locale, block.source), true);
             }
         }
         try {
@@ -1657,7 +1669,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (dataset.table) result.table = dataset.table;
             if (info) result.join = info;
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
-            const text = locale === 'ko' ? `${prefix}: ${result.type} 분석, 전체 ${result.totalRows}행 중 ${result.filteredRows ?? result.totalRows}행을 선택했습니다.` : `${prefix}: ${result.type} analysis selected ${result.filteredRows ?? result.totalRows} of ${result.totalRows} rows.`;
+            const selected = locale === 'ko' ? `${prefix}: ${result.type} 분석, 전체 ${result.totalRows}행 중 ${result.filteredRows ?? result.totalRows}행을 선택했습니다.` : `${prefix}: ${result.type} analysis selected ${result.filteredRows ?? result.totalRows} of ${result.totalRows} rows.`;
+            const text = [selected, ...unequalPeriodLines(result, locale)].join('\n');
             const filled = result.filled ? locale === 'ko'
                 ? `analysis.type을 ${result.type}로 채웠습니다(이 키와 열을 받는 형식이 하나뿐입니다).\n`
                 : `Filled analysis.type as ${result.type} (the only type that accepts these keys and columns).\n` : '';
@@ -2088,6 +2101,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         let resolvedBasename;
         let rankNote;
         let unitLines = [];
+        let periodLines = [];
         let limitArg = 'labels·series';
         const validationArgs = args.source && Array.isArray(args.series)
             ? { ...args, series: args.series.map(s => isRecord(s) ? { ...s, sizeColumn: undefined } : s) }
@@ -2118,6 +2132,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             recipe = rebuildComment(callerArgs, Boolean(args.analysisResult?.basePeriods));
             unitLines = unitCheckLines(dataset, callerArgs, args, locale);
+            periodLines = unequalPeriodLines(args.analysisResult, locale);
             normalizedArgs = args.normalizedArgs;
             changes.push(...(args.argumentChanges ?? []));
             const requestedRank = requestedSource.analysis?.rank_by;
@@ -2248,6 +2263,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     ? "Built and checked a plotly block against Plotly's schema: no problems."
                     : 'Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.',
             ...unitLines,
+            ...periodLines,
             ...problemLines(chart.problems),
             ...adviceLines(chart.advice, locale),
             ...notes,
