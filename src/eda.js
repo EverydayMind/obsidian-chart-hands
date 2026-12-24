@@ -1456,7 +1456,9 @@ function repeatedLabels(dataset, { labels, series, source }, locale) {
 
 const ITEM_SERIES_TYPES = ['line', 'area', 'bar', 'barh'];
 
-/** Names written into one value, such as A|B|C or "A, B", when each is an item of the column and no cell holds the text as written. */
+const picksRows = (dataset, condition) => { try { return selectRows(dataset, [condition]).length > 0; } catch { return true; } };
+
+/** Names written into one value, such as A|B|C or "A, B", when each is an item of the column and the value as written picks no row (1,000 picks 1000). */
 export function splitItemLists(dataset, filter) {
     if (!filterObjects(filter)) return null;
     const lists = [];
@@ -1464,7 +1466,7 @@ export function splitItemLists(dataset, filter) {
         const { column, op, value } = condition, index = dataset.headers.indexOf(column);
         if (index < 0 || !['eq', 'contains'].includes(op) || typeof value !== 'string' || !/[|,]/.test(value) || filter.some(other => other !== condition && other.column === column)) return [condition];
         const cells = new Set(dataset.rows.map(row => row[index].trim())), items = [...new Set(value.split(/[|,]/).map(item => item.trim()).filter(Boolean))];
-        if (items.length < 2 || !items.every(item => cells.has(item)) || [...cells].some(cell => cell.includes(value.trim()))) return [condition];
+        if (items.length < 2 || !items.every(item => cells.has(item)) || picksRows(dataset, condition)) return [condition];
         lists.push(`${column} ${JSON.stringify(value)}`);
         return items.map(item => ({ column, op: 'eq', value: item }));
     });
@@ -1478,8 +1480,10 @@ export function missingSeries(dataset, args) {
     const { source, series, type, title, y_title: yTitle } = args;
     if (series !== undefined || !ITEM_SERIES_TYPES.includes(type) || Object.hasOwn(source, 'analysis') || !dataset.headers.includes(source.labels)) return null;
     const numeric = dataset.headers.filter((name, i) => name !== source.labels && inspectColumn(dataset, i, { weeks: true }).role === 'numeric');
-    const plain = text => String(text ?? '').replace(/\s/g, ''), words = plain(title) + '\n' + plain(yTitle);
-    const named = numeric.filter(name => plain(name) && words.includes(plain(name)));
+    const plain = text => String(text ?? '').replace(/\s/g, ''), words = `${title ?? ''}\n${yTitle ?? ''}`;
+    // rate is not named by Corporate: a name that begins or ends in a Latin letter or a digit must stand as a word.
+    const spelled = name => new RegExp(`${/^[\dA-Za-z]/.test(name) ? '(?:^|[^\\dA-Za-z])' : ''}${[...name].map(char => char.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')).join('\\s*')}${/[\dA-Za-z]$/.test(name) ? '(?![\\dA-Za-z])' : ''}`, 'm');
+    const named = numeric.filter(name => plain(name) && spelled(plain(name)).test(words));
     const whole = named.filter(name => !named.some(other => other !== name && plain(other).includes(plain(name))));
     const [column] = whole.length === 1 ? whole : numeric.length === 1 ? numeric : [];
     return column === undefined ? null : { series: [{ column }], change: { entry: 'series',
@@ -1493,7 +1497,7 @@ const oneRowEach = (rows, ...indexes) => new Set(rows.map(row => JSON.stringify(
  * So does one series over a filter that lists several items, when the labels repeat for them.
  * That is a pivot. It is read only when every point is a single row, so nothing is added up or averaged unseen.
  */
-export function itemSeries(dataset, args, locale) {
+export function itemSeries(dataset, args, locale, { stored = false } = {}) {
     const { source, series, type } = args;
     if (!ITEM_SERIES_TYPES.includes(type) || !plainObject(source) || !Array.isArray(series) || !series.length || typeof source.labels !== 'string'
         || ['analysis', 'x', 'limit'].some(key => Object.hasOwn(source, key)) || Object.hasOwn(args, 'labels')
@@ -1513,6 +1517,8 @@ export function itemSeries(dataset, args, locale) {
     let rows = select(source.filter), found = columns.filter(i => holds(rows, i)), narrowed = false;
     if (!found.length) {
         // The filter picks one item and the series name others of the same column: every line would show the picked one.
+        // A chart in a note stays as it was drawn, and an item picked but not named leaves the question open.
+        if (stored || (source.filter ?? []).some(item => item.op === 'eq' && !names.includes(item.value.trim()) && dataset.rows.some(row => row[dataset.headers.indexOf(item.column)].trim() === names[0]))) return null;
         const others = i => (source.filter ?? []).filter(item => item.op !== 'eq' || item.column !== dataset.headers[i]);
         found = columns.filter(i => others(i).length < (source.filter?.length ?? 0) && holds(select(others(i)), i));
         if (found.length === 1) rows = select(others(found[0]));
@@ -1550,9 +1556,9 @@ export function itemSeries(dataset, args, locale) {
 export function sameColumnError(args, locale) {
     const { source, series, type } = args;
     if (!ITEM_SERIES_TYPES.includes(type) || !plainObject(source) || Object.hasOwn(source, 'analysis') || !Array.isArray(series)) return null;
-    const alike = series.findIndex((s, i) => plainObject(s) && typeof s.column === 'string' && !s.secondary && series.slice(0, i).some(other => other?.column === s.column && !other.secondary));
+    const alike = series.findIndex((s, i) => plainObject(s) && typeof s.column === 'string' && series.slice(0, i).some(other => other?.column === s.column && Boolean(other.secondary) === Boolean(s.secondary)));
     if (alike < 0) return null;
-    const { column } = series[alike], first = series.findIndex(s => s?.column === column);
+    const { column } = series[alike], first = series.findIndex(s => s?.column === column && Boolean(s.secondary) === Boolean(series[alike].secondary));
     const { path, table, join, filter, labels } = source;
     const pivot = split => `source:${JSON.stringify({ path, ...(table === undefined ? {} : { table }), ...(join ? { join } : {}), analysis: { type: 'pivot', columns: [labels ?? split[0], split[1], column], ...(filter ? { filter } : {}) } })},series:[{"column":"value"}]`;
     return new Error(locale === 'ko'
@@ -1571,7 +1577,7 @@ function splitLabelsHint(dataset, args, rows, labelsIndex, role, locale) {
     const { labels, filter, sort, limit, ...rest } = source;
     const eq = { column, op: 'eq', value: items[0] };
     // Items that the caller already picked stay; otherwise the first two stand for the ones to draw.
-    const own = (filter ?? []).some(item => item.column === column), conditions = own ? filter : [...filter ?? [], eq, { ...eq, value: items[1] }];
+    const own = items.length <= 12 && (filter ?? []).some(item => item.column === column), conditions = own ? filter : [...(filter ?? []).filter(item => item.column !== column), eq, { ...eq, value: items[1] }];
     if (conditions.length > FILTER_LIMIT) return '';
     const pivot = `source:${JSON.stringify({ ...rest, analysis: { type: 'pivot', columns: [labels, column, series[0].column], filter: conditions } })},series:[{"column":"value"}]`;
     return locale === 'ko'
@@ -1698,7 +1704,9 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     }
     if (!selected.length && source.filter?.length) {
         const shown = value => value.length > 40 ? `${value.slice(0, 39)}…` : value;
-        const empty = source.filter.filter(condition => !selectRows(dataset, [condition], locale, 'source.filter').length).slice(0, 2).map(({ column, op, value }) => {
+        // Several eq on one column are alternatives, so an item without rows is to blame only when all of them have none.
+        const together = condition => condition.op === 'eq' ? source.filter.filter(other => other.op === 'eq' && other.column === condition.column) : [condition];
+        const empty = source.filter.filter(condition => !selectRows(dataset, together(condition), locale, 'source.filter').length).slice(0, 2).map(({ column, op, value }) => {
             const items = [...new Set(dataset.rows.map(row => row[indexOf(dataset, column, locale)].trim()).filter(Boolean))];
             const list = `${items.slice(0, 10).map(shown).join(', ')}${items.length > 10 ? locale === 'ko' ? ` 외 ${items.length - 10}개` : ` and ${items.length - 10} more` : ''}`;
             return locale === 'ko' ? `${column} ${op} ${JSON.stringify(value)}에 맞는 행이 0개입니다. ${column}의 값: ${list}` : `${column} ${op} ${JSON.stringify(value)} matches 0 rows. Values of ${column}: ${list}`;

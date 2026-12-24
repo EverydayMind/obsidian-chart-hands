@@ -18,6 +18,8 @@ test('the fact lines name every item under the reference line, in every series o
 test('many items are given as periods, as exceptions or as a count', () => {
     const target = { value: 50 };
     assert.equal(line({ target, series: [{ values: [60, 41, 42, 43, 44, 45, 46, 60] }] }), '목표 50일보다 낮은 항목: 6개(2026-W28~2026-W33)');
+    // A period without a value ends the run.
+    assert.equal(line({ target, series: [{ values: [60, 41, 42, null, 43, 44, 45, 46, 60] }] }), '목표 50일보다 낮은 항목: 6개(2026-W28~2026-W29, 2026-W31~2026-W34)');
     assert.equal(line({ target, series: [{ values: [41, 42, 43] }] }), '목표 50일보다 낮은 항목: 전체 3개');
     const bars = (values, extra) => line({ type: 'bar', target, labels: values.map((_, i) => `지점${i}`), series: [{ values }], ...extra });
     assert.equal(bars([60, 41, 42, 43, 44, 45, 46]), '목표 50일보다 낮은 항목: 6개(지점0 제외)');
@@ -37,6 +39,10 @@ test('empty values, a second axis, a stack and a cut list are respected', () => 
     const combo = { type: 'combo', target: { value: 40 }, series: [{ name: '재고', values: [39, 41] }, { name: '비중', values: [10, 20], secondary: true }] };
     assert.equal(line(combo), '목표 40일보다 낮은 항목: 1개(2026-W27 39일)');
     assert.equal(line({ ...stock, type: 'bar', stacked: true }), undefined);
+    assert.equal(line({ ...stock, type: 'bar', stacked: true, series: stock.series.slice(0, 1) }, 'ko', { shared: true }), undefined);
+    // What a division leaves of 50 is 50, and lines without a name are called what the legend calls them.
+    assert.equal(line({ target: { value: 50 }, series: [{ values: [49.99999999999999, 51] }] }), '목표 50일보다 낮은 항목: 없음');
+    assert.match(line({ target: { value: 5 }, series: [{ values: [4, 8] }, { values: [3, 9] }] }), /Series 1 1개\(2026-W27 4일\), Series 2 1개\(2026-W27 3일\)/);
     assert.match(line({ target: { value: 40 }, series: [{ values: [39, 41] }] }, 'ko', { beforeLimit: 9 }), / · 전체 9항목 중 2항목 표시$/);
     assert.equal(line({ series: stock.series }), undefined);
 });

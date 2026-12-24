@@ -450,6 +450,31 @@ test('H5 rebuild accepts 600 JSON characters and omits larger recipes and reject
     assert.match(result.items[5].rebuildReason, /JSON/);
 });
 
+test('a target set on a chart in a note reads every trace the way the chart draws it', async () => {
+    const below = result => ok(result).factLines.find(line => /^Below /.test(line));
+    const edited = async (args, value, target = { value }) => {
+        const files = { [csv]: 'Month,Item,Value\n2026-01,A,4\n2026-01,B,9\n2026-02,A,8\n2026-02,B,3\n2026-03,A,9\n2026-03,B,2' };
+        const built = await provider(files).callTool('build_chart', args);
+        const again = await provider({ ...files, [note]: chartBlock(built) }).callTool('build_chart', { from_chart: { path: note, chart: 1 }, target });
+        return [below(await provider(files).callTool('build_chart', { ...args, target })), below(again)];
+    };
+    const pivot = { path: csv, analysis: { type: 'pivot', columns: ['Month', 'Item', 'Value'], function: 'sum' } };
+    // The bars of a horizontal chart are stored from the bottom up.
+    const [drawn, read] = await edited({ type: 'barh', source: pivot, series: [{ column: 'value' }] }, 5);
+    assert.match(drawn, /A 1 \(2026-01 4\), B 2 \(2026-02 3, 2026-03 2\)/);
+    assert.equal(read, drawn);
+    // One entry in series stands for every trace of a pivot: shares keep their unit in all of them.
+    const count = { path: csv, analysis: { type: 'pivot', columns: ['Month', 'Item'], function: 'count' } };
+    const [shares, again] = await edited({ type: 'line', source: count, series: [{ column: 'share' }] }, 55);
+    assert.match(shares, /A all 3, B all 3/);
+    assert.equal(again, shares);
+    // The line of a stack is read against the total, whichever series the target names.
+    assert.deepEqual(await edited({ type: 'bar', stacked: true, source: pivot, series: [{ column: 'value' }] }, 5, { value: 5, series: 0 }), [undefined, undefined]);
+    // The unit of a hand-written horizontal chart is in the title of its x axis.
+    const hand = fence({ data: [{ type: 'bar', orientation: 'h', y: ['Jan', 'Feb'], x: [4, 6] }], layout: { xaxis: { title: { text: 'Rate (%)' } } } });
+    assert.match(below(await provider({ [note]: hand }).callTool('build_chart', { from_chart: { path: note, chart: 1 }, target: { value: 5 } })), /Below target 5%: 1 \(Jan 4%\)/);
+});
+
 test('H5 from_chart preserves Plotly data and custom layout while applying print, target and caption', async () => {
     const original = {
         data: [

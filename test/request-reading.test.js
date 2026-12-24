@@ -9,6 +9,9 @@ const weeks = ['2026-W43', '2026-W44', '2026-W45'], items = { 구리: [41, 39, 3
 const files = {
     'stock.csv': `주차,품목,단가,재고일수\n${weeks.flatMap((week, i) => Object.entries(items).map(([name, days]) => `${week},${name},${i + 1},${days[i]}`)).join('\n')}`,
     'one.csv': '월,수출\n2026-01,5\n2026-02,7',
+    'codes.csv': '코드,값\n1000,5\n1,6\n000,7',
+    'latin.csv': '지점,rate,Revenue\n갑,1,10\n을,2,20',
+    'share.csv': '월,품목\n1월,구리\n1월,니켈\n2월,구리\n2월,니켈',
     'names.csv': '지점,메모,매출\n갑,"가, 나",1\n을,가,2\n병,나,3'
 };
 const provider = (locale = 'ko') => {
@@ -71,6 +74,25 @@ test('a request that could mean two things is refused with what is wrong with it
     assert.deepEqual(drawn(named), [['구리', [41, 39, 38]], ['니켈', [50, 49, 48]]]);
     const short = await build({ source: { path: 'stock.csv', analysis: { type: 'pivot', columns: ['주차', '재고일수'], function: 'sum' } }, series: days('구리', '니켈') });
     assert.match(short.text, /"columns":\["주차","<계열로 나눌 열>","재고일수"\]/);
+    // An item that the filter picks and no series names leaves the question open.
+    const other = await build({ source: { path: 'stock.csv', labels: '주차', filter: [eq('구리'), eq('리튬')] }, series: days('구리', '니켈') });
+    assert.equal(other.error, true);
+    // Two copies on the second axis are two copies as well.
+    const second = await build({ source: { path: 'stock.csv', labels: '주차', filter: [eq('구리')] }, series: [{ column: '단가' }, ...days('재고', '비축').map(entry => ({ ...entry, secondary: true }))] });
+    assert.match(second.text, /^series\[1\]과 series\[2\]이 같은 열/);
+    // A name in the title counts when it stands as a word, and 1,000 is a number before it is a list.
+    const inside = await provider()({ type: 'bar', title: 'Corporate performance', source: { path: 'latin.csv', labels: '지점' } });
+    assert.equal(inside.error, true);
+    const word = await provider()({ type: 'bar', title: 'Growth rate by office', source: { path: 'latin.csv', labels: '지점' } });
+    assert.deepEqual(drawn(word).map(([, values]) => values), [[1, 2]]);
+    const number = await provider()({ type: 'bar', source: { path: 'codes.csv', labels: '코드', filter: [{ column: '코드', op: 'eq', value: '1,000' }] }, series: [{ column: '값' }] });
+    assert.deepEqual(drawn(number).map(([, values]) => values), [[5]]);
+    // Items of one column are alternatives: the one without rows is not what emptied the selection.
+    const blame = await build({ source: { path: 'stock.csv', labels: '주차', filter: [eq('구리'), eq('아연'), { column: '재고일수', op: 'gt', value: '45' }] }, series: [{ column: '재고일수' }] });
+    assert.match(blame.text, /조건을 모두 함께 만족하는 행이 0개입니다/);
+    // The type is chosen from the rows that the split condition picks.
+    const typed = await provider()({ title: '재고일수', source: { path: 'stock.csv', analysis: { type: 'pivot', columns: ['주차', '품목', '재고일수'], function: 'mean', filter: [{ column: '품목', op: 'eq', value: '구리|니켈' }] } } });
+    assert.equal(drawn(typed).length, 2);
     // An order that a pivot does not keep is not dropped unseen.
     const latest = await build({ source: { path: 'stock.csv', labels: '주차', sort: { column: '주차', order: 'desc' }, filter: ['구리', '니켈'].map(value => ({ column: '품목', op: 'eq', value })) }, series: [{ column: '재고일수' }] });
     assert.match(latest.text, /범주 이름이 겹칩니다/);

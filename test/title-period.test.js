@@ -12,6 +12,7 @@ const files = {
     'items.csv': `연월,품목,수량\n${months.map((month, i) => `${month},DRAM,${i + 1}`).join('\n')}\n${months.slice(0, 24).map((month, i) => `${month},NAND,${i + 1}`).join('\n')}`,
     'years.csv': '연도,매출\n2022,10\n2023,20\n2024,30\n2025,40',
     'months.csv': `월,값\n${['Dec 2025', 'Jan 2026', 'Feb 2026', 'Mar 2026'].map((month, i) => `${month},${i}`).join('\n')}`,
+    'blank.csv': '월,값\n2026-01,1\n2026-02,2\n합계,3',
     'quarters.csv': `분기,값\n${['2025-Q2', '2025-Q3', '2025-Q4', '2026-Q1'].map((quarter, i) => `${quarter},${i}`).join('\n')}`,
     'weeks.csv': `주차,정상,관심\n${Array.from({ length: 19 }, (_, i) => `2026-W${27 + i},${170 + i},${40 - i}`).join('\n')}`
 };
@@ -127,13 +128,20 @@ test('the filter offered for two periods selects them whatever the spelling, and
     built(await provider()({ ...on('months.csv', '월', 'Jan 2026 vs Feb 2026'), source: { path: 'months.csv', labels: '월', filter: fix } }));
     for (const title of ['Q3 2025 vs Q4 2025', '2025년 3분기 대비 2025년 4분기']) assert.match(asked(await provider()(on('quarters.csv', '분기', title))), /title은 2025-Q3~2025-Q4인데/, title);
     const weeks = title => ({ type: 'bar', title, source: { path: 'weeks.csv', labels: '주차' }, series: [{ column: '정상' }] });
-    for (const title of ['코드 W44 vs W450', '품목 수 추이 2026-W30 → 2026-W45', 'Trend 2026-W30 → 2026-W45']) built(await provider()(weeks(title)));
+    for (const title of ['코드 W44 vs W450', '모델 W44 vs W45X', '품목 수 추이 2026-W30 → 2026-W45', 'Trend 2026-W30 → 2026-W45']) built(await provider()(weeks(title)));
     asked(await provider()(weeks('비율(%) W44 대비 W45')));
     // Asked again when the chart asked for is another one, and also when limit cuts nothing.
     const call = provider();
     asked(await call(weeks('W44 대비 W45')));
     asked(await call({ ...weeks('W44 대비 W45'), source: { path: 'weeks.csv', labels: '주차', limit: 100 } }));
     built(await call(weeks('W44 대비 W45')));
+    // A list cut to more than the two is asked about as well; one cut to the two is not.
+    const latest = limit => ({ ...weeks('W44 대비 W45'), source: { path: 'weeks.csv', labels: '주차', sort: { column: '주차', order: 'desc' }, limit } });
+    assert.deepEqual(widerFix(asked(await provider()(latest(3)))), [{ column: '주차', op: 'gte', value: '2026-W44' }]);
+    built(await provider()(latest(2)));
+    // A total among the months is drawn when no filter is given, so the months are named.
+    const total = await provider()({ ...on('blank.csv', '월', '2026-01 vs 2026-02'), source: { path: 'blank.csv', labels: '월', filter: [{ column: '월', op: 'eq', value: '2026-01' }] } });
+    built(total);
 });
 
 test('a headline about the change between two periods, or two that do not fit one entry each, is not questioned', async () => {

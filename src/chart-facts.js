@@ -228,7 +228,7 @@ function perLabel(entry, labels, scope, presentation, options) {
     }
     if (options.target !== undefined) {
         const { value, label } = options.target;
-        const below = items.filter(item => item.value < value).length;
+        const below = items.filter(item => isUnder(item.value, value)).length;
         const atOrAbove = items.length - below;
         result.target = { value, ...(label !== undefined ? { label } : {}), display: targetString, atOrAbove, below, atOrAboveDisplay: countText(atOrAbove), belowDisplay: countText(below) };
         if (result.last) result.target.lastGap = delta(result.last.value - value, unit, decimals);
@@ -237,19 +237,22 @@ function perLabel(entry, labels, scope, presentation, options) {
 }
 
 const NAMED_BELOW = 5;
+// 49.999999999999 is 50 that a division left a trace on.
+const isUnder = (value, line) => Number(value.toPrecision(12)) < Number(line.toPrecision(12));
 
 // The items under the reference line, for every series drawn on its axis. The facts of one series give a count only,
 // and a caller that reads the items off the values tends to name the last one.
 export function itemsBelow(target, entries, ordered, display) {
-    const series = entries.map(({ name, labels, values, strings }) => {
-        const items = values.flatMap((value, i) => valid(value) ? [{ label: String(labels[i]), display: strings[i], below: value < target.value }] : []);
+    const series = entries.map(({ name, labels, values, strings }, index) => {
+        const items = values.flatMap((value, i) => valid(value) ? [{ label: String(labels[i]), display: strings[i], below: isUnder(value, target.value), at: i }] : []);
         const runs = [];
         items.forEach((item, i) => {
             if (!item.below) return;
-            if (i && items[i - 1].below) runs.at(-1)[1] = item.label;
+            // A period without a value ends the run.
+            if (i && items[i - 1].below && items[i - 1].at === item.at - 1) runs.at(-1)[1] = item.label;
             else runs.push([item.label, item.label]);
         });
-        return { name, count: items.length, below: items.filter(item => item.below), above: items.filter(item => !item.below), runs: ordered ? runs : [] };
+        return { name: name || (entries.length > 1 ? `Series ${index + 1}` : undefined), count: items.length, below: items.filter(item => item.below), above: items.filter(item => !item.below), runs: ordered ? runs : [] };
     }).filter(entry => entry.count);
     return series.length ? { value: target.value, label: target.label, display, series } : undefined;
 }
@@ -333,7 +336,7 @@ export function chartFacts(args, meta = {}) {
         });
         facts.scope = facts.series.find(series => series.index === targetIndex).scope;
         // In a stack the line is read against the total, not against one series. A target set for one series is that series' own.
-        if (args.target && ['line', 'area', 'bar', 'barh', 'combo'].includes(type) && !(args.stacked && (meta.sameAxis?.length || entries.length > 1))) {
+        if (args.target && ['line', 'area', 'bar', 'barh', 'combo'].includes(type) && !(args.stacked && (meta.shared || entries.length > 1))) {
             const { unit, quantity, targetString } = displays[targetIndex];
             const drawn = entries.flatMap((entry, i) => (args.target.series === undefined || i === targetIndex) && Boolean(entry.secondary) === Boolean(entries[targetIndex].secondary) && displays[i].unit === unit && displays[i].quantity === quantity
                 ? [{ name: entry.name, labels, values: entry.values, strings: displays[i].strings }] : []);

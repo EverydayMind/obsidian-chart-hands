@@ -1342,7 +1342,8 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '', befor
         if (targetUnit) args.unit = targetUnit;
     }
     const analysis = rebuild?.source.analysis;
-    if (type === 'barh' && (rebuild?.source.sort || analysis && analysis.sort !== 'original')) {
+    const reversed = type === 'barh' && Boolean(rebuild?.source.sort || analysis && analysis.sort !== 'original');
+    if (reversed) {
         args.labels = [...labels].reverse();
         args.series[0].values = [...values].reverse();
     }
@@ -1358,10 +1359,12 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '', befor
         const sameAxis = definition.data.flatMap((other, i) => {
             if (trace === other || (other.yaxis ?? 'y') !== axis) return [];
             const [labels, values] = tracePoints(other);
-            return Array.isArray(values) ? [{ name: other.name, labels, values, quantity: readQuantity(i) }] : [];
+            // The rows of a sorted horizontal chart are stored from the bottom up, in every trace alike.
+            const read = list => reversed && Array.isArray(list) ? [...list].reverse() : list;
+            return Array.isArray(values) ? [{ name: other.name, labels: read(labels), values: read(values), quantity: readQuantity(i) }] : [];
         });
         function readQuantity(i) {
-            const field = rebuild?.series[i]?.column;
+            const field = rebuild?.series[analysis?.type === 'pivot' ? 0 : i]?.column;
             if (analysis?.type === 'compare') return ['rate', 'ratio', 'difference', 'share_change', 'base_share', 'target_share'].includes(field)
                 ? field === 'share_change' ? 'difference' : field : 'value';
             return analysis && field === 'share' ? 'share' : 'value';
@@ -1372,7 +1375,7 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '', befor
         const displays = chartDisplay({ ...args, series: [...args.series, ...sameAxis] });
         args.stacked = definition.layout?.barmode === 'stack' || trace.stackgroup !== undefined;
         const others = target.series !== undefined ? [] : sameAxis.flatMap((other, i) => Array.isArray(other.labels) && other.labels.length === other.values.length ? [{ ...other, strings: displays[i + 1].strings }] : []);
-        return [{ trace: index + 1, ...chartFacts(args, { ...meta, displays, sameAxis: others }) }];
+        return [{ trace: index + 1, ...chartFacts(args, { ...meta, displays, sameAxis: others, shared: sameAxis.length > 0 }) }];
     }
     return [{ trace: index + 1, ...chartFacts(args, meta) }];
 });
@@ -1559,7 +1562,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const current = typeof definition.layout?.title === 'string' ? definition.layout.title : definition.layout?.title?.text;
         if (args.target !== undefined || args.style !== undefined && rebuild?.target) {
             const targetTrace = definition.data[rebuild?.target?.series ?? 0];
-            const axis = rebuild?.type === 'barh' ? 'xaxis' : `yaxis${targetTrace?.yaxis === 'y2' ? '2' : ''}`;
+            const axis = rebuild?.type === 'barh' || targetTrace?.orientation === 'h' ? 'xaxis' : `yaxis${targetTrace?.yaxis === 'y2' ? '2' : ''}`;
             const axisTitle = definition.layout?.[axis]?.title;
             const axisUnit = axisTitleUnit(typeof axisTitle === 'string' ? axisTitle : axisTitle?.text);
             const titleUnits = [];
@@ -2114,11 +2117,21 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 ? `type이 없습니다. 차트 유형을 type에 주세요: ${CHART_TYPES.join(', ')}. 예: ${example}`
                 : `type is missing. Set type to a chart type: ${CHART_TYPES.join(', ')}. Example: ${example}`, true);
         };
-        const requestedAnalysis = args.source?.analysis;
         let input;
         let changes;
+        // What the arguments leave out or run together is read from the data, when it allows one reading only.
+        const lists = [args.source?.filter, args.source?.analysis?.filter].map(filter => Array.isArray(filter) && filter.some(item => /[|,]/.test(item?.value))), split = [];
+        const readable = isRecord(args.source) && typeof args.source.path === 'string' && args.source.path.trim() && !Object.hasOwn(args, 'labels');
+        if (readable && lists.some(Boolean)) {
+            input ??= snapshot ?? await readSource(args.source);
+            const own = lists[0] && splitItemLists(input.dataset, args.source.filter);
+            const inner = lists[1] && splitItemLists(input.dataset, args.source.analysis.filter);
+            if (own || inner) args = { ...args, source: { ...args.source, ...(own ? { filter: own.filter } : {}), ...(inner ? { analysis: { ...args.source.analysis, filter: inner.filter } } : {}) } };
+            split.push(...[own, inner].filter(Boolean).map(({ change }) => change));
+        }
+        const requestedAnalysis = args.source?.analysis;
         if (requestedAnalysis && (args.type == null || requestedAnalysis.type == null)) {
-            input = snapshot ?? await readSource(args.source);
+            input ??= snapshot ?? await readSource(args.source);
             try {
                 const spec = inferAnalysisType(input.dataset, requestedAnalysis, locale, 'source.analysis', CHART_ANALYSIS_TYPES);
                 if (spec !== requestedAnalysis) {
@@ -2139,17 +2152,15 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
         } else ({ args, changes } = normalizeChartAnalysis(args));
         if (args.type == null) throw missingType();
-        // What the arguments leave out or run together is read from the data, when it allows one reading only.
-        const lists = [args.source?.filter, args.source?.analysis?.filter].map(filter => Array.isArray(filter) && filter.some(item => /[|,]/.test(item?.value)));
-        if (isRecord(args.source) && typeof args.source.path === 'string' && args.source.path.trim() && !Object.hasOwn(args, 'labels') && (lists.some(Boolean) || args.series === undefined && !Object.hasOwn(args.source, 'analysis'))) {
+        if (readable && args.series === undefined && !Object.hasOwn(args.source, 'analysis')) {
             input ??= snapshot ?? await readSource(args.source);
-            const own = lists[0] && splitItemLists(input.dataset, args.source.filter);
-            const inner = lists[1] && splitItemLists(input.dataset, args.source.analysis.filter);
-            if (own || inner) args = { ...args, source: { ...args.source, ...(own ? { filter: own.filter } : {}), ...(inner ? { analysis: { ...args.source.analysis, filter: inner.filter } } : {}) } };
             const drawn = missingSeries(input.dataset, args);
-            if (drawn) args = { ...args, series: drawn.series };
-            changes.push(...[own, inner, drawn].filter(Boolean).map(({ change }) => change));
+            if (drawn) {
+                args = { ...args, series: drawn.series };
+                changes.push(drawn.change);
+            }
         }
+        changes.push(...split);
         const defaultSeries = defaultAnalysisSeries(args);
         if (defaultSeries) args.series = defaultSeries;
         if (defaultSeries) filled.series = defaultSeries;
@@ -2193,7 +2204,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             joinInfo = info;
             resource = sourceResource ?? chartResource(path, []);
             resolvedBasename = path !== normalizeAgentPath(args.source.path);
-            const items = itemSeries(dataset, args, locale);
+            const items = itemSeries(dataset, args, locale, { stored: !ctx });
             if (items) {
                 const { change, ...read } = items;
                 args = { ...args, ...read };
