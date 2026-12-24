@@ -1437,6 +1437,10 @@
               "missing": 0,
               "missingRate": 0,
               "distinct": 2,
+              "period": {
+                "first": "2025-01",
+                "last": "2025-02"
+              },
               "top": [
                 {
                   "value": "2025-01",

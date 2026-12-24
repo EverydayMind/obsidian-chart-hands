@@ -108,6 +108,14 @@ test('histogram includes endpoints and excludes invalid values', async () => {
     assert.deepEqual(d.bins, [{ lower: 0, upper: 2, count: 2 }, { lower: 2, upper: 4, count: 3 }]);
     assert.equal(d.excludedRows, 1);
 });
+test('a profile states the first and last period of a period column', async () => {
+    const periods = async csv => (await provider(csv).callTool('eda_profile', { path: 'data.csv' })).structuredContent.columns.map(column => column.period);
+    assert.deepEqual(await periods('연월,값,구분\n2025-02,1,가\n2024-01,2,나\n2026-10,3,가'), [{ first: '2024-01', last: '2026-10' }, undefined, undefined]);
+    assert.deepEqual(await periods('연도,값\n2035,1\n2026,2'), [{ first: '2026', last: '2035' }, undefined]);
+    // Months without a year have no span, and one period needs none.
+    assert.deepEqual(await periods('월,값\n1월,1\n12월,2'), [undefined, undefined]);
+    assert.deepEqual(await periods('연월,값\n2026-01,1\n2026-01,2'), [undefined, undefined]);
+});
 test('an analysis with an unknown key is refused with the same analysis without that key', async () => {
     const analysis = { type: 'compare', columns: ['A', 'B'], sort_by: 'difference', period: { column: 'y', base: '2025', target: '2026' }, top: 1 };
     const res = await provider('y,A,B\n2025,100,10\n2026,110,40').callTool('eda_analyze', { path: 'data.csv', analysis });

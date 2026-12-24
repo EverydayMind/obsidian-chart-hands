@@ -199,6 +199,13 @@ function summaryNotes(dataset, locale, included) {
         ? `집계에 합계 행 후보가 포함되었습니다. 빼려면 filter에 ${filter}를 더하세요.`
         : `A possible summary row was included. To exclude it, add ${filter} to filter.`);
 }
+/** The first and last period of a period column, as written. Without them models narrowed "since 2025" to the year 2025. */
+function periodSpan(dataset, index) {
+    const { role, period } = inspectColumn(dataset, index);
+    if (role !== 'period' || !period.hasYear || period.keyMap.size < 2) return null;
+    const sorted = [...period.keyMap].sort((a, b) => compareText(a[1], b[1]));
+    return { first: sorted[0][0], last: sorted.at(-1)[0] };
+}
 export function profile(dataset, from = 0, limit = 10) {
     // Numeric cells cannot match the summary labels.
     const candidates = dataset.rows.flatMap((row, i) => {
@@ -215,7 +222,8 @@ export function profile(dataset, from = 0, limit = 10) {
         const counts = new Map();
         for (const v of values) counts.set(v, (counts.get(v) || 0) + 1);
         const top = [...counts].sort((a, b) => b[1] - a[1] || compareText(a[0], b[0])).slice(0, 5).map(([value, count]) => ({ value: [...value.slice(0, 80)].map(c => c.charCodeAt(0) < 32 ? ' ' : c).join(''), count }));
-        return { name, type: numeric ? 'number' : values.length ? 'text' : 'empty', missing: dataset.rows.length - values.length, missingRate: dataset.rows.length ? (dataset.rows.length - values.length) / dataset.rows.length : 0, distinct: counts.size, ...(numeric ? { statistics: summary(nums) } : { top }), ...(facts.units.length === 1 && facts.units[0] ? { unit: facts.units[0] } : {}), ...(facts.notation.length ? { notation: facts.notation } : {}), ...(facts.units.length > 1 ? { mixedUnits: facts.units } : {}), ...(facts.leadingZeros ? { leadingZeros: true } : {}) };
+        const span = periodSpan(dataset, i);
+        return { name, type: numeric ? 'number' : values.length ? 'text' : 'empty', missing: dataset.rows.length - values.length, missingRate: dataset.rows.length ? (dataset.rows.length - values.length) / dataset.rows.length : 0, distinct: counts.size, ...(span ? { period: span } : {}), ...(numeric ? { statistics: summary(nums) } : { top }), ...(facts.units.length === 1 && facts.units[0] ? { unit: facts.units[0] } : {}), ...(facts.notation.length ? { notation: facts.notation } : {}), ...(facts.units.length > 1 ? { mixedUnits: facts.units } : {}), ...(facts.leadingZeros ? { leadingZeros: true } : {}) };
     }) };
 }
 export const AGGREGATE_FUNCTIONS = ['sum', 'mean', 'count', 'min', 'max', 'median'];
