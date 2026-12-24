@@ -146,6 +146,12 @@ test('the latest periods picked with desc and a limit are drawn in time order', 
     assert.deepEqual((await build({ sort: { column: '주차', order: 'desc' } })).data[0].x, ['2026-W45', '2026-W44', '2026-W43']);
     assert.deepEqual((await build({ sort: { column: '정상', order: 'desc' }, limit: 2 })).data[0].x, ['2026-W45', '2026-W44']);
     assert.doesNotMatch((await build({ sort: { column: '주차', order: 'desc' }, limit: 2 }, 'barh')).text, /시간 순으로/);
+    // A waterfall lines measure up with the rows as sorted, so their order is part of its meaning.
+    const steps = plain(await provider('월,금액\n2026-01,5\n2026-02,10\n2026-03,50').callTool('build_chart', {
+        type: 'waterfall', source: { path: 'a.csv', labels: '월', sort: { column: '월', order: 'desc' }, limit: 2 }, series: [{ column: '금액' }], measure: ['absolute', 'relative']
+    }));
+    assert.notEqual(steps.isError, true, steps.content[0].text);
+    assert.deepEqual([chart(steps).data[0].x, chart(steps).data[0].y], [['2026-03', '2026-02'], [50, 10]]);
 });
 
 test('series named after items of a column become one series per item', async () => {
@@ -164,6 +170,42 @@ test('series named after items of a column become one series per item', async ()
         [{ series: named('구리', '아연') }], [{ series: named('구리', '리튬') }, `${stock}\n2026-03,구리,99`],
         [{ series: [{ column: '재고일수', name: '구리' }, { column: '재고일수', name: '리튬', secondary: true }] }]
     ]) assert.equal((await build(args, csv)).isError, true);
+});
+
+test('series are split by item only when the pivot shows exactly the rows that were asked for', async () => {
+    const build = async (csv, args) => plain(await provider(csv).callTool('build_chart', { type: 'line', ...args, source: { path: 'a.csv', labels: '월', ...args.source } }));
+    const named = (...names) => names.map(name => ({ column: '값', name }));
+    // Conditions for more items than the series name: only the named ones are drawn.
+    const rows = '월,항목,값\n2026-01,가,1\n2026-01,나,2\n2026-01,다,3\n2026-02,가,4\n2026-02,나,5\n2026-02,다,7\n2026-02,다,9';
+    const three = await build(rows, { source: { filter: ['가', '나', '다'].map(value => ({ column: '항목', op: 'eq', value })) }, series: named('가', '나') });
+    assert.notEqual(three.isError, true, three.content[0].text);
+    assert.deepEqual(chart(three).data.map(({ name, y }) => [name, y]), [['가', [1, 4]], ['나', [2, 5]]]);
+    // 01 equals 1 as a number, and a row without a label is dropped by the pivot.
+    assert.equal((await build('월,항목,값\n2026-01,01,1\n2026-01,02,2\n2026-01,1,9', { series: named('01', '02') })).isError, true);
+    assert.equal((await build('월,항목,값\n,가,1\n,나,2\n2026-01,나,3', { series: named('가', '나') })).isError, true);
+    // Labels that do not repeat leave no line to split, and the same column twice is no comparison.
+    assert.match((await build('월,항목,값\n2026-01,가,1\n2026-02,나,2\n2026-03,다,3', { series: named('가', '나') })).content[0].text, /같은 값이 두 번 그려집니다/);
+    // The line is one for all series of the axis, and the stored arguments build the chart again.
+    const target = await build(rows.replace(/\n2026-02,다,\d/g, ''), { series: named('나', '가'), target: { value: 3, series: 1 } });
+    assert.notEqual(target.isError, true, target.content[0].text);
+    const { rebuild } = readRebuild(chartBlock(target).split('\n').slice(1, -1).join('\n'), path => path, 'ko');
+    assert.deepEqual(rebuild.target, { value: 3 });
+    assert.match(target.content[0].text, /목표 3보다 낮은 항목: 가 1개\(2026-01 1\), 나 1개\(2026-01 2\)/);
+});
+
+test('the call shown for repeated labels keeps the items already picked and never mixes rows', async () => {
+    const error = async (csv, source) => {
+        const result = plain(await provider(csv).callTool('build_chart', { type: 'line', source: { path: 'a.csv', labels: '월', ...source }, series: [{ column: '값' }] }));
+        assert.equal(result.isError, true);
+        return result.content[0].text;
+    };
+    const rows = '월,항목,값\n2026-01,가,1\n2026-01,나,2\n2026-01,다,3', filter = ['가', '나', '다'].map(value => ({ column: '항목', op: 'eq', value }));
+    assert.deepEqual(JSON.parse((await error(rows, { filter, sort: { column: '월', order: 'desc' } })).match(/source:(\{.*?\}),series:/)[1]).analysis.filter, filter);
+    // Two rows for one item and month stay hidden behind a limit: no split is suggested.
+    assert.match(await error('월,항목,값\n2026-01,가,1\n2026-01,나,2\n2026-01,가,3', { limit: 2 }), /aggregate하세요/);
+    const pivot = async analysis => (await error(rows, { analysis: { type: 'pivot', ...analysis } })).match(/"columns":(\[[^\]]*\])/)[1];
+    assert.equal(await pivot({ columns: ['월', '항목'], function: 'count' }), '["월","항목"]');
+    assert.equal(await pivot({ columns: ['항목', '값'] }), '["월","항목","값"]');
 });
 
 test('repeated labels are explained by the column that tells the rows apart', async () => {
@@ -187,5 +229,7 @@ test('a hand-made reference line without its ends is reported, because Plotly dr
     const short = /layout\.shapes\[(\d)\] has no ([xy])0 and/;
     assert.deepEqual((await check([{ type: 'line', yref: 'y', y0: 4, y1: 4 }])).match(short).slice(1), ['0', 'x']);
     assert.deepEqual((await check([{ type: 'line', x0: 1, x1: 3, y0: 4, y1: 4 }, { type: 'line', x0: 2, x1: 2 }])).match(short).slice(1), ['1', 'y']);
+    // In pixel mode the missing ends have fixed defaults, not a share of the axis.
+    assert.doesNotMatch(await check([{ type: 'line', xsizemode: 'pixel', xanchor: 2, y0: 4, y1: 4 }]), short);
     assert.doesNotMatch(await check([{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 4, y1: 4 }, { type: 'rect', x0: 1, x1: 2, yref: 'paper', y0: 0, y1: 1 }]), short);
 });

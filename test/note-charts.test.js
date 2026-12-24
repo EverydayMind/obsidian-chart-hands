@@ -320,7 +320,7 @@ test('a generated title of a chart with several series keeps naming the target s
     const expected = title.replace('목표 95% 대비 −3%p', '목표 90% 대비 +2%p');
     const [text, lines] = await edit(chartBlock(built));
     assert.equal(text, expected);
-    assert.ok(lines.every(line => /(?:목표 달성률|집행률) · /.test(line)), lines.join('\n'));
+    assert.ok(lines.every(line => /(?:목표 달성률|집행률) · |^목표 90%보다 낮은 항목: 집행률 전체 2개; 목표 달성률 없음$/.test(line)), lines.join('\n'));
     // A chart made before the series was named: its generated title is still recognized and brought up to date.
     assert.equal((await edit(chartBlock(built).replaceAll(title, '2026-02 92%, 목표 95% 대비 −3%p · 표시 2항목 중 유효 2항목')))[0], expected);
     assert.equal((await edit(chartBlock(built).replaceAll(title, '사람이 고친 제목')))[0], '사람이 고친 제목');

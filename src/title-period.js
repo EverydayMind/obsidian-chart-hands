@@ -16,9 +16,11 @@ const COMPARES = /전년|작년|지난해|대비|비교|동기|동월|기준|현
 // Two periods set against each other: 2026-W44 대비 W45, 9월 vs 10월, 2025-10 → 2026-10.
 const WEEK = /\d{4}[- ]?W\d{1,2}|W\d{1,2}/.source;
 const AGAINST = /\s*(?:대비|→|⇒|\bvs\b\.?|\bversus\b)\s*/.source;
-const PAIR = new RegExp(`(?<![\\dA-Za-z])(${WEEK}|${END}${LATER})${AGAINST}(${WEEK}|${END}${LATER})`, 'i');
-// A headline that says how much changed between the two may stand over the whole trend.
-const CHANGE = /[%％]|\d\s*배|증가|감소|상승|하락|늘[어었]|줄[어었]|확대|축소|급[증감등락]|최[대고저소]|increas|decreas|\bris[ei]|\brose\b|\bf[ae]ll|\bgr[eo]w|\bdrop|\bup\b|\bdown\b/i;
+const QUARTER = /\d{4}년\s*[1-4]분기|\d{4}[- ]?Q[1-4]|Q[1-4]\s+\d{4}/.source;
+const WHOLE = /(?!\d|\s*(?:[QHW]\d|\d{1,2}(?:월|분기)|[상하]반기))/.source;
+const PAIR = new RegExp(`(?<![\\dA-Za-z])(${WEEK}|${QUARTER}|${END}${LATER})${AGAINST}(${WEEK}|${QUARTER}|${END}${LATER})${WHOLE}`, 'i');
+// A headline that speaks of a trend, or says how much changed between the two, may stand over the whole period.
+const CHANGE = /추이|추세|흐름|동향|\btrend|\d\s*[%％]|\d\s*배|증가|감소|상승|하락|늘[어었]|줄[어었]|확대|축소|급[증감등락]|최[대고저소]|increas|decreas|\bris[ei]|\brose\b|\bf[ae]ll|\bgr[eo]w|\bdrop|\bup\b|\bdown\b/i;
 
 /** The key of one end; an end without a year, such as 10월, takes the year of the start. */
 function endKey(text, startKey) {
@@ -75,7 +77,8 @@ function titlePair(title, all) {
 export function titlePeriodGap(dataset, callerArgs, resolvedArgs, locale) {
     const { source, title } = callerArgs;
     const column = resolvedArgs.labelColumn, index = dataset.headers.indexOf(column);
-    if (typeof title !== 'string' || source.analysis || source.limit !== undefined || index < 0 || !Array.isArray(resolvedArgs.labels)) return null;
+    if (typeof title !== 'string' || source.analysis || index < 0 || !Array.isArray(resolvedArgs.labels)
+        || source.limit !== undefined && resolvedArgs.beforeLimit > resolvedArgs.labels.length) return null;
     const { role, period } = inspectColumn(dataset, index, { weeks: true });
     if (role !== 'period' || !period?.hasYear) return null;
     const spans = values => values.map(raw => ({ raw, bounds: periodBounds(period.keyMap.get(raw) ?? '') })).filter(({ bounds }) => bounds).sort((a, b) => a.bounds.start - b.bounds.start);
@@ -83,14 +86,23 @@ export function titlePeriodGap(dataset, callerArgs, resolvedArgs, locale) {
     // What the other conditions leave: a month that they left out is not the period condition's doing.
     const all = distinct(selectRows(dataset, others.length ? others : undefined, locale, 'source.filter').map(({ row }) => row[index])), drawn = distinct(resolvedArgs.labels);
     if (!all.length || !drawn.length) return null;
-    const gap = (wanted, more) => ({
-        column, wanted: [wanted[0].raw, wanted.at(-1).raw], drawn: [drawn[0].raw, drawn.at(-1).raw], ...more,
-        filter: [
+    // Conditions compare text: Jan 2026 or 2026-9 has no order in it, so a filter is offered only after it picked these periods.
+    const picks = (filter, wanted) => {
+        const names = new Set(wanted.map(({ raw }) => raw));
+        const found = new Set(selectRows(dataset, filter.length ? filter : undefined, locale, 'source.filter').map(({ row }) => String(row[index]).trim()).filter(raw => all.some(entry => entry.raw === raw)));
+        return found.size === names.size && [...found].every(raw => names.has(raw));
+    };
+    const gap = (wanted, more) => {
+        const ends = [
             ...others,
             ...(wanted[0] === all[0] ? [] : [{ column, op: 'gte', value: wanted[0].raw }]),
             ...(wanted.at(-1) === all.at(-1) ? [] : [{ column, op: 'lte', value: wanted.at(-1).raw }])
-        ]
-    });
+        ];
+        const each = [...others, ...wanted.map(({ raw }) => ({ column, op: 'eq', value: raw }))];
+        const filter = [ends, each].find(item => item.length <= FILTER_LIMIT && picks(item, wanted));
+        if (!filter) return null;
+        return { column, wanted: [wanted[0].raw, wanted.at(-1).raw], drawn: [drawn[0].raw, drawn.at(-1).raw], ...more, ...(filter === each && wanted.length > 1 ? { listed: wanted.map(({ raw }) => raw) } : {}), filter };
+    };
     const named = fullYears(title);
     if ((source.filter?.length ?? 0) > others.length) {
         for (const { start, end } of titleRanges(named)) {
@@ -99,10 +111,8 @@ export function titlePeriodGap(dataset, callerArgs, resolvedArgs, locale) {
     }
     const pair = titlePair(named, all), compared = pair?.flat();
     if (pair && pair.every(entries => entries.some(({ raw }) => drawn.some(entry => entry.raw === raw))) && drawn.some(({ raw }) => !compared.some(entry => entry.raw === raw))) {
-        const ordered = all.filter(entry => compared.includes(entry)), from = all.indexOf(ordered[0]);
-        if (ordered.every((entry, i) => all[from + i] === entry)) return gap(ordered, { wider: true });
-        const filter = [...others, ...ordered.map(({ raw }) => ({ column, op: 'eq', value: raw }))];
-        if (filter.length <= FILTER_LIMIT) return { ...gap(ordered), wider: true, listed: ordered.map(({ raw }) => raw), filter };
+        const question = gap(all.filter(entry => compared.includes(entry)), { wider: true });
+        if (question) return question;
     }
     const span = titleSpan(named, all);
     // Only what comes before the title's start: later values are often the point of a title that names a start or a target year.

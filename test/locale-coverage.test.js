@@ -330,6 +330,27 @@ test('every authored Korean source literal is exercised by the Korean output fix
     const months = (year, count) => Array.from({ length: count }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
     files['left.csv'] = ['월,값', ...[...months(2025, 9), '2024-12', ''].map((month, i) => `${month},${i}`)].join('\n');
     files['right.csv'] = ['월,가격', ...[...months(2025, 9).slice(8), ...months(2023, 9)].map((month, i) => `${month},${i}`)].join('\n');
+    // A line across several series: named items, series left over and series without a name of their own.
+    const lots = Array.from({ length: 7 }, (_, i) => ({ name: `품목${i}`, values: [60, 40 + i] }));
+    for (const series of [lots, [lots[0], ...lots.slice(1).map(entry => ({ ...entry, values: [60, 61] }))], [{ name: '가', values: [60, 60] }], [{ name: '가', values: [40, 41] }]])
+        await call('build_chart', { type: 'line', labels: ['2026-01', '2026-02'], series, target: { value: 50 } });
+    const twelve = values => call('build_chart', { type: 'bar', labels: values.map((_, i) => `지점${i}`), series: [{ values }], target: { value: 50 } });
+    await twelve([60, 61, 62, 63, 64, 65, 41, 42, 43, 44, 45, 46]);
+    await twelve([60, 41, 42, 43, 44, 45, 46]);
+    // Requests read from the data, and conditions that match nothing.
+    files['read.csv'] = `월,품목,값\n${['2026-01', '2026-02', '2026-03'].flatMap(month => ['가', '나', '다'].map((item, i) => `${month},${item}품,${i + 1}`)).join('\n')}`;
+    files['read-two.csv'] = `월,품목,값,단가\n${['2026-01', '2026-02'].flatMap(month => ['가', '나'].map((item, i) => `${month},${item}품,${i + 1},7`)).join('\n')}`;
+    files['read-long.csv'] = `월,값\n${Array.from({ length: 201 }, (_, i) => `항목${i},${i}`).join('\n')}`;
+    const listed = value => [{ column: '품목', op: 'contains', value }], byMonth = { path: 'read.csv', labels: '월' };
+    await call('build_chart', { type: 'line', source: { ...byMonth, filter: listed('가품|나품') } });
+    await call('build_chart', { type: 'line', title: '가품의 단가', source: { path: 'read-two.csv', labels: '월', filter: listed('가품') } });
+    await call('build_chart', { type: 'line', source: { path: 'read-long.csv', labels: '월' }, series: [{ column: '값' }] });
+    await call('build_chart', { type: 'line', source: { path: 'read.csv', sort: { column: '월' }, analysis: { type: 'pivot', columns: ['월', '품목', '값'] } }, series: [{ column: 'value' }] });
+    await call('build_chart', { type: 'line', source: { path: 'read.csv', limit: 2, analysis: { type: 'pivot', columns: ['월', '품목', '값'] } }, series: [{ column: 'value' }] });
+    for (const filter of [listed('가품|없음'), [...listed('가품'), { column: '값', op: 'gt', value: '2' }]]) await call('build_chart', { type: 'line', source: { ...byMonth, filter }, series: [{ column: '값' }] });
+    for (const source of [byMonth, { path: 'read.csv' }]) await call('build_chart', { type: 'line', source: { ...source, filter: [{ column: '품목', op: 'eq', value: '가품' }] }, series: [{ column: '값', name: '처음' }, { column: '값', name: '다음' }] });
+    files['branches.csv'] = `지점,값\n${Array.from({ length: 12 }, (_, i) => `지점${i},${i}`).join('\n')}`;
+    await call('build_chart', { type: 'bar', source: { path: 'branches.csv', labels: '지점', filter: [{ column: '지점', op: 'eq', value: '없음' }] }, series: [{ column: '값' }] });
     files['repeated.csv'] = ['월,품목,가격', ...months(2025, 9).flatMap(month => [`${month},가,1`, `${month},나,2`])].join('\n');
     files['names.csv'] = '이름,가격\n가,1\n나,2';
     files['blank.csv'] = '월,값\n2025-01,1\n2025-09,2\n,3';

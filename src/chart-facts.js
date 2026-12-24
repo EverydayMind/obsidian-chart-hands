@@ -236,8 +236,26 @@ function perLabel(entry, labels, scope, presentation, options) {
     return result;
 }
 
+const NAMED_BELOW = 5;
+
+// The items under the reference line, for every series drawn on its axis. The facts of one series give a count only,
+// and a caller that reads the items off the values tends to name the last one.
+export function itemsBelow(target, entries, ordered, display) {
+    const series = entries.map(({ name, labels, values, strings }) => {
+        const items = values.flatMap((value, i) => valid(value) ? [{ label: String(labels[i]), display: strings[i], below: value < target.value }] : []);
+        const runs = [];
+        items.forEach((item, i) => {
+            if (!item.below) return;
+            if (i && items[i - 1].below) runs.at(-1)[1] = item.label;
+            else runs.push([item.label, item.label]);
+        });
+        return { name, count: items.length, below: items.filter(item => item.below), above: items.filter(item => !item.below), runs: ordered ? runs : [] };
+    }).filter(entry => entry.count);
+    return series.length ? { value: target.value, label: target.label, display, series } : undefined;
+}
+
 // The facts as data for the caller, without the marks that only the wording needs. The host refuses hidden properties.
-export function publicFacts({ periodLabels: _periodLabels, wholeEnd: _wholeEnd, ...facts }) {
+export function publicFacts({ periodLabels: _periodLabels, wholeEnd: _wholeEnd, below: _below, ...facts }) {
     return facts.series ? { ...facts, series: facts.series.map(({ callerName: _callerName, ...series }) => series) } : facts;
 }
 
@@ -314,6 +332,13 @@ export function chartFacts(args, meta = {}) {
             return { ...info, ...fact };
         });
         facts.scope = facts.series.find(series => series.index === targetIndex).scope;
+        // In a stack the line is read against the total, not against one series. A target set for one series is that series' own.
+        if (args.target && ['line', 'area', 'bar', 'barh', 'combo'].includes(type) && !(args.stacked && (meta.sameAxis?.length || entries.length > 1))) {
+            const { unit, quantity, targetString } = displays[targetIndex];
+            const drawn = entries.flatMap((entry, i) => (args.target.series === undefined || i === targetIndex) && Boolean(entry.secondary) === Boolean(entries[targetIndex].secondary) && displays[i].unit === unit && displays[i].quantity === quantity
+                ? [{ name: entry.name, labels, values: entry.values, strings: displays[i].strings }] : []);
+            facts.below = itemsBelow(args.target, [...drawn, ...(meta.sameAxis ?? []).filter(entry => entry.quantity === quantity)], ordered, targetString);
+        }
     }
     if (beforeLimit > labels.length) {
         // A list cut to its first rows holds the extreme of the whole set only at the end it was sorted by.
@@ -479,6 +504,31 @@ function targetLine(series, ko, number, { label = value => value, named = false,
         : `${target.belowDisplay}/${number(series.count)} below ${name}`;
 }
 
+function belowLine({ below, series, scope: shownScope }, ko, number) {
+    if (!below) return undefined;
+    const { label, value, display } = below;
+    const name = label ? labelStatesValue(label, value, series[0].unit) ? label : `${label}(${display})` : `${ko ? '목표' : 'target'} ${display}`;
+    const some = below.series.filter(entry => entry.below.length), none = below.series.filter(entry => !entry.below.length);
+    const cap = some.length > 2 ? 3 : NAMED_BELOW;
+    const parts = some.slice(0, NAMED_BELOW).map(entry => {
+        const n = entry.below.length, all = n === entry.count;
+        const detail = all ? ''
+            : n <= cap ? entry.below.map(item => `${item.label} ${item.display}`).join(', ')
+                : entry.runs.length && entry.runs.length <= 3 ? entry.runs.map(([from, to]) => from === to ? from : `${from}~${to}`).join(', ')
+                    : entry.above.length <= cap ? `${entry.above.map(item => item.label).join(', ')} ${ko ? '제외' : 'excepted'}` : '';
+        const counted = all ? ko ? `전체 ${countText(n)}개` : `all ${countText(n)}`
+            : detail ? `${countText(n)}${ko ? '개' : ''}` : ko ? `${countText(entry.count)}개 중 ${countText(n)}개` : `${countText(n)} of ${countText(entry.count)}`;
+        return `${below.series.length > 1 && entry.name ? `${entry.name} ` : ''}${counted}${detail ? `${ko ? '' : ' '}(${detail})` : ''}`;
+    });
+    if (some.length > NAMED_BELOW) parts.push(ko ? `그 밖의 계열 ${some.length - NAMED_BELOW}개에도 있음` : `and in ${some.length - NAMED_BELOW} more series`);
+    const names = none.map(entry => entry.name).filter(Boolean);
+    const without = !none.length ? '' : names.length === none.length && names.length <= 3 ? names.join(', ') : ko ? `나머지 계열 ${none.length}개` : `the other ${none.length} series`;
+    const list = !some.length ? ko ? '없음' : 'none' : `${parts.join(', ')}${without ? ko ? `; ${without} 없음` : `; none in ${without}` : ''}`;
+    const { shown, beforeLimit } = shownScope;
+    const cut = beforeLimit > shown ? ko ? ` · 전체 ${number(beforeLimit)} 중 ${number(shown)} 표시` : ` · ${countText(shown)} of ${number(beforeLimit)} shown` : '';
+    return `${ko ? `${name}보다 낮은 항목` : `Below ${name}`}: ${list}${cut}`;
+}
+
 function rankLine(facts, ko, number, label = value => value) {
     if (!facts.highlighted?.length || !['bottom', 'top'].includes(facts.highlight)) return undefined;
     const labels = facts.highlighted.slice(0, 3).map(label).join(', ');
@@ -551,6 +601,8 @@ export function factLines(facts, locale = 'ko', several = undefined) {
     const lines = [];
     const target = targetLine(series, ko, number);
     if (target) lines.push(scoped(`${seriesName}${target}`));
+    const below = belowLine(facts, ko, number);
+    if (below) lines.push(below);
     const compare = compareLine(facts, ko);
     if (compare) lines.push(scoped(compare, true));
     if (facts.onlyInBase || facts.onlyInTarget) {
@@ -583,5 +635,5 @@ export function factLines(facts, locale = 'ko', several = undefined) {
         if (ratio) parts.push(`${ko ? '기준 대비' : 'Ratio to reference'} ${ratio}`);
         lines.push(scoped(parts.join(', ')));
     }
-    return lines.slice(0, 5).map(line => line.replace(/\p{Cc}/gu, ' '));
+    return lines.slice(0, below ? 6 : 5).map(line => line.replace(/\p{Cc}/gu, ' '));
 }

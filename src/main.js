@@ -1,5 +1,5 @@
 import * as obsidian from 'obsidian';
-import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
+import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { createChartIds } from './chart-ids.js';
@@ -1088,7 +1088,7 @@ const lintChart = (source, json, problems) => {
             // Plotly puts a missing pair of ends at a quarter and three quarters of the axis, so the line stops short.
             for (const [ends, other, ref] of [['x', 'y', 'xref'], ['y', 'x', 'yref']]) {
                 const has = axis => [`${axis}0`, `${axis}1`].map(key => shape[key] !== undefined && shape[key] !== null);
-                if (!has(ends).some(Boolean) && has(other).every(Boolean)) {
+                if (shape[`${ends}sizemode`] !== 'pixel' && !has(ends).some(Boolean) && has(other).every(Boolean)) {
                     add(`layout.shapes[${index}] has no ${ends}0 and ${ends}1, so it is drawn only over the middle half of the chart. For the full ${ends === 'x' ? 'width' : 'height'} set ${ref}: paper, ${ends}0: 0, ${ends}1: 1.`);
                 }
             }
@@ -1357,8 +1357,8 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '', befor
         const axis = trace.yaxis ?? 'y';
         const sameAxis = definition.data.flatMap((other, i) => {
             if (trace === other || (other.yaxis ?? 'y') !== axis) return [];
-            const [, values] = tracePoints(other);
-            return Array.isArray(values) ? [{ values, quantity: readQuantity(i) }] : [];
+            const [labels, values] = tracePoints(other);
+            return Array.isArray(values) ? [{ name: other.name, labels, values, quantity: readQuantity(i) }] : [];
         });
         function readQuantity(i) {
             const field = rebuild?.series[i]?.column;
@@ -1370,7 +1370,9 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '', befor
         args.calculatedValues = Boolean(analysis);
         args.averaged = averaged;
         const displays = chartDisplay({ ...args, series: [...args.series, ...sameAxis] });
-        return [{ trace: index + 1, ...chartFacts(args, { ...meta, displays }) }];
+        args.stacked = definition.layout?.barmode === 'stack' || trace.stackgroup !== undefined;
+        const others = target.series !== undefined ? [] : sameAxis.flatMap((other, i) => Array.isArray(other.labels) && other.labels.length === other.values.length ? [{ ...other, strings: displays[i + 1].strings }] : []);
+        return [{ trace: index + 1, ...chartFacts(args, { ...meta, displays, sameAxis: others }) }];
     }
     return [{ trace: index + 1, ...chartFacts(args, meta) }];
 });
@@ -1694,6 +1696,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         },
         eda_analyze: async (args) => {
             const { path, dataset, info, join, resource = chartResource(path, []) } = await readSource(args);
+            const lists = splitItemLists(dataset, args.analysis?.filter);
+            if (lists) args = { ...args, analysis: { ...args.analysis, filter: lists.filter } };
             let result;
             try { result = analyze(dataset, args.analysis, locale, { meanForPercent: true }); }
             catch (error) {
@@ -1709,7 +1713,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const equals = (args.analysis.filter ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column);
             const anyOf = new Set(equals).size < equals.length ? [locale === 'ko' ? `같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: ${formatConditions(args.analysis.filter, locale)}.`
                 : `Several eq on one column select rows with any of those values: ${formatConditions(args.analysis.filter, locale)}.`] : [];
-            const text = [selected, ...anyOf, ...unequalPeriodLines(result, locale)].join('\n');
+            const text = [selected, ...(lists ? [`${lists.change[locale === 'ko' ? 'ko' : 'en']}.`] : []), ...anyOf, ...unequalPeriodLines(result, locale)].join('\n');
             const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
                 ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'
                 : 'Computed as summary instead of aggregate, because there is one column and no group column. For values per group, give columns as [group column, value column].\n'
@@ -2135,6 +2139,17 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
         } else ({ args, changes } = normalizeChartAnalysis(args));
         if (args.type == null) throw missingType();
+        // What the arguments leave out or run together is read from the data, when it allows one reading only.
+        const lists = [args.source?.filter, args.source?.analysis?.filter].map(filter => Array.isArray(filter) && filter.some(item => /[|,]/.test(item?.value)));
+        if (isRecord(args.source) && typeof args.source.path === 'string' && args.source.path.trim() && !Object.hasOwn(args, 'labels') && (lists.some(Boolean) || args.series === undefined && !Object.hasOwn(args.source, 'analysis'))) {
+            input ??= snapshot ?? await readSource(args.source);
+            const own = lists[0] && splitItemLists(input.dataset, args.source.filter);
+            const inner = lists[1] && splitItemLists(input.dataset, args.source.analysis.filter);
+            if (own || inner) args = { ...args, source: { ...args.source, ...(own ? { filter: own.filter } : {}), ...(inner ? { analysis: { ...args.source.analysis, filter: inner.filter } } : {}) } };
+            const drawn = missingSeries(input.dataset, args);
+            if (drawn) args = { ...args, series: drawn.series };
+            changes.push(...[own, inner, drawn].filter(Boolean).map(({ change }) => change));
+        }
         const defaultSeries = defaultAnalysisSeries(args);
         if (defaultSeries) args.series = defaultSeries;
         if (defaultSeries) filled.series = defaultSeries;
@@ -2180,9 +2195,13 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             resolvedBasename = path !== normalizeAgentPath(args.source.path);
             const items = itemSeries(dataset, args, locale);
             if (items) {
-                args = { ...args, source: items.source, series: items.series };
-                changes.push(items.change);
+                const { change, ...read } = items;
+                args = { ...args, ...read };
+                changes.push(change);
             }
+            // A chart already stored in a note is rebuilt as it was.
+            const twice = ctx ? sameColumnError(args, locale) : null;
+            if (twice) throw new AgentToolError('INVALID_ARGUMENT', twice.message, true);
             const requestedSource = { ...args.source, path, ...(join ? { join, ...(dataset.table ? { table: dataset.table.index } : {}) } : {}) };
             if (isRecord(requestedSource.analysis) && requestedSource.analysis.type !== undefined) {
                 requestedSource.analysis = { type: requestedSource.analysis.type, ...requestedSource.analysis };
@@ -2207,7 +2226,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const unitLabels = ctx ? contradictingUnitLabels(dataset, callerArgs, args) : [];
             if (unitLabels.length) askOnce([callerArgs.series.map(entry => entry?.column), unitLabels.map(({ arg, label }) => [arg, label])], unitQuestion(unitLabels, callerArgs, locale));
             const periodGap = ctx ? titlePeriodGap(dataset, callerArgs, args, locale) : null;
-            if (periodGap) askOnce(['title-period', callerArgs.title, callerArgs.source.filter], titlePeriodQuestion(periodGap, locale));
+            if (periodGap) askOnce(['title-period', callerArgs.title, callerArgs.source], titlePeriodQuestion(periodGap, locale));
             periodLines = unequalPeriodLines(args.analysisResult, locale);
             normalizedArgs = args.normalizedArgs;
             changes.push(...(args.argumentChanges ?? []));

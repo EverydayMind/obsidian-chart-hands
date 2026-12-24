@@ -1109,6 +1109,13 @@ export function normalizeChartAnalysis(args) {
                 en: `dropped source.${key} ${JSON.stringify(columns[0])} because the analysis already supplies that category column` });
         }
     }
+    // A pivot runs forward along its axis by itself.
+    if (type === 'pivot' && plainObject(source.sort) && source.sort.column === columns[0] && [undefined, 'asc'].includes(source.sort.order) && Object.keys(source.sort).every(key => ['column', 'order'].includes(key))) {
+        delete source.sort;
+        changes.push({ entry: 'source.sort → (dropped)',
+            ko: `pivot의 source.sort ${JSON.stringify(columns[0])}은 뺐습니다(가로축은 기간이면 시간순, 그 밖은 이름순입니다)`,
+            en: `dropped source.sort ${JSON.stringify(columns[0])} from a pivot (its axis already runs in time order, or by name)` });
+    }
     if (type === 'pivot' && ['original', 'label'].includes(analysis.sort)) {
         const sort = JSON.stringify(analysis.sort);
         delete analysis.sort;
@@ -1178,8 +1185,15 @@ function analysisSourceExample(args, locale, resolvedFields) {
     const axis = source.labels ?? source.x;
     if (analysis.type === 'pivot' && typeof axis === 'string' && Array.isArray(analysis.columns) && analysis.columns.length < 3) {
         const value = analysis.columns.filter(name => name !== axis);
-        if (value.length === 1) analysis.columns = [axis, locale === 'ko' ? '<계열로 나눌 열>' : '<column that splits the series>', value[0]];
+        if (value.length === 2) analysis.columns = [axis, ...value];
+        else if (value.length === 1 && analysis.function !== 'count') analysis.columns = [axis, locale === 'ko' ? '<계열로 나눌 열>' : '<column that splits the series>', value[0]];
     }
+    // Two columns make a pivot of counts; any other function needs a value column besides them.
+    else if (analysis.type === 'pivot' && Array.isArray(analysis.columns) && analysis.columns.length === 2 && ![undefined, 'count'].includes(analysis.function))
+        analysis.columns = [analysis.columns[0], locale === 'ko' ? '<계열로 나눌 열>' : '<column that splits the series>', analysis.columns[1]];
+    // One column alone has no groups, so the call as corrected would be refused again.
+    if (analysis.type === 'aggregate' && analysis.function !== 'count' && Array.isArray(analysis.columns) && analysis.columns.length === 1)
+        analysis.columns = [typeof axis === 'string' && axis !== analysis.columns[0] ? axis : locale === 'ko' ? '<범주 열>' : '<group column>', analysis.columns[0]];
     let filterOverflow = false;
     if (hasPlainAnalysis && Array.isArray(source.filter) && source.filter.length) {
         if (filterObjects(source.filter) && (analysis.filter === undefined || filterObjects(analysis.filter))) {
@@ -1441,52 +1455,128 @@ function repeatedLabels(dataset, { labels, series, source }, locale) {
 }
 
 const ITEM_SERIES_TYPES = ['line', 'area', 'bar', 'barh'];
+
+/** Names written into one value, such as A|B|C or "A, B", when each is an item of the column and no cell holds the text as written. */
+export function splitItemLists(dataset, filter) {
+    if (!filterObjects(filter)) return null;
+    const lists = [];
+    const split = filter.flatMap(condition => {
+        const { column, op, value } = condition, index = dataset.headers.indexOf(column);
+        if (index < 0 || !['eq', 'contains'].includes(op) || typeof value !== 'string' || !/[|,]/.test(value) || filter.some(other => other !== condition && other.column === column)) return [condition];
+        const cells = new Set(dataset.rows.map(row => row[index].trim())), items = [...new Set(value.split(/[|,]/).map(item => item.trim()).filter(Boolean))];
+        if (items.length < 2 || !items.every(item => cells.has(item)) || [...cells].some(cell => cell.includes(value.trim()))) return [condition];
+        lists.push(`${column} ${JSON.stringify(value)}`);
+        return items.map(item => ({ column, op: 'eq', value: item }));
+    });
+    return lists.length && split.length <= FILTER_LIMIT ? { filter: split, change: { entry: 'filter → eq',
+        ko: `filter 값 하나에 항목 이름이 여럿이라 항목마다 eq 조건 하나로 나누었습니다: ${lists.join('; ')}`,
+        en: `split a filter value that names several items into one eq condition each: ${lists.join('; ')}` } } : null;
+}
+
+/** The column to draw when series is missing: the one number column that the title names, or the only one there is. */
+export function missingSeries(dataset, args) {
+    const { source, series, type, title, y_title: yTitle } = args;
+    if (series !== undefined || !ITEM_SERIES_TYPES.includes(type) || Object.hasOwn(source, 'analysis') || !dataset.headers.includes(source.labels)) return null;
+    const numeric = dataset.headers.filter((name, i) => name !== source.labels && inspectColumn(dataset, i, { weeks: true }).role === 'numeric');
+    const plain = text => String(text ?? '').replace(/\s/g, ''), words = plain(title) + '\n' + plain(yTitle);
+    const named = numeric.filter(name => plain(name) && words.includes(plain(name)));
+    const whole = named.filter(name => !named.some(other => other !== name && plain(other).includes(plain(name))));
+    const [column] = whole.length === 1 ? whole : numeric.length === 1 ? numeric : [];
+    return column === undefined ? null : { series: [{ column }], change: { entry: 'series',
+        ko: whole.length === 1 ? `series가 없어 제목에 나온 숫자 열을 그렸습니다: ${column}` : `series가 없어 하나뿐인 숫자 열을 그렸습니다: ${column}`,
+        en: whole.length === 1 ? `series was missing, so the number column named in the title is drawn: ${column}` : `series was missing, so the only number column is drawn: ${column}` } };
+}
 const oneRowEach = (rows, ...indexes) => new Set(rows.map(row => JSON.stringify(indexes.map(i => row[i].trim())))).size === rows.length;
 
 /**
  * Several series on one value column, each named after an item of one category column, ask for one series per item.
+ * So does one series over a filter that lists several items, when the labels repeat for them.
  * That is a pivot. It is read only when every point is a single row, so nothing is added up or averaged unseen.
  */
 export function itemSeries(dataset, args, locale) {
     const { source, series, type } = args;
-    if (!ITEM_SERIES_TYPES.includes(type) || !plainObject(source) || !Array.isArray(series) || series.length < 2 || typeof source.labels !== 'string'
-        || ['analysis', 'x', 'sort', 'limit'].some(key => Object.hasOwn(source, key)) || Object.hasOwn(args, 'labels')
-        || !series.every(s => plainObject(s) && s.column === series[0].column && typeof s.name === 'string' && Object.keys(s).every(key => ['column', 'name'].includes(key)))) return null;
-    const names = series.map(s => s.name.trim()), [label, value] = [source.labels, series[0].column].map(name => dataset.headers.indexOf(name));
+    if (!ITEM_SERIES_TYPES.includes(type) || !plainObject(source) || !Array.isArray(series) || !series.length || typeof source.labels !== 'string'
+        || ['analysis', 'x', 'limit'].some(key => Object.hasOwn(source, key)) || Object.hasOwn(args, 'labels')
+        || !series.every(s => plainObject(s) && s.column === series[0].column && Object.keys(s).every(key => ['column', 'name'].includes(key)))) return null;
+    const equal = series.length === 1 && filterObjects(source.filter) ? source.filter.filter(item => item.op === 'eq' && typeof item.value === 'string') : [];
+    const listed = equal.find((item, i) => equal.some((other, j) => j > i && other.column === item.column))?.column;
+    if (listed === undefined ? series.length < 2 || !series.every(s => typeof s.name === 'string') : equal.some(item => item.value.trim() === series[0].name?.trim?.())) return null;
+    const names = listed === undefined ? series.map(s => s.name.trim()) : [...new Set(equal.filter(item => item.column === listed).map(item => item.value.trim()))];
+    const [label, value] = [source.labels, series[0].column].map(name => dataset.headers.indexOf(name));
     if (label < 0 || value < 0 || names.includes('') || new Set(names).size !== names.length) return null;
-    let rows;
-    try { rows = selectRows(dataset, source.filter, locale, 'source.filter').map(({ row }) => row); } catch { return null; }
-    const found = dataset.headers.map((_, i) => i).filter(i => i !== label && i !== value && names.every(name => rows.some(row => row[i].trim() === name)));
+    // A pivot runs forward in time by itself, so only that order can be left out.
+    if (source.sort !== undefined && !(plainObject(source.sort) && source.sort.column === source.labels && [undefined, 'asc'].includes(source.sort.order)
+        && inspectColumn(dataset, label, { weeks: true }).role === 'period')) return null;
+    const select = filter => { try { return selectRows(dataset, filter, locale, 'source.filter').map(({ row }) => row); } catch { return []; } };
+    const holds = (rows, i) => names.every(name => rows.some(row => row[i].trim() === name));
+    const columns = dataset.headers.map((_, i) => i).filter(i => i !== label && i !== value && (listed === undefined || dataset.headers[i] === listed));
+    let rows = select(source.filter), found = columns.filter(i => holds(rows, i)), narrowed = false;
+    if (!found.length) {
+        // The filter picks one item and the series name others of the same column: every line would show the picked one.
+        const others = i => (source.filter ?? []).filter(item => item.op !== 'eq' || item.column !== dataset.headers[i]);
+        found = columns.filter(i => others(i).length < (source.filter?.length ?? 0) && holds(select(others(i)), i));
+        if (found.length === 1) rows = select(others(found[0]));
+        narrowed = true;
+    }
     if (found.length !== 1) return null;
     const [split] = found, column = dataset.headers[split], picked = rows.filter(row => names.includes(row[split].trim()));
-    if (!oneRowEach(picked, label, split)) return null;
-    let filter = mergeFilters(source.filter ?? [], names.map(name => ({ column, op: 'eq', value: name })));
+    // Labels that do not repeat already make a chart, and it is not ours to change.
+    if (!narrowed && oneRowEach(rows, label) || !oneRowEach(picked, label, split)) return null;
+    let filter = mergeFilters((source.filter ?? []).filter(item => item.column !== column || item.op !== 'eq'), names.map(name => ({ column, op: 'eq', value: name })));
     // Too many items for the filter: only when they are all the items there are does the pivot show the same without it.
     if (filter.length > FILTER_LIMIT) {
         if (picked.length !== rows.length) return null;
         filter = source.filter ?? [];
     }
-    const { labels, filter: _, ...rest } = source;
+    const { labels, filter: _filter, sort: _sort, ...rest } = source;
     const analysis = { type: 'pivot', columns: [labels, column, series[0].column], ...(filter.length ? { filter } : {}) };
-    return { source: { ...rest, analysis }, series: [{ column: 'value' }], change: { entry: 'series → source.analysis',
-        ko: `계열 이름(${names.join(', ')})이 ${column} 열의 항목이라 항목마다 계열 하나로 나누었습니다: source.analysis ${JSON.stringify(analysis)}`,
-        en: `the series names ${names.join(', ')} are items of ${column}, so each item became a series: source.analysis ${JSON.stringify(analysis)}` } };
+    // Every series lies on one axis, so the line is the same for all of them, and a pivot has one entry in series.
+    const { series: _index, ...target } = args.target ?? {};
+    const read = { source: { ...rest, analysis }, series: [{ column: 'value' }], ...(args.target ? { target } : {}) };
+    // The pivot must show the rows found here and no others: 01 also equals 1, and a row without a label is left out.
+    try {
+        const drawn = resolveChartSource(dataset, { ...args, ...read }, locale).series;
+        if (drawn.length !== names.length || !drawn.every(entry => names.includes(entry.name))
+            || drawn.reduce((sum, entry) => sum + entry.values.filter(Number.isFinite).length, 0) !== picked.filter(row => !missing(row[value])).length) return null;
+    } catch { return null; }
+    return { ...read, change: { entry: 'series → source.analysis',
+        ko: listed === undefined ? `계열 이름(${names.join(', ')})이 ${column} 열의 항목이라 항목마다 계열 하나로 나누었습니다: source.analysis ${JSON.stringify(analysis)}`
+            : `${labels} 하나에 ${column} 항목마다 행이 따로 있어 항목마다 계열 하나로 나누었습니다(${names.join(', ')}): source.analysis ${JSON.stringify(analysis)}`,
+        en: listed === undefined ? `the series names ${names.join(', ')} are items of ${column}, so each item became a series: source.analysis ${JSON.stringify(analysis)}`
+            : `each ${labels} has a row for every ${column}, so each item became a series (${names.join(', ')}): source.analysis ${JSON.stringify(analysis)}` } };
+}
+
+/** Two series of one column draw the same values twice, whatever their names say. */
+export function sameColumnError(args, locale) {
+    const { source, series, type } = args;
+    if (!ITEM_SERIES_TYPES.includes(type) || !plainObject(source) || Object.hasOwn(source, 'analysis') || !Array.isArray(series)) return null;
+    const alike = series.findIndex((s, i) => plainObject(s) && typeof s.column === 'string' && !s.secondary && series.slice(0, i).some(other => other?.column === s.column && !other.secondary));
+    if (alike < 0) return null;
+    const { column } = series[alike], first = series.findIndex(s => s?.column === column);
+    const { path, table, join, filter, labels } = source;
+    const pivot = split => `source:${JSON.stringify({ path, ...(table === undefined ? {} : { table }), ...(join ? { join } : {}), analysis: { type: 'pivot', columns: [labels ?? split[0], split[1], column], ...(filter ? { filter } : {}) } })},series:[{"column":"value"}]`;
+    return new Error(locale === 'ko'
+        ? `series[${first}]과 series[${alike}]이 같은 열 ${column}이라 같은 값이 두 번 그려집니다. name은 이름만 바꾸고 행을 고르지 않습니다. 계열마다 다른 숫자 열을 주거나, 항목마다 계열 하나로 나누려면 이렇게 부르세요: ${pivot(['<가로축 열>', '<계열로 나눌 열>'])}. 일부 항목만 그리려면 filter에 항목마다 eq 조건을 하나씩 줍니다.`
+        : `series[${first}] and series[${alike}] use the same column ${column}, so the same values would be drawn twice. name only labels a series and selects no rows. Give each series its own number column, or split one column by item: ${pivot(['<axis column>', '<column that splits the series>'])}. For some of the items only, give one eq condition for each in filter.`);
 }
 
 /** Rows that share a label because another column tells them apart: say which column, and how to chart it. */
-function splitLabelsHint(dataset, args, selected, labelsIndex, role, locale) {
+function splitLabelsHint(dataset, args, rows, labelsIndex, role, locale) {
     const { source, series, type } = args;
     if (!ITEM_SERIES_TYPES.includes(type) || source.labels === undefined) return '';
-    const rows = selected.map(({ row }) => row), used = new Set([source.labels, ...series.map(s => s.column)]);
+    const used = new Set([source.labels, ...series.map(s => s.column)]);
     const split = dataset.headers.findIndex((name, i) => !used.has(name) && role(i) === 'category' && oneRowEach(rows, labelsIndex, i));
     if (split < 0) return '';
     const column = dataset.headers[split], items = [...new Set(rows.map(row => row[split].trim()))];
     const { labels, filter, sort, limit, ...rest } = source;
     const eq = { column, op: 'eq', value: items[0] };
-    const pivot = `source:${JSON.stringify({ ...rest, analysis: { type: 'pivot', columns: [labels, column, series[0].column], filter: [...filter ?? [], eq, { ...eq, value: items[1] }] } })},series:[{"column":"value"}]`;
+    // Items that the caller already picked stay; otherwise the first two stand for the ones to draw.
+    const own = (filter ?? []).some(item => item.column === column), conditions = own ? filter : [...filter ?? [], eq, { ...eq, value: items[1] }];
+    if (conditions.length > FILTER_LIMIT) return '';
+    const pivot = `source:${JSON.stringify({ ...rest, analysis: { type: 'pivot', columns: [labels, column, series[0].column], filter: conditions } })},series:[{"column":"value"}]`;
     return locale === 'ko'
-        ? ` ${labels} 하나에 ${column}마다 행이 따로 있습니다(${column} ${items.length}개). 항목마다 계열 하나로 그리려면: ${pivot}. 항목 하나만 그리려면 source.filter에 ${JSON.stringify(eq)}를 주세요.`
-        : ` Each ${labels} has a separate row for every ${column} (${items.length} in all). For one series per item: ${pivot}. For a single item, put ${JSON.stringify(eq)} in source.filter.`;
+        ? ` ${labels} 하나에 ${column}마다 행이 따로 있습니다(${column} ${items.length}개). 항목마다 계열 하나로 그리려면 filter에 그릴 항목을 모두 적습니다: ${pivot}. 항목 하나만 그리려면 source.filter에 ${JSON.stringify(eq)}를 주세요.`
+        : ` Each ${labels} has a separate row for every ${column} (${items.length} in all). For one series per item, list every item to draw in filter: ${pivot}. For a single item, put ${JSON.stringify(eq)} in source.filter.`;
 }
 
 // Resolve trusted CSV cells into the builder's ordinary data shape.
@@ -1597,12 +1687,24 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         const cut = source.limit < selected.length;
         selected = selected.slice(0, source.limit);
         // Newest first with a limit is how the latest periods are picked, not a wish for an axis that runs backwards.
-        if (cut && selected.length > 1 && sortOrder === 'desc' && !valueSorted && !points && source.sort.column === labelColumn && args.type !== 'barh') {
+        // Values that the caller lined up with the rows (measure of a waterfall, text) keep their order.
+        if (cut && selected.length > 1 && sortOrder === 'desc' && !valueSorted && source.sort.column === labelColumn
+            && ['line', 'area', 'bar', 'combo'].includes(args.type) && !args.series.some(entry => entry.text !== undefined)) {
             selected.reverse();
             changes.push({ entry: 'source.sort → asc',
                 ko: `가장 최근 ${selected.length}개를 골라 시간 순으로 그렸습니다`,
                 en: `picked the latest ${selected.length} and drew them in time order` });
         }
+    }
+    if (!selected.length && source.filter?.length) {
+        const shown = value => value.length > 40 ? `${value.slice(0, 39)}…` : value;
+        const empty = source.filter.filter(condition => !selectRows(dataset, [condition], locale, 'source.filter').length).slice(0, 2).map(({ column, op, value }) => {
+            const items = [...new Set(dataset.rows.map(row => row[indexOf(dataset, column, locale)].trim()).filter(Boolean))];
+            const list = `${items.slice(0, 10).map(shown).join(', ')}${items.length > 10 ? locale === 'ko' ? ` 외 ${items.length - 10}개` : ` and ${items.length - 10} more` : ''}`;
+            return locale === 'ko' ? `${column} ${op} ${JSON.stringify(value)}에 맞는 행이 0개입니다. ${column}의 값: ${list}` : `${column} ${op} ${JSON.stringify(value)} matches 0 rows. Values of ${column}: ${list}`;
+        });
+        fail(`source.filter에 맞는 행이 없습니다. ${empty.length ? `${empty.join('. ')}. 값 하나에 항목 하나만 쓰고, 항목이 여럿이면 같은 열의 eq 조건을 항목마다 하나씩 주세요.` : '조건을 모두 함께 만족하는 행이 0개입니다.'}`,
+            `No row matches source.filter. ${empty.length ? `${empty.join('. ')}. Write one item per value; for several items give one eq condition on the column for each.` : 'No row meets all the conditions together.'}`);
     }
     if (!selected.length || selected.length > 200) fail('source의 결과는 1~200행이어야 합니다. source.filter 또는 source.limit을 고치세요.', 'source must match 1–200 rows. Change source.filter or source.limit.');
     args.series.forEach((entry, i) => {
@@ -1620,7 +1722,7 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     if (needsLabels) {
         try { checkDuplicateLabels(resolved.labels, locale); }
         catch (error) {
-            const hint = splitLabelsHint(dataset, args, selected, labelsIndex, role, locale);
+            const hint = splitLabelsHint(dataset, args, selectedRows, labelsIndex, role, locale);
             if (!hint) throw error;
             const twice = String(resolved.labels.find((name, i) => resolved.labels.indexOf(name) !== i)).slice(0, 100);
             fail(`범주 이름이 겹칩니다: ${twice}.${hint}`, `Duplicate category name: ${twice}.${hint}`);
