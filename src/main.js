@@ -8,6 +8,7 @@ import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, t
 import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartDisplay, chartFacts, factLines, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
 import { titlePeriodGap, titlePeriodQuestion } from './title-period.js';
+import { placeSecondAxis } from './second-axis.js';
 import { contradictingUnitLabels, unitCheckLines, unitQuestion } from './unit-check.js';
 import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
@@ -2101,6 +2102,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const defaultSeries = defaultAnalysisSeries(args);
         if (defaultSeries) args.series = defaultSeries;
         if (defaultSeries) filled.series = defaultSeries;
+        if (ctx) {
+            const placed = placeSecondAxis(args);
+            args = placed.args;
+            changes.push(...placed.changes);
+        }
         const ignoreTitleFrom = titleFrom === 'facts' && args.title !== undefined;
         // labels names the categories outright, so it wins over rank selectors given beside it.
         const h = args.highlight;
