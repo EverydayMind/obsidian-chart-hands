@@ -2,6 +2,7 @@ import * as obsidian from 'obsidian';
 import { axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
+import { createChartIds } from './chart-ids.js';
 import { GUIDE_TOPICS } from './chart-guide.js';
 import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, validateBuildArgs } from './chart-builder.js';
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
@@ -1368,6 +1369,7 @@ const factTitle = draft => {
     return title.length > 200 ? `${title.slice(0, 199)}…` : title;
 };
 const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Date() } = {}) => {
+    const chartIds = plugin.chartIds ?? createChartIds();
     const descriptor = {
         provider: {
             id: plugin.manifest.id,
@@ -2259,11 +2261,12 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             staticArgs.series = [{ ...args.series[0], values: [args.series[0].values[0], args.target.value] }];
         }
         const staticSource = JSON.stringify(staticArgs);
-        let staticBlock;
+        let staticBlock, chartId;
         try {
             if (staticSource.length <= 2000) {
                 parseStaticChart(staticSource, { locale });
                 staticBlock = `\`\`\`chart-hands-static\n${staticSource}\n\`\`\``;
+                chartId = chartIds.add(staticSource);
             }
         }
         catch { /* The interactive chart can support inputs that the static renderer cannot. */ }
@@ -2286,7 +2289,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     ? `다음 단계: 노트에 넣으라는 요청이면 편집 도구로 ${snippet}을 그 노트에 넣으세요. 답에만 보인 차트는 노트에 저장되지 않습니다.`
                     : `Next: if the user asked for the chart in a note, insert ${snippet} into that note with an edit tool; a chart shown only in the reply is not saved.`;
         };
-        const staticUse = snippet => `renders in notes too; put it in place of ${snippet} in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX`;
+        const staticUse = snippet => `renders in notes too; put it in place of ${snippet} in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart`;
         const missingStaticLine = snippet => locale === 'ko'
             ? `staticBlock을 만들지 못했습니다(${staticBlockMissing === 'too_long' ? 'JSON이 2,000자를 넘음' : '지원하지 않는 입력'}). HWPX로 내보낼 노트에는 ${snippet}을 넣고 check_export로 그림이 되는지 확인하세요. PPTX의 create_deck에 쓰려면 ${staticBlockMissing === 'too_long' ? `${reduce} 줄여` : '지원하는 입력으로'} 다시 만드세요.`
             : `Could not make staticBlock (${staticBlockMissing === 'too_long' ? 'JSON exceeds 2,000 characters' : 'unsupported input'}). Insert ${snippet} in the note for HWPX and run check_export to see if it can be drawn as an image. For PPTX create_deck, ${staticBlockMissing === 'too_long' ? `reduce ${reduceEn} and build again` : 'build again with supported input'}.`;
@@ -2328,8 +2331,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         ];
         const exportLine = snippet => staticBlock
             ? locale === 'ko'
-                ? 'staticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.'
-                : 'staticBlock also renders as a chart in notes. In a note that will be exported to HWPX insert staticBlock: it is short and easy to copy exactly. HWPX Exporter also draws plotly blocks as images (check_export tells which). For PPTX, create_deck takes staticBlock as slides[].chart.'
+                ? 'staticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = "' + chartId + '". 노트에는 번호가 아니라 블록을 넣습니다.'
+                : 'staticBlock also renders as a chart in notes. In a note that will be exported to HWPX insert staticBlock: it is short and easy to copy exactly. HWPX Exporter also draws plotly blocks as images (check_export tells which). For PPTX, give create_deck or check_deck the id only, without copying the chart: slides[].chart = "' + chartId + '". A note takes the block, not the id.'
             : missingStaticLine(snippet);
         const resultText = snippet => [...textLines, exportLine(snippet), ...lines, nextStep(snippet)].join('\n');
         let block = `\`\`\`plotly\n${yaml}\n\`\`\``;
@@ -2339,7 +2342,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const reportSnippet = [block, ...(lines.length ? [lines.map(line => `- ${line}`).join('\n')] : []), ...(caption ? [caption.startsWith(sourcePrefix) ? caption : `${sourcePrefix}${caption}`] : [])].join('\n\n');
         const result = {
             content: [{ type: 'text', text: resultText('reportSnippet') }],
-            structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { staticBlock, staticBlockUse: staticUse('reportSnippet') } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(appliedArgs.length ? { normalizedArgs: appliedArgs } : {}), ...(Object.keys(filled).length ? { filled } : {}), ...(source ? { source } : {}), ...(source?.labelPrefix ? { labelPrefix: source.labelPrefix } : {}), facts: publicFacts(facts), ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
+            structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { chartId, staticBlock, staticBlockUse: staticUse('reportSnippet') } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(appliedArgs.length ? { normalizedArgs: appliedArgs } : {}), ...(Object.keys(filled).length ? { filled } : {}), ...(source ? { source } : {}), ...(source?.labelPrefix ? { labelPrefix: source.labelPrefix } : {}), facts: publicFacts(facts), ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
             ...(resource ? { _meta: resource } : {})
         };
         if (joinInfo) result.structuredContent.join = joinInfo;
@@ -2628,6 +2631,7 @@ class ChartHandsPlugin extends obsidian.Plugin {
             }));
             this.addSettingTab(new ChartHandsSettingTab(this.app, this));
             // Self-exposed chart tools (agentinterop v1). An agent host finds the provider under the Symbol.
+            this.chartIds = createChartIds();
             this.agentProvider = createAgentProvider(this);
             const dataViewHost = { provider: this.agentProvider, format: 'interactive', lastNote: () => this.lastNoteLeaf };
             this.registerView(DATA_VIEW_TYPE, leaf => createDataView(leaf, dataViewHost));
@@ -2640,7 +2644,7 @@ class ChartHandsPlugin extends obsidian.Plugin {
                     this.abortController ??= new AbortController();
                     const linked = linkSignals(signal ? [signal, this.abortController.signal] : [this.abortController.signal]);
                     try {
-                        return await renderStaticChart(source, { document, loadPlotly: () => loadPlotly(this), signal: linked.signal, locale: getLocale() });
+                        return await renderStaticChart(this.chartIds.resolve(source, getLocale()), { document, loadPlotly: () => loadPlotly(this), signal: linked.signal, locale: getLocale() });
                     }
                     finally {
                         linked.dispose();

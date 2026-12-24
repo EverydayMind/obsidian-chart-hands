@@ -482,6 +482,23 @@ test('renderPlotly does not draw when the plugin unloads before the call continu
     assert.equal(drawn, 0);
 });
 
+test('the static renderer draws a built chart from its id', async () => {
+    const win = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) };
+    const document = { defaultView: win, body: { appendChild() {} }, createElement: () => ({ style: {}, remove() {} }) };
+    let entered;
+    const drawn = new Promise(resolve => { entered = resolve; });
+    const h = await setup({ document, plotly: { newPlot: (_el, data) => { entered(data); return new Promise(() => {}); } } });
+    const render = h.plugin[Symbol.for('dev.chart-hands.static-chart-v1')].render;
+    const building = h.plugin.agentProvider.callTool('build_chart', { type: 'bar', labels: ['a', 'b'], series: [{ values: [1, 2] }] });
+    await h.flush(); await h.ready();
+    const { chartId } = (await building).structuredContent;
+    await assert.rejects(render('chart-00000000'), /차트 번호 chart-00000000|No chart has the id/);
+    const rejected = assert.rejects(render(chartId), error => error.name === 'AbortError');
+    assert.deepEqual(Array.from((await drawn)[0].y), [1, 2]);
+    h.plugin.onunload();
+    await rejected;
+});
+
 test('unload aborts a running static chart render and drops its listener on the caller signal', async () => {
     const win = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) };
     const containers = [];

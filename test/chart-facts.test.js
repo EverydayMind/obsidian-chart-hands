@@ -305,7 +305,7 @@ test('build_chart selects note guidance for available and compact blocks in both
             const next = result.content[0].text.split('\n').find(line => line.startsWith(locale === 'ko' ? '다음 단계:' : 'Next:'));
             assert.equal(next, hasStatic ? compactNext[locale] : oldNext[locale].replace('reportSnippet', 'block'));
             assert.doesNotMatch(next, /reportSnippet/);
-            assert.equal(fields.staticBlockUse, hasStatic ? 'renders in notes too; put it in place of block in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX' : undefined);
+            assert.equal(fields.staticBlockUse, hasStatic ? 'renders in notes too; put it in place of block in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart' : undefined);
             assert.ok(mergedLength(result) <= DATA_RESULT_CHARS);
         }
     }

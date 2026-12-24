@@ -6,6 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { buildHead, captureExtended, loadHarness } = require('./helpers/locale-harness');
 const buildPlugin = require('./helpers/build-plugin');
+const { createChartIds } = require('../src/chart-ids.js');
 const golden = path.join(__dirname, 'fixtures', 'locale-ko-coverage.json');
 const bytes = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 const dataEntries = [
@@ -48,7 +49,7 @@ test('expanded Korean golden matches HEAD and current runtime without normalizat
     const capture = await captureExtended(buildPlugin(), 'ko');
     const previous = JSON.parse(head);
     assert.deepEqual(bytes(capture.descriptor), bytes(previous.descriptor), 'agent descriptor');
-    const unchangedCalls = calls => calls.filter(call => !(call.name === 'eda_profile' && ['file.pdf', 'file.xlsx'].includes(call.args.path)));
+    const unchangedCalls = calls => calls.filter(call => !(call.name === 'build_chart' && !call.result.isError));
     assert.deepEqual(bytes(unchangedCalls(capture.calls)), bytes(unchangedCalls(previous.calls)), 'other agent results');
     assert.deepEqual(bytes(capture.ui.slice(0, previous.ui.length)), bytes(previous.ui), 'existing UI');
     const current = bytes(capture);
@@ -98,6 +99,7 @@ test('every authored Korean source literal is exercised by the Korean output fix
         getAbstractFileByPath: p => ({ path: p, extension: 'base' })
     } } }, 'ko');
     collect(await provider.callTool('eda_profile', { path: 'data.base' }));
+    try { createChartIds().resolve('chart-00000000', 'ko'); } catch (error) { collect(error.message); }
     const files = {
         'ragged.md': '| name | value |\n|---|---|\n| A | 1 | 2 |',
         'percent.csv': 'year,group,value\n2025,A,10%\n2026,A,20%',

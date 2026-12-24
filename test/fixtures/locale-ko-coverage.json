@@ -4880,7 +4880,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-6a359c41\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -4890,8 +4890,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-6a359c41",
           "staticBlock": "```chart-hands-static\n{\"type\":\"line\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "line",
             "place": false,
@@ -4959,7 +4960,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-bedf81e8\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -4969,8 +4970,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-bedf81e8",
           "staticBlock": "```chart-hands-static\n{\"type\":\"area\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "area",
             "place": false,
@@ -5038,7 +5040,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-cdd9afbc\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5048,8 +5050,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-cdd9afbc",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "bar",
             "place": false,
@@ -5117,7 +5120,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-f92bfcc6\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5127,8 +5130,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-f92bfcc6",
           "staticBlock": "```chart-hands-static\n{\"type\":\"barh\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "barh",
             "place": false,
@@ -5196,7 +5200,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-253cd6a5\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5206,8 +5210,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-253cd6a5",
           "staticBlock": "```chart-hands-static\n{\"type\":\"combo\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "combo",
             "place": false,
@@ -5279,7 +5284,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-9f42eff8\". 노트에는 번호가 아니라 블록을 넣습니다.\n좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5289,8 +5294,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-9f42eff8",
           "staticBlock": "```chart-hands-static\n{\"type\":\"scatter\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2],\"x\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "ignoredArgs": [
             "labels"
           ],
@@ -5371,7 +5377,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-0e1f2e04\". 노트에는 번호가 아니라 블록을 넣습니다.\n좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5381,8 +5387,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-0e1f2e04",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bubble\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2],\"x\":[1,2],\"size\":[2,3]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "ignoredArgs": [
             "labels"
           ],
@@ -5455,7 +5462,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-3c600749\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5464,8 +5471,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-3c600749",
           "staticBlock": "```chart-hands-static\n{\"type\":\"pie\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "pie",
             "place": false,
@@ -5533,7 +5541,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-0302c3e7\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5542,8 +5550,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-0302c3e7",
           "staticBlock": "```chart-hands-static\n{\"type\":\"donut\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "donut",
             "place": false,
@@ -5615,7 +5624,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-6ee29a49\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5624,8 +5633,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-6ee29a49",
           "staticBlock": "```chart-hands-static\n{\"type\":\"treemap\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}],\"parents\":[\"\",\"A\"]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "treemap",
             "place": false,
@@ -5697,7 +5707,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-99245e4f\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5706,8 +5716,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-99245e4f",
           "staticBlock": "```chart-hands-static\n{\"type\":\"sunburst\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}],\"parents\":[\"\",\"A\"]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "sunburst",
             "place": false,
@@ -5775,7 +5786,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-d41ce4f9\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5785,8 +5796,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-d41ce4f9",
           "staticBlock": "```chart-hands-static\n{\"type\":\"waterfall\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "waterfall",
             "place": false,
@@ -5854,7 +5866,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-b0b960e7\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5863,8 +5875,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-b0b960e7",
           "staticBlock": "```chart-hands-static\n{\"type\":\"funnel\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "funnel",
             "place": false,
@@ -5932,7 +5945,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최솟값 1.0, 중앙값 1.5, 최댓값 2.0, 평균 1.5 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-3651d0f9\". 노트에는 번호가 아니라 블록을 넣습니다.\n최솟값 1.0, 중앙값 1.5, 최댓값 2.0, 평균 1.5 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5942,8 +5955,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-3651d0f9",
           "staticBlock": "```chart-hands-static\n{\"type\":\"histogram\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "ignoredArgs": [
             "labels"
           ],
@@ -6008,7 +6022,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최솟값 1.0, 중앙값 1.5, 최댓값 2.0, 평균 1.5 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-3e23f940\". 노트에는 번호가 아니라 블록을 넣습니다.\n최솟값 1.0, 중앙값 1.5, 최댓값 2.0, 평균 1.5 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -6018,8 +6032,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-3e23f940",
           "staticBlock": "```chart-hands-static\n{\"type\":\"box\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "ignoredArgs": [
             "labels"
           ],
@@ -6084,7 +6099,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최솟값 1.0, 중앙값 1.5, 최댓값 2.0, 평균 1.5 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-74b97984\". 노트에는 번호가 아니라 블록을 넣습니다.\n최솟값 1.0, 중앙값 1.5, 최댓값 2.0, 평균 1.5 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -6094,8 +6109,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-74b97984",
           "staticBlock": "```chart-hands-static\n{\"type\":\"violin\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "ignoredArgs": [
             "labels"
           ],
@@ -6160,7 +6176,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: Series · B 2 · 표시 2칸 중 유효 2칸\n최솟값: Series · A 1 · 표시 2칸 중 유효 2칸\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-1b985cff\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: Series · B 2 · 표시 2칸 중 유효 2칸\n최솟값: Series · A 1 · 표시 2칸 중 유효 2칸\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -6169,8 +6185,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-1b985cff",
           "staticBlock": "```chart-hands-static\n{\"type\":\"heatmap\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "heatmap",
             "place": false,
@@ -6261,7 +6278,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n지표값 1, 기준값 2, 차이 −1, 기준 대비 50% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-f69beeb8\". 노트에는 번호가 아니라 블록을 넣습니다.\n지표값 1, 기준값 2, 차이 −1, 기준 대비 50% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -6270,8 +6287,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-f69beeb8",
           "staticBlock": "```chart-hands-static\n{\"type\":\"indicator\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "ignoredArgs": [
             "labels"
           ],
@@ -6410,7 +6428,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nA pie chart shows one series; only the first was used.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: A 1 · 표시 1항목 중 유효 1항목\n최솟값: A 1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nA pie chart shows one series; only the first was used.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-d4693819\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: A 1 · 표시 1항목 중 유효 1항목\n최솟값: A 1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -6419,8 +6437,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-d4693819",
           "staticBlock": "```chart-hands-static\n{\"type\":\"pie\",\"labels\":[\"A\"],\"series\":[{\"values\":[1]},{\"values\":[2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "pie",
             "place": false,
@@ -6681,7 +6700,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: y2_title\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: A 1 · 표시 1항목 중 유효 1항목\n최솟값: A 1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: y2_title\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-559aa254\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: A 1 · 표시 1항목 중 유효 1항목\n최솟값: A 1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -6691,8 +6710,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-559aa254",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"labels\":[\"A\"],\"series\":[{\"values\":[1]}],\"y2_title\":\"unused\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "ignoredArgs": [
             "y2_title"
           ],
@@ -6763,7 +6783,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n목표 1 미달 0/1항목 · 표시 1항목 중 유효 1항목\n최댓값: A 1 · 표시 1항목 중 유효 1항목\n최솟값: A 1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-813ea5bc\". 노트에는 번호가 아니라 블록을 넣습니다.\n목표 1 미달 0/1항목 · 표시 1항목 중 유효 1항목\n최댓값: A 1 · 표시 1항목 중 유효 1항목\n최솟값: A 1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -6773,8 +6793,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-813ea5bc",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"labels\":[\"A\"],\"series\":[{\"values\":[1]}],\"style\":\"report\",\"target\":{\"value\":1}}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "bar",
             "place": false,
@@ -7824,7 +7845,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-cc22eb39\". 노트에는 번호가 아니라 블록을 넣습니다.\n2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -7833,8 +7854,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-cc22eb39",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"style\":\"report\",\"series\":[{\"values\":[2,4]}],\"labels\":[\"2025-01\",\"2025-02\"],\"y_title\":\"value\",\"caption\":\"자료: data.csv · 2행 · 조건 value 0 초과\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "data.csv",
             "rows": 2,
@@ -7941,7 +7963,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-7dbedbac\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -7950,8 +7972,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-7dbedbac",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"name\":\"value\",\"quantity\":\"value\",\"values\":[4,2]}],\"labels\":[\"2025-02\",\"2025-01\"],\"y_title\":\"value\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "data.csv",
             "rows": 2,
@@ -8052,7 +8075,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\n인자를 이렇게 읽었습니다: source.labels \"month\"는 분석의 범주 열이라 뺐습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\n인자를 이렇게 읽었습니다: source.labels \"month\"는 분석의 범주 열이라 뺐습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-7dbedbac\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -8061,8 +8084,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-7dbedbac",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"name\":\"value\",\"quantity\":\"value\",\"values\":[4,2]}],\"labels\":[\"2025-02\",\"2025-01\"],\"y_title\":\"value\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "normalizedArgs": [
             "source.labels → (dropped)"
           ],
@@ -8514,7 +8538,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: total 100% · 표시 1항목 중 유효 1항목\n최솟값: total 100% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-107778e1\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: total 100% · 표시 1항목 중 유효 1항목\n최솟값: total 100% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -8523,8 +8547,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-107778e1",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"name\":\"비중\",\"quantity\":\"share\",\"values\":[100]}],\"labels\":[\"total\"],\"unit\":\"%\",\"y_title\":\"비중(%)\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "compare.md",
             "table": {
@@ -8629,7 +8654,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n기준 대비 50.0%, 차이 −1 · 공통 1항목\n최댓값: total −1 · 표시 1항목 중 유효 1항목\n최솟값: total −1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-fa3d00ef\". 노트에는 번호가 아니라 블록을 넣습니다.\n기준 대비 50.0%, 차이 −1 · 공통 1항목\n최댓값: total −1 · 표시 1항목 중 유효 1항목\n최솟값: total −1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -8638,8 +8663,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-fa3d00ef",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"name\":\"증감\",\"quantity\":\"difference\",\"values\":[-1]}],\"labels\":[\"total\"],\"y_title\":\"증감\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "compare.md",
             "table": {
@@ -8766,7 +8792,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n기준 대비 50.0%, 차이 −1 · 공통 1항목\n최댓값: total 50% · 표시 1항목 중 유효 1항목\n최솟값: total 50% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-068edbe7\". 노트에는 번호가 아니라 블록을 넣습니다.\n기준 대비 50.0%, 차이 −1 · 공통 1항목\n최댓값: total 50% · 표시 1항목 중 유효 1항목\n최솟값: total 50% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -8775,8 +8801,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-068edbe7",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"name\":\"기준 대비\",\"quantity\":\"ratio\",\"values\":[50]}],\"labels\":[\"total\"],\"unit\":\"%\",\"y_title\":\"기준 대비(%)\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "compare.md",
             "table": {
@@ -8907,7 +8934,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n2026 2, 2025 대비 +1 (+100%) · 양 기간 공통 1항목\n최댓값: A +100% · 표시 1항목 중 유효 1항목\n최솟값: A +100% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-069b3211\". 노트에는 번호가 아니라 블록을 넣습니다.\n2026 2, 2025 대비 +1 (+100%) · 양 기간 공통 1항목\n최댓값: A +100% · 표시 1항목 중 유효 1항목\n최솟값: A +100% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -8916,8 +8943,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-069b3211",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"name\":\"증감률\",\"quantity\":\"rate\",\"values\":[100]}],\"labels\":[\"A\"],\"unit\":\"%\",\"y_title\":\"증감률(%)\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "period.csv",
             "rows": 1,
@@ -9251,7 +9279,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: A 1억원 · 표시 1곳 중 유효 1곳\n최솟값: A 1억원 · 표시 1곳 중 유효 1곳\n표시값 합계: 1억원 · 표시 1곳 중 유효 1곳\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-07ac9f25\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: A 1억원 · 표시 1곳 중 유효 1곳\n최솟값: A 1억원 · 표시 1곳 중 유효 1곳\n표시값 합계: 1억원 · 표시 1곳 중 유효 1곳\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -9260,8 +9288,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-07ac9f25",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"values\":[1]}],\"labels\":[\"A\"],\"unit\":\"억원\",\"y_title\":\"value3(억원)\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "facts-ko.csv",
             "rows": 1,
@@ -9422,7 +9451,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-90400cd2\". 노트에는 번호가 아니라 블록을 넣습니다.\n2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -9431,8 +9460,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-90400cd2",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"values\":[2,4]}],\"labels\":[\"2025-01\",\"2025-02\"],\"y_title\":\"value\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "data.csv",
             "rows": 2,
@@ -9997,7 +10027,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n쓰이지 않아 무시한 인자: title_from\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: C 3 · 표시 3항목 중 유효 3항목\n최솟값: A 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n쓰이지 않아 무시한 인자: title_from\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-60cfc818\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: C 3 · 표시 3항목 중 유효 3항목\n최솟값: A 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -10006,8 +10036,9 @@
           "advice": [
             "값 축 제목(단위)이 없습니다."
           ],
+          "chartId": "chart-60cfc818",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"labels\":[\"A\",\"B\",\"C\"],\"series\":[{\"values\":[1,2,3]}],\"title\":\"Manual\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "ignoredArgs": [
             "title_from"
           ],
@@ -10162,7 +10193,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n실제 강조 2항목: A, B 하위 2항목 · 표시 3항목 중 유효 3항목\n최댓값: C 3 · 표시 3항목 중 유효 3항목\n최솟값: A 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-b26113e8\". 노트에는 번호가 아니라 블록을 넣습니다.\n실제 강조 2항목: A, B 하위 2항목 · 표시 3항목 중 유효 3항목\n최댓값: C 3 · 표시 3항목 중 유효 3항목\n최솟값: A 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -10171,8 +10202,9 @@
           "advice": [
             "값 축 제목(단위)이 없습니다."
           ],
+          "chartId": "chart-b26113e8",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"labels\":[\"A\",\"B\",\"C\"],\"series\":[{\"values\":[1,2,3]}],\"highlight\":{\"bottom\":2},\"title\":\"A, B 하위 2항목\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "bar",
             "place": false,
@@ -10249,7 +10281,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n실제 강조 2항목: C, B 상위 2항목 · 표시 3항목 중 유효 3항목\n최댓값: C 3 · 표시 3항목 중 유효 3항목\n최솟값: A 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-dafdd1e1\". 노트에는 번호가 아니라 블록을 넣습니다.\n실제 강조 2항목: C, B 상위 2항목 · 표시 3항목 중 유효 3항목\n최댓값: C 3 · 표시 3항목 중 유효 3항목\n최솟값: A 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -10259,8 +10291,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-dafdd1e1",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"labels\":[\"A\",\"B\",\"C\"],\"series\":[{\"values\":[1,2,3]}],\"highlight\":{\"top\":2}}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "bar",
             "place": false,
@@ -10340,7 +10373,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n실제 강조 2항목: A, B · 표시 3항목 중 유효 3항목\n최댓값: C 3 · 표시 3항목 중 유효 3항목\n최솟값: A 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-c3341938\". 노트에는 번호가 아니라 블록을 넣습니다.\n실제 강조 2항목: A, B · 표시 3항목 중 유효 3항목\n최댓값: C 3 · 표시 3항목 중 유효 3항목\n최솟값: A 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -10350,8 +10383,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-c3341938",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"labels\":[\"A\",\"B\",\"C\"],\"series\":[{\"values\":[1,2,3]}],\"highlight\":{\"labels\":[\"A\",\"B\"]}}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "bar",
             "place": false,
@@ -10523,7 +10557,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: highlight.bottom\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n실제 강조 1항목: A · 표시 3항목 중 유효 3항목\n최댓값: C 3 · 표시 3항목 중 유효 3항목\n최솟값: A 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: highlight.bottom\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-7ba7702e\". 노트에는 번호가 아니라 블록을 넣습니다.\n실제 강조 1항목: A · 표시 3항목 중 유효 3항목\n최댓값: C 3 · 표시 3항목 중 유효 3항목\n최솟값: A 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -10533,8 +10567,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-7ba7702e",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"labels\":[\"A\",\"B\",\"C\"],\"series\":[{\"values\":[1,2,3]}],\"highlight\":{\"labels\":[\"A\"]}}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "ignoredArgs": [
             "highlight.bottom"
           ],
@@ -10653,7 +10688,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: C $4 · 표시 3항목 중 유효 3항목\n최솟값: A $3 · 표시 3항목 중 유효 3항목\n표시값 합계: $10 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-17519610\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: C $4 · 표시 3항목 중 유효 3항목\n최솟값: A $3 · 표시 3항목 중 유효 3항목\n표시값 합계: $10 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -10662,8 +10697,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-17519610",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"name\":\"value\",\"quantity\":\"value\",\"values\":[4,3,3]}],\"labels\":[\"C\",\"A\",\"B\"],\"unit\":\"$\",\"y_title\":\"value($)\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "facts.csv",
             "rows": 3,
@@ -10766,7 +10802,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: A 2 · 표시 3항목 중 유효 3항목\n최솟값: B 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-0f345e02\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: A 2 · 표시 3항목 중 유효 3항목\n최솟값: B 1 · 표시 3항목 중 유효 3항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -10775,8 +10811,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-0f345e02",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"name\":\"건수\",\"quantity\":\"value\",\"values\":[2,2,1]}],\"labels\":[\"A\",\"C\",\"B\"],\"y_title\":\"건수\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "facts.csv",
             "rows": 3,
@@ -10990,7 +11027,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n2026 $2, 2025 대비 $+1 (+100%) · 양 기간 공통 1항목\n한쪽 기간에만 있어 비교에서 제외: 2항목 (B, C) · 양 기간 공통 1항목\n유효한 값이 없어 제외한 행: 1행 · 양 기간 공통 1항목\n최댓값: A $+1 · 표시 1항목 중 유효 1항목\n최솟값: A $+1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-92ff0b10\". 노트에는 번호가 아니라 블록을 넣습니다.\n2026 $2, 2025 대비 $+1 (+100%) · 양 기간 공통 1항목\n한쪽 기간에만 있어 비교에서 제외: 2항목 (B, C) · 양 기간 공통 1항목\n유효한 값이 없어 제외한 행: 1행 · 양 기간 공통 1항목\n최댓값: A $+1 · 표시 1항목 중 유효 1항목\n최솟값: A $+1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -10999,8 +11036,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-92ff0b10",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"name\":\"증감\",\"quantity\":\"difference\",\"values\":[1]}],\"labels\":[\"A\"],\"unit\":\"$\",\"y_title\":\"증감($)\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "facts.csv",
             "rows": 1,
@@ -11150,7 +11188,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n2025-02 4%, 목표 5% 대비 −1%p · 표시 2항목 중 유효 2항목\n2025-01→2025-02 +2%p · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4% · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2% · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-c400787a\". 노트에는 번호가 아니라 블록을 넣습니다.\n2025-02 4%, 목표 5% 대비 −1%p · 표시 2항목 중 유효 2항목\n2025-01→2025-02 +2%p · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4% · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2% · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -11159,8 +11197,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-c400787a",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"unit\":\"%\",\"series\":[{\"values\":[2,4]}],\"target\":{\"value\":5},\"labels\":[\"2025-01\",\"2025-02\"],\"y_title\":\"value(%)\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "data.csv",
             "rows": 2,
@@ -16814,7 +16853,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nsource.x 요청 → source.labels 적용 (범주 열 별칭).\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nsource.x 요청 → source.labels 적용 (범주 열 별칭).\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-4bf8c10f\". 노트에는 번호가 아니라 블록을 넣습니다.\n2025-01→2025-02 +2 · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -16823,8 +16862,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-4bf8c10f",
           "staticBlock": "```chart-hands-static\n{\"type\":\"barh\",\"series\":[{\"values\":[4,2]}],\"labels\":[\"2025-02\",\"2025-01\"],\"x_title\":\"value\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "normalizedArgs": [
             "source.x → source.labels"
           ],
@@ -16934,7 +16974,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: A 172.4 · 표시 2항목 중 유효 2항목\n최솟값: B 117.4 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-e9ff541a\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: A 172.4 · 표시 2항목 중 유효 2항목\n최솟값: B 117.4 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -16944,8 +16984,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-e9ff541a",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"labels\":[\"A\",\"B\"],\"series\":[{\"values\":[172.4,117.4]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "bar",
             "place": false,
@@ -17011,7 +17052,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n지표값 14.3%, 기준값 30.0%, 차이 −15.7%p, 기준 대비 47.7% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-ebddf37d\". 노트에는 번호가 아니라 블록을 넣습니다.\n지표값 14.3%, 기준값 30.0%, 차이 −15.7%p, 기준 대비 47.7% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -17020,8 +17061,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-ebddf37d",
           "staticBlock": "```chart-hands-static\n{\"type\":\"indicator\",\"unit\":\"%\",\"series\":[{\"values\":[14.3,30]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "facts": {
             "type": "indicator",
             "place": false,
@@ -17452,7 +17494,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n인자를 이렇게 읽었습니다: source.filter를 source.analysis.filter에 합쳤습니다(중복 조건은 한 번만 적용).\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: other 4.50 · 표시 2항목 중 유효 2항목\n최솟값: value 3.00 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n인자를 이렇게 읽었습니다: source.filter를 source.analysis.filter에 합쳤습니다(중복 조건은 한 번만 적용).\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-7d534568\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: other 4.50 · 표시 2항목 중 유효 2항목\n최솟값: value 3.00 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -17462,8 +17504,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-7d534568",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"quantity\":\"value\",\"values\":[3,4.5]}],\"labels\":[\"value\",\"other\"],\"averaged\":true}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "normalizedArgs": [
             "source.filter → source.analysis.filter"
           ],
@@ -17686,7 +17729,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: b 58.3% · 표시 2항목 중 유효 2항목\n최솟값: a 41.7% · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-8fb69da8\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: b 58.3% · 표시 2항목 중 유효 2항목\n최솟값: a 41.7% · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -17696,8 +17739,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-8fb69da8",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"quantity\":\"share\",\"values\":[41.66666666666667,58.333333333333336]}],\"labels\":[\"a\",\"b\"],\"averaged\":true,\"unit\":\"%\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "source": {
             "path": "matrix-dup.csv",
             "rows": 2,
@@ -19299,7 +19343,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\n인자를 이렇게 읽었습니다: source.filter를 source.analysis.filter에 합쳤습니다(중복 조건은 한 번만 적용).\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\n인자를 이렇게 읽었습니다: source.filter를 source.analysis.filter에 합쳤습니다(중복 조건은 한 번만 적용).\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-7dbedbac\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -19308,8 +19352,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-7dbedbac",
           "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"name\":\"value\",\"quantity\":\"value\",\"values\":[4,2]}],\"labels\":[\"2025-02\",\"2025-01\"],\"y_title\":\"value\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "normalizedArgs": [
             "source.filter → source.analysis.filter"
           ],
@@ -20047,7 +20092,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: series[0].kind\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: series[0].kind\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-7630b057\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 2 · 표시 2항목 중 유효 2항목\n최솟값: A 1 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -20057,8 +20102,9 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
+          "chartId": "chart-7630b057",
           "staticBlock": "```chart-hands-static\n{\"type\":\"line\",\"labels\":[\"A\",\"B\"],\"series\":[{\"values\":[1,2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "ignoredArgs": [
             "series[0].kind"
           ],
@@ -20984,7 +21030,7 @@
         "content": [
           {
             "type": "text",
-            "text": "analysis.type을 summary로, type을 bar로, series를 [{\"column\":\"value\"}]로 채웠습니다.\nBuilt a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck에는 staticBlock을 slides[].chart로 줍니다.\n최댓값: B 3 · 표시 2항목 중 유효 2항목\n최솟값: A 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "analysis.type을 summary로, type을 bar로, series를 [{\"column\":\"value\"}]로 채웠습니다.\nBuilt a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-c6e7e79a\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: B 3 · 표시 2항목 중 유효 2항목\n최솟값: A 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -20993,8 +21039,9 @@
           "advice": [
             "제목이 없습니다."
           ],
+          "chartId": "chart-c6e7e79a",
           "staticBlock": "```chart-hands-static\n{\"style\":\"report\",\"type\":\"bar\",\"series\":[{\"name\":\"value\",\"values\":[2,3],\"quantity\":\"value\"}],\"labels\":[\"A\",\"B\"],\"averaged\":true,\"x_title\":\"group\",\"y_title\":\"value\",\"caption\":\"자료: dates.csv · group별 value 평균\"}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; pass it to create_deck as slides[].chart for PPTX",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
           "normalizedArgs": [
             "source.analysis.type → summary",
             "type → bar"
