@@ -1,5 +1,5 @@
 import { inspectColumn } from './column-roles.js';
-import { selectRows } from './eda.js';
+import { FILTER_LIMIT, selectRows } from './eda.js';
 import { periodBounds, periodKey, periodRangeEnd } from './period.js';
 
 // One end of a range: 2025.1, 2025.1월, 2025년 1월, 2025년 1 (before ~10월), Jan 2025, 2025년.
@@ -13,6 +13,12 @@ const YEAR = /(?<!\d)(?:19|20)\d{2}(?!\d)/g;
 // The year with nothing that narrows it (2026년 10월, 2026년 3분기, 2026-10) or turns it into a base (2025=100).
 const WHOLE_YEAR = /(?<!\d)(?:19|20)\d{2}년?(?!\s*(?:\d|[-./]\d|=|년|[상하]반기|[QH]\d))/i;
 const COMPARES = /전년|작년|지난해|대비|비교|동기|동월|기준|현재|\bas of\b|\bvs\b|versus|compar|previous|year[- ]on[- ]year|\byoy\b/i;
+// Two periods set against each other: 2026-W44 대비 W45, 9월 vs 10월, 2025-10 → 2026-10.
+const WEEK = /\d{4}[- ]?W\d{1,2}|W\d{1,2}/.source;
+const AGAINST = /\s*(?:대비|→|⇒|\bvs\b\.?|\bversus\b)\s*/.source;
+const PAIR = new RegExp(`(?<![\\dA-Za-z])(${WEEK}|${END}${LATER})${AGAINST}(${WEEK}|${END}${LATER})`, 'i');
+// A headline that says how much changed between the two may stand over the whole trend.
+const CHANGE = /[%％]|\d\s*배|증가|감소|상승|하락|늘[어었]|줄[어었]|확대|축소|급[증감등락]|최[대고저소]|increas|decreas|\bris[ei]|\brose\b|\bf[ae]ll|\bgr[eo]w|\bdrop|\bup\b|\bdown\b/i;
 
 /** The key of one end; an end without a year, such as 10월, takes the year of the start. */
 function endKey(text, startKey) {
@@ -47,9 +53,23 @@ function titleSpan(title, all) {
     return all.some(({ bounds }) => bounds.end - bounds.start >= year.end - year.start) ? null : year;
 }
 
+/** The entries of the two periods that the title sets against each other, or null. An end without a year must fit one entry only. */
+function titlePair(title, all) {
+    const match = CHANGE.test(title) ? null : title.match(PAIR);
+    if (!match) return null;
+    const entries = (text, startKey) => {
+        const bounds = periodBounds(endKey(text, startKey) ?? '');
+        if (bounds) return within(all, bounds);
+        const same = all.filter(({ raw }) => new RegExp(`(?<!\\d)0?${text.replace(/월$/, '').replace(/^W0?/i, 'W0?')}$`, 'i').test(raw));
+        return same.length === 1 ? same : [];
+    };
+    const first = entries(match[1]), second = first.length ? entries(match[2], periodKey(first[0].raw)) : [];
+    return second.length && !second.some(entry => first.includes(entry)) ? [first, second] : null;
+}
+
 /**
  * A title that names other periods than the chart draws: the first or last part of its range is in the file but was left out by a
- * condition on the category column, or the chart begins before the title does.
+ * condition on the category column, the chart begins before the title does, or it draws more than the two periods that the title compares.
  * Returns null unless the title, the file and the selection all say so.
  */
 export function titlePeriodGap(dataset, callerArgs, resolvedArgs, locale) {
@@ -77,6 +97,13 @@ export function titlePeriodGap(dataset, callerArgs, resolvedArgs, locale) {
             if ([start, end].some(bounds => within(all, bounds).length && !within(drawn, bounds).length)) return gap(within(all, { start: start.start, end: end.end }));
         }
     }
+    const pair = titlePair(named, all), compared = pair?.flat();
+    if (pair && pair.every(entries => entries.some(({ raw }) => drawn.some(entry => entry.raw === raw))) && drawn.some(({ raw }) => !compared.some(entry => entry.raw === raw))) {
+        const ordered = all.filter(entry => compared.includes(entry)), from = all.indexOf(ordered[0]);
+        if (ordered.every((entry, i) => all[from + i] === entry)) return gap(ordered, { wider: true });
+        const filter = [...others, ...ordered.map(({ raw }) => ({ column, op: 'eq', value: raw }))];
+        if (filter.length <= FILTER_LIMIT) return { ...gap(ordered), wider: true, listed: ordered.map(({ raw }) => raw), filter };
+    }
     const span = titleSpan(named, all);
     // Only what comes before the title's start: later values are often the point of a title that names a start or a target year.
     if (!span || !drawn.some(({ bounds }) => bounds.end < span.start) || !within(drawn, span).length) return null;
@@ -84,11 +111,11 @@ export function titlePeriodGap(dataset, callerArgs, resolvedArgs, locale) {
 }
 
 /** The question for a caller whose title and filter disagree: the corrected filter first, then the other two ways out. */
-export function titlePeriodQuestion({ column, wanted, drawn, filter, wider }, locale) {
+export function titlePeriodQuestion({ column, wanted, drawn, filter, wider, listed }, locale) {
     const range = ([first, last]) => first === last ? first : locale === 'ko' ? `${first}~${last}` : `${first} to ${last}`;
     if (wider) return locale === 'ko'
-        ? `제목의 기간보다 넓게 그리게 되어 아직 차트를 만들지 않았습니다. title은 ${range(wanted)}인데 그릴 ${column}은 ${range(drawn)}입니다. title의 기간만 그리려면 나머지 인자는 그대로 두고 source.filter를 이렇게 주어 다시 부르세요: ${JSON.stringify(filter)}. 모두 그리는 것이 맞으면 title의 기간을 고치세요. 지금 그대로가 맞으면 같은 호출을 그대로 다시 보내세요. 그러면 차트를 만듭니다.`
-        : `The chart is not built yet, because it would draw more than the period in its title: title says ${range(wanted)}, but the chart would draw ${range(drawn)} of ${column}. To draw only the period in the title, keep the other arguments and call again with source.filter: ${JSON.stringify(filter)}. If all of it belongs in the chart, correct the period in the title. If everything is right as it is, send the same call again unchanged, and the chart is built.`;
+        ? `제목의 기간보다 넓게 그리게 되어 아직 차트를 만들지 않았습니다. title은 ${listed?.join(', ') ?? range(wanted)}인데 그릴 ${column}은 ${range(drawn)}입니다. title의 기간만 그리려면 나머지 인자는 그대로 두고 source.filter를 이렇게 주어 다시 부르세요: ${JSON.stringify(filter)}. 모두 그리는 것이 맞으면 title의 기간을 고치세요. 지금 그대로가 맞으면 같은 호출을 그대로 다시 보내세요. 그러면 차트를 만듭니다.`
+        : `The chart is not built yet, because it would draw more than the period in its title: title says ${listed?.join(', ') ?? range(wanted)}, but the chart would draw ${range(drawn)} of ${column}. To draw only the period in the title, keep the other arguments and call again with source.filter: ${JSON.stringify(filter)}. If all of it belongs in the chart, correct the period in the title. If everything is right as it is, send the same call again unchanged, and the chart is built.`;
     return locale === 'ko'
         ? `제목의 기간과 그릴 값이 달라 아직 차트를 만들지 않았습니다. title은 ${range(wanted)}인데 source.filter가 고른 ${column}은 ${range(drawn)}입니다. title의 기간을 그리려면 나머지 인자는 그대로 두고 source.filter를 ${filter.length ? '이렇게 바꿔' : '빼고'} 다시 부르세요${filter.length ? `: ${JSON.stringify(filter)}` : ''}. 고른 기간이 맞으면 title을 고치세요. 지금 그대로가 맞으면 같은 호출을 그대로 다시 보내세요. 그러면 차트를 만듭니다.`
         : `The chart is not built yet, because the title names a period that is not drawn: title says ${range(wanted)}, but source.filter selects ${range(drawn)} of ${column}. To draw the period in the title, keep the other arguments and call again ${filter.length ? `with source.filter: ${JSON.stringify(filter)}` : 'without source.filter'}. If the selected period is right, correct the title. If everything is right as it is, send the same call again unchanged, and the chart is built.`;

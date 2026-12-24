@@ -10,7 +10,8 @@ const files = {
     'price.csv': `연월,가격_달러,메모리\n${months.map((month, i) => `${month},${(3 + i / 10).toFixed(1)},${50 + i}`).join('\n')}`,
     // 낸드 has no rows in 2026.
     'items.csv': `연월,품목,수량\n${months.map((month, i) => `${month},DRAM,${i + 1}`).join('\n')}\n${months.slice(0, 24).map((month, i) => `${month},NAND,${i + 1}`).join('\n')}`,
-    'years.csv': '연도,매출\n2022,10\n2023,20\n2024,30\n2025,40'
+    'years.csv': '연도,매출\n2022,10\n2023,20\n2024,30\n2025,40',
+    'weeks.csv': `주차,정상,관심\n${Array.from({ length: 19 }, (_, i) => `2026-W${27 + i},${170 + i},${40 - i}`).join('\n')}`
 };
 function provider(locale = 'ko', clock = { at: new Date(2026, 3, 1).getTime() }) {
     const find = path => Object.hasOwn(files, path) ? { path, extension: 'csv' } : null;
@@ -97,4 +98,25 @@ test('a year that is not the extent of the chart is not questioned', async () =>
     const years = title => ({ type: 'bar', title, source: { path: 'years.csv', labels: '연도' }, series: [{ column: '매출' }] });
     built(await provider()(years('매출, 2025년 40으로 최대')));
     assert.match(asked(await provider()(years('매출(2024~2025년)'))), /title은 2024~2025인데 그릴 연도은 2022~2025입니다/);
+});
+
+test('a title that sets two periods against each other is asked about when the chart draws more than those two', async () => {
+    const weeks = (title, source = {}) => ({ type: 'bar', title, source: { path: 'weeks.csv', labels: '주차', ...source }, series: [{ column: '정상' }, { column: '관심' }] });
+    const last = [{ column: '주차', op: 'gte', value: '2026-W44' }];
+    const call = provider(), first = weeks('조기경보 단계별 품목 수: 2026-W44 대비 W45', { filter: [{ column: '주차', op: 'prefix', value: '2026-W4' }] });
+    const message = asked(await call(first));
+    assert.match(message, /title은 2026-W44~2026-W45인데 그릴 주차은 2026-W40~2026-W45입니다/);
+    assert.deepEqual(widerFix(message), last);
+    built(await call(first));
+    built(await provider()(weeks('W44 대비 W45', { filter: last })));
+    for (const title of ['품목 수, W44 → W45', '품목 수 (2026-W44 vs. 2026-W45)']) assert.deepEqual(widerFix(asked(await provider()(weeks(title)))), last, title);
+    // Two periods that are not neighbours are named one by one.
+    const apart = asked(await provider()(chart('메모리 가격: 2025-10 대비 2026-10', null)));
+    assert.match(apart, /title은 2025-10, 2026-10인데/);
+    assert.deepEqual(widerFix(apart), ['2025-10', '2026-10'].map(value => ({ column: '연월', op: 'eq', value })));
+    assert.match(asked(await provider('en')(weeks('Items by stage, 2026-W40 vs 2026-W45'))), /title says 2026-W40, 2026-W45, but/);
+});
+
+test('a headline about the change between two periods, or two that do not fit one entry each, is not questioned', async () => {
+    for (const title of ['메모리 2025-10 대비 2026-10 24% 증가', '2025년 대비 2026년 2배로 늘었다', '9월 대비 10월 수출', '2027-01 대비 2027-02 수출', '2025년과 2026년 수출']) built(await provider()(chart(title, null)));
 });

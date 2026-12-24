@@ -181,3 +181,11 @@ test('repeated labels are explained by the column that tells the rows apart', as
     assert.match(await error({}, '연월,재고일수\n2026-01,1\n2026-01,2'), /aggregate하세요/);
     assert.match(await error({ source: { path: 'stock.csv', labels: '연월', analysis: { type: 'pivot', columns: ['재고일수'] } } }), /pivot의 가로축은 .*"columns":\["연월","<계열로 나눌 열>","재고일수"\]/);
 });
+
+test('a hand-made reference line without its ends is reported, because Plotly draws it over half of the chart', async () => {
+    const check = async shapes => plain(await provider('a,b\n1,2').callTool('check_chart', { source: JSON.stringify({ data: [{ type: 'scatter', x: [1, 2, 3], y: [3, 5, 4] }], layout: { shapes } }) })).content[0].text;
+    const short = /layout\.shapes\[(\d)\] has no ([xy])0 and/;
+    assert.deepEqual((await check([{ type: 'line', yref: 'y', y0: 4, y1: 4 }])).match(short).slice(1), ['0', 'x']);
+    assert.deepEqual((await check([{ type: 'line', x0: 1, x1: 3, y0: 4, y1: 4 }, { type: 'line', x0: 2, x1: 2 }])).match(short).slice(1), ['1', 'y']);
+    assert.doesNotMatch(await check([{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 4, y1: 4 }, { type: 'rect', x0: 1, x1: 2, yref: 'paper', y0: 0, y1: 1 }]), short);
+});

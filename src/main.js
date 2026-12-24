@@ -1083,6 +1083,16 @@ const lintChart = (source, json, problems) => {
                 }
             });
         }
+        (Array.isArray(layout?.shapes) ? layout.shapes : []).forEach((shape, index) => {
+            if (!shape || typeof shape !== 'object' || shape.visible === false || shape.type !== 'line') return;
+            // Plotly puts a missing pair of ends at a quarter and three quarters of the axis, so the line stops short.
+            for (const [ends, other, ref] of [['x', 'y', 'xref'], ['y', 'x', 'yref']]) {
+                const has = axis => [`${axis}0`, `${axis}1`].map(key => shape[key] !== undefined && shape[key] !== null);
+                if (!has(ends).some(Boolean) && has(other).every(Boolean)) {
+                    add(`layout.shapes[${index}] has no ${ends}0 and ${ends}1, so it is drawn only over the middle half of the chart. For the full ${ends === 'x' ? 'width' : 'height'} set ${ref}: paper, ${ends}0: 0, ${ends}1: 1.`);
+                }
+            }
+        });
         if (layout && layout.barmode && traces.length && !traces.some(trace => trace.type === 'bar' || trace.type === 'histogram')) {
             add('layout.barmode only affects bar and histogram traces, and there are none.');
         }
