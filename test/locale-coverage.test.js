@@ -270,6 +270,8 @@ test('every authored Korean source literal is exercised by the Korean output fix
     }
     // A right-hand axis title without a series on that axis.
     await call('build_chart', { type: 'line', y2_title: 'B', source: { path: 'period.csv', labels: '월' }, series: [{ column: '수출', name: 'A' }, { column: '수출', name: 'B' }] });
+    // Months listed in labels that a condition can select.
+    await call('build_chart', { type: 'bar', labels: ['2026-02', '2026-03'], source: { path: 'period.csv', labels: '월' }, series: [{ column: '수출' }] });
     // Chart blocks as images: every refusal of the source, and a drawing that fails.
     const { createBlockImageApi } = await import('../src/block-image.js');
     const { parseStaticChart } = await import('../src/static-chart.js');

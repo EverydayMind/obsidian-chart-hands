@@ -1386,7 +1386,7 @@ export function joinedSourceLine(source, rows, locale, { prefix, detail = '', fi
     return clip(head + detail + conditions, 200).replace(/\p{Cc}/gu, ' ');
 }
 
-/** Top-level labels that only repeat what source says: the name of its category column, or the categories of its rows. */
+/** Top-level labels that only repeat what source says: the name of its category column, the categories of its rows, or an unbroken stretch of them. */
 function repeatedLabels(dataset, { labels, series, source }, locale) {
     if (labels === undefined || source.x !== undefined || !Array.isArray(series) || !series.length
         || !series.every(s => plainObject(s) && typeof s.column === 'string' && !['values', 'x', 'size'].some(key => Object.hasOwn(s, key)))) return null;
@@ -1398,7 +1398,16 @@ function repeatedLabels(dataset, { labels, series, source }, locale) {
     }
     if (!Array.isArray(labels) || !dataset.headers.includes(source.labels) || source.limit !== undefined) return null;
     const index = dataset.headers.indexOf(source.labels), text = values => JSON.stringify(values.map(value => String(value).trim()).sort());
-    if (text(labels) !== text(selectRows(dataset, source.filter, locale, 'source.filter').map(({ row }) => row[index]))) return null;
+    const entries = filter => selectRows(dataset, filter, locale, 'source.filter').map(({ row }) => row[index]), all = entries(source.filter);
+    if (text(labels) !== text(all)) {
+        // A stretch of the entries, such as the months from 2025-01 on, is a condition when that condition selects exactly these.
+        const ends = labels.length > 1 && all.every(value => /^\d{4}\b/.test(String(value).trim())) ? [labels[0], labels.at(-1)].map(value => String(value).trim()) : [];
+        const picks = filter => { try { return text(entries(filter)) === text(labels); } catch { return false; } };
+        const [from, to] = ends.map((value, i) => ({ column: source.labels, op: ['gte', 'lte'][i], value }));
+        const filter = [[from], [to], [from, to]].map(added => [...source.filter ?? [], ...added]).find(item => ends.length && item.length <= 4 && picks(item));
+        return filter ? { column: source.labels, filter, change: { entry: 'labels → source.filter', ko: `labels의 항목만 고르는 조건을 source.filter에 넣었습니다: ${JSON.stringify(filter)}`,
+            en: `replaced labels with the source.filter that selects those entries: ${JSON.stringify(filter)}` } } : null;
+    }
     return { column: source.labels, change: { entry: 'labels → (dropped)', ko: 'labels는 source.labels 열의 항목과 같아 뺐습니다', en: 'dropped labels, because they are the entries of the source.labels column' } };
 }
 
@@ -1415,7 +1424,7 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     const repeated = needsLabels ? repeatedLabels(dataset, args, locale) : null;
     if (repeated) {
         const { labels, ...rest } = args;
-        const resolved = resolveChartSource(dataset, { ...rest, source: { ...source, labels: repeated.column } }, locale);
+        const resolved = resolveChartSource(dataset, { ...rest, source: { ...source, labels: repeated.column, ...(repeated.filter ? { filter: repeated.filter } : {}) } }, locale);
         resolved.argumentChanges.unshift(repeated.change);
         return resolved;
     }
