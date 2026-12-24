@@ -1493,16 +1493,25 @@ export function missingSeries(dataset, args) {
 const oneRowEach = (rows, ...indexes) => new Set(rows.map(row => JSON.stringify(indexes.map(i => row[i].trim())))).size === rows.length;
 
 const eachOf = (column, names) => names.map(value => ({ column, op: 'eq', value }));
-/** A condition that names one of these items, however it compares. */
-const picks = (item, names) => ['eq', 'contains'].includes(item.op) && names.includes(String(item.value).trim());
+/** A condition that names one of these items. contains means so only where no eq on that column says which items are wanted. */
+const picks = (item, names, filter) => names.includes(String(item.value).trim())
+    && (item.op === 'eq' || item.op === 'contains' && !filter.some(other => other.column === item.column && other.op === 'eq'));
+/** The chart must show the rows found for the names and no others: 01 also equals 1, and a row without a label is left out. */
+const drawsOnly = (dataset, args, locale, names, points) => {
+    try {
+        const drawn = resolveChartSource(dataset, args, locale).series;
+        return drawn.length === names.length && drawn.every(entry => names.includes(entry.name))
+            && (points === undefined || drawn.reduce((sum, entry) => sum + entry.values.filter(Number.isFinite).length, 0) === points);
+    } catch { return false; }
+};
 
 /** Several series on a pivot's value, each named after an item of its series column, ask for those items only. */
 export function pivotItems(dataset, args, locale) {
     const { source, series } = args, spec = source?.analysis;
-    if (!plainObject(spec) || spec.type !== 'pivot' || !Array.isArray(series) || series.length < 2
+    if (!plainObject(spec) || spec.type !== 'pivot' || spec.filter !== undefined && !filterObjects(spec.filter) || !Array.isArray(series) || series.length < 2
         || !series.every(s => plainObject(s) && s.column === series[0].column && typeof s.name === 'string' && Object.keys(s).every(key => ['column', 'name'].includes(key)))) return null;
     const names = series.map(s => s.name.trim()), column = spec.columns?.[1], split = dataset.headers.indexOf(column);
-    const rest = (spec.filter ?? []).filter(item => item.column !== column || !picks(item, names));
+    const rest = (spec.filter ?? []).filter((item, _i, all) => item.column !== column || !picks(item, names, all));
     if (split < 0 || new Set(names).size !== names.length || rest.some(item => item.column === column && item.op === 'eq')) return null;
     let rows;
     try { rows = selectRows(dataset, rest, locale, 'source.analysis.filter'); } catch { return null; }
@@ -1510,7 +1519,9 @@ export function pivotItems(dataset, args, locale) {
     const filter = mergeFilters(rest, eachOf(column, names));
     if (filter.length > FILTER_LIMIT) return null;
     const { series: _index, ...target } = args.target ?? {};
-    return { source: { ...source, analysis: { ...spec, filter } }, series: [{ column: series[0].column }], ...(args.target ? { target } : {}), change: { entry: 'series → source.analysis.filter',
+    const read = { source: { ...source, analysis: { ...spec, filter } }, series: [{ column: series[0].column }], ...(args.target ? { target } : {}) };
+    if (!drawsOnly(dataset, { ...args, ...read }, locale, names)) return null;
+    return { ...read, change: { entry: 'series → source.analysis.filter',
         ko: `계열 이름(${names.join(', ')})이 ${column} 열의 항목이라 그 항목만 골랐습니다: source.analysis.filter ${JSON.stringify(filter)}`,
         en: `the series names ${names.join(', ')} are items of ${column}, so only those items are drawn: source.analysis.filter ${JSON.stringify(filter)}` } };
 }
@@ -1542,7 +1553,7 @@ export function itemSeries(dataset, args, locale, { stored = false } = {}) {
         // The filter picks one item and the series name others of the same column: every line would show the picked one.
         // A chart in a note stays as it was drawn, and an item picked but not named leaves the question open.
         if (stored || (source.filter ?? []).some(item => item.op === 'eq' && !names.includes(item.value.trim()) && holds(dataset.rows, dataset.headers.indexOf(item.column)))) return null;
-        const others = i => (source.filter ?? []).filter(item => item.column !== dataset.headers[i] || !(item.op === 'eq' || picks(item, names)));
+        const others = i => (source.filter ?? []).filter(item => item.column !== dataset.headers[i] || !(item.op === 'eq' || picks(item, names, source.filter)));
         found = columns.filter(i => others(i).length < (source.filter?.length ?? 0) && holds(select(others(i)), i));
         if (found.length === 1) kept = others(found[0]);
         rows = select(kept);
@@ -1563,12 +1574,7 @@ export function itemSeries(dataset, args, locale, { stored = false } = {}) {
     // Every series lies on one axis, so the line is the same for all of them, and a pivot has one entry in series.
     const { series: _index, ...target } = args.target ?? {};
     const read = { source: { ...rest, analysis }, series: [{ column: 'value' }], ...(args.target ? { target } : {}) };
-    // The pivot must show the rows found here and no others: 01 also equals 1, and a row without a label is left out.
-    try {
-        const drawn = resolveChartSource(dataset, { ...args, ...read }, locale).series;
-        if (drawn.length !== names.length || !drawn.every(entry => names.includes(entry.name))
-            || drawn.reduce((sum, entry) => sum + entry.values.filter(Number.isFinite).length, 0) !== picked.filter(row => !missing(row[value])).length) return null;
-    } catch { return null; }
+    if (!drawsOnly(dataset, { ...args, ...read }, locale, names, picked.filter(row => !missing(row[value])).length)) return null;
     return { ...read, change: { entry: 'series → source.analysis',
         ko: listed === undefined ? `계열 이름(${names.join(', ')})이 ${column} 열의 항목이라 항목마다 계열 하나로 나누었습니다: source.analysis ${JSON.stringify(analysis)}`
             : `${labels} 하나에 ${column} 항목마다 행이 따로 있어 항목마다 계열 하나로 나누었습니다(${names.join(', ')}): source.analysis ${JSON.stringify(analysis)}`,

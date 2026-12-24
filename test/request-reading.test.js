@@ -10,6 +10,7 @@ const files = {
     'stock.csv': `주차,품목,단가,재고일수\n${weeks.flatMap((week, i) => Object.entries(items).map(([name, days]) => `${week},${name},${i + 1},${days[i]}`)).join('\n')}`,
     'one.csv': '월,수출\n2026-01,5\n2026-02,7',
     'region.csv': '월,종류,지역,값\n2026-01,북,서,1\n2026-01,남,서,2\n2026-02,북,서,3\n2026-02,남,서,4\n2026-02,남,북,9',
+    'twins.csv': '주차,코드,값\nJan,1,10\nJan,01,20\nJan,2,30',
     'codes.csv': '코드,값\n1000,5\n1,6\n000,7',
     'latin.csv': '지점,rate,Revenue\n갑,1,10\n을,2,20',
     'share.csv': '월,품목\n1월,구리\n1월,니켈\n2월,구리\n2월,니켈',
@@ -116,4 +117,14 @@ test('the items named in series are picked from a pivot and from a condition tha
     for (const args of [{ source: { path: 'stock.csv', analysis }, series: [{ column: 'value', name: '구리' }, { column: 'value', name: '아연' }] },
         { source: { path: 'stock.csv', analysis: { ...analysis, filter: [{ column: '품목', op: 'eq', value: '리튬' }] } }, series: series('value') }])
         assert.equal((await provider()({ type: 'line', ...args })).error, true);
+    // Beside eq conditions on the same column, contains narrows them as it always did.
+    const narrowed = await provider()({ type: 'line', source: { path: 'stock.csv', labels: '주차', filter: [...['구리', '니켈'].map(value => ({ column: '품목', op: 'eq', value })), ...contains('구리')] }, series: [{ column: '재고일수' }] });
+    assert.deepEqual(drawn(narrowed).map(([, values]) => values), [[41, 39, 38]]);
+    // 01 equals 1 as a number: a chart that would show an item nobody named is not read that way.
+    const twins = await provider()({ type: 'line', source: { path: 'twins.csv', analysis: { type: 'pivot', columns: ['주차', '코드', '값'] } }, series: ['1', '2'].map(name => ({ column: 'value', name })) });
+    assert.equal(twins.error, true);
+    // A filter of the wrong shape is named as such.
+    const shape = await provider()({ type: 'line', source: { path: 'stock.csv', analysis: { ...analysis, filter: {} } }, series: series('value') });
+    assert.equal(shape.error, true);
+    assert.doesNotMatch(shape.text, /not a function/);
 });
