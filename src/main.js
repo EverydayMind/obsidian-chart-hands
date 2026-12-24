@@ -1395,6 +1395,21 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
     const candidateText = (paths) => locale === 'ko'
         ? ` CSV 후보: ${paths.length ? paths.join(', ') : '(없음)'}. 후보의 path로 다시 호출하세요.`
         : ` CSV candidates: ${paths.length ? paths.join(', ') : '(none)'}. Call again with a candidate path.`;
+    // Files whose values a host reads with another tool. No change of the other arguments makes them a source.
+    const notASource = (ext) => {
+        if (ext === 'base') return new AgentToolError('UNSUPPORTED_FORMAT', locale === 'ko' ? 'Bases 파일(.base)은 Chart Hands가 읽는 자료가 아닙니다. 호스트의 render_base로 Base를 렌더링하고(그룹 합계는 summaries로), 그 수를 labels와 series 값으로 넘기세요.' : "Bases files (.base) are not a data source for Chart Hands. Render the Base with the host's render_base (with summaries for group totals), then pass the numbers as labels and series values.", false);
+        if (['xlsx', 'xlsm', 'xls', 'ods'].includes(ext)) return new AgentToolError('UNSUPPORTED_FORMAT', locale === 'ko' ? `엑셀 파일(.${ext})은 Chart Hands가 읽는 자료가 아닙니다. 엑셀을 읽는 도구로 필요한 시트의 값을 읽거나 집계한 뒤, 그 수를 build_chart의 labels와 series 값으로 넘기세요.` : `Excel files (.${ext}) are not a data source for Chart Hands. Read or aggregate the sheet you need with a tool that reads workbooks, then pass the numbers to build_chart as labels and series values.`, false);
+        return null;
+    };
+    // Checked before the arguments are: an argument error that quotes the workbook path back sent models round in circles.
+    const refuseSourcePaths = (name, args) => {
+        const paths = [['', args.source?.path], ['join.path: ', args.source?.join?.path], ['join.path: ', args.join?.path], ['', args.compare?.path]];
+        if (['eda_profile', 'eda_analyze', 'suggest_chart'].includes(name)) paths.push(['', args.path]);
+        for (const [where, path] of paths) {
+            const refused = typeof path === 'string' ? notASource((/\.([^./\\]+)$/.exec(path.trim())?.[1] ?? '').toLowerCase()) : null;
+            if (refused) throw where ? new AgentToolError(refused.code, where + refused.message, refused.retryable) : refused;
+        }
+    };
     const readDataset = async (rawPath, table, allowOverflow = false) => {
         let path = normalizeAgentPath(rawPath);
         const vault = plugin.app.vault;
@@ -1409,8 +1424,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         path = file.path;
         const ext = file.extension.toLowerCase();
         try {
-            if (ext === 'base') throw new AgentToolError('UNSUPPORTED_FORMAT', locale === 'ko' ? 'Bases 파일(.base)은 Chart Hands가 읽는 자료가 아닙니다. 호스트의 render_base로 Base를 렌더링하고(그룹 합계는 summaries로), 그 수를 labels와 series 값으로 넘기세요.' : "Bases files (.base) are not a data source for Chart Hands. Render the Base with the host's render_base (with summaries for group totals), then pass the numbers as labels and series values.", false);
-            if (['xlsx', 'xlsm', 'xls', 'ods'].includes(ext)) throw new AgentToolError('UNSUPPORTED_FORMAT', locale === 'ko' ? `엑셀 파일(.${ext})은 Chart Hands가 읽는 자료가 아닙니다. 엑셀을 읽는 도구로 필요한 시트의 값을 읽거나 집계한 뒤, 그 수를 build_chart의 labels와 series 값으로 넘기세요.` : `Excel files (.${ext}) are not a data source for Chart Hands. Read or aggregate the sheet you need with a tool that reads workbooks, then pass the numbers to build_chart as labels and series values.`, false);
+            const refused = notASource(ext);
+            if (refused) throw refused;
             if (!['csv', 'md'].includes(ext)) {
                 const candidates = csvCandidates(path, true);
                 throw new AgentToolError('UNSUPPORTED_FORMAT', (locale === 'ko' ? 'CSV 파일(.csv) 또는 표가 있는 Markdown 노트(.md)만 분석할 수 있습니다.' : 'Only CSV files (.csv) or Markdown notes (.md) containing tables can be analyzed.') + (locale === 'ko' ? ` 이 폴더의 CSV(같은 자료일 때만 쓰세요): ${candidates.length ? candidates.join(', ') : '(없음)'}.` : ` CSV files in this folder (use one only if it holds the same data): ${candidates.length ? candidates.join(', ') : '(none)'}.`), true);
@@ -2397,6 +2412,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 if (!Object.prototype.hasOwnProperty.call(handlers, name)) {
                     throw new AgentToolError('UNKNOWN_TOOL', `Unknown tool: ${name}`);
                 }
+                refuseSourcePaths(name, args || {});
                 const result = yield handlers[name](args || {}, ctx);
                 if (ctx && ctx.signal && ctx.signal.aborted) {
                     throw new AgentToolError('CANCELLED', 'The call was cancelled.');

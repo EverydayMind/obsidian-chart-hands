@@ -91,6 +91,9 @@ test('data source paths reject Bases with guidance across all entry points', asy
                 ? `엑셀 파일(.${ext})은 Chart Hands가 읽는 자료가 아닙니다. 엑셀을 읽는 도구로 필요한 시트의 값을 읽거나 집계한 뒤, 그 수를 build_chart의 labels와 series 값으로 넘기세요.`
                 : `Excel files (.${ext}) are not a data source for Chart Hands. Read or aggregate the sheet you need with a tool that reads workbooks, then pass the numbers to build_chart as labels and series values.`);
             assert.deepEqual(result.structuredContent, { code: 'UNSUPPORTED_FORMAT', retryable: false });
+            // Said before any complaint about the other arguments, and for a file that is not in the vault too.
+            const wrongArguments = await provider.callTool('build_chart', { type: 'bar', title: 't', source: { path: `없는 폴더/data.${ext}`, labels: '담당', analysis: { type: 'summary', columns: ['예산액', '집행액'], function: 'sum' } } });
+            assert.equal(text(wrongArguments), text(result));
         }
     }
 });
