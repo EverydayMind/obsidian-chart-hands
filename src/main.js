@@ -1642,7 +1642,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const text = [
             chart.problems.length
                 ? `${chart.problems.length} problem(s) found in the built chart:`
-                : locale === 'ko' ? '차트 블록을 바꾸고 검사했습니다.' : 'Edited and checked the chart block.',
+                : locale === 'ko'
+                    ? `고친 차트 블록을 만들고 검사했습니다. 노트에는 아직 적용되지 않았습니다. 노트의 ${block.startLine}~${block.endLine}줄을 block으로 바꾸세요. 편집 도구가 줄 번호를 받으면 옛 블록은 옮겨 적지 말고 줄 번호로 가리키세요.`
+                    : `Built and checked the edited chart block. It is not in the note yet: replace lines ${block.startLine}–${block.endLine} of the note with block. If the editing tool takes line numbers, point at the old block by them instead of copying it.`,
             ...problemLines(chart.problems), ...hintLines(chart, locale), ...adviceLines(chart.advice, locale), ...notes
         ].join('\n');
         const result = {
