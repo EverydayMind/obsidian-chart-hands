@@ -67,3 +67,34 @@ test('a title is not questioned unless the file has the months and the period co
     nand.source.path = 'items.csv';
     built(await provider()(nand));
 });
+
+const from = month => [{ column: '연월', op: 'gte', value: month }];
+const widerFix = message => JSON.parse(message.match(/이렇게 주어 다시 부르세요: (\[.*?\])\. 모두/)[1]);
+
+test('a chart that begins before its title does is asked about once', async () => {
+    const call = provider(), first = chart('2026년 월별 반도체 수출', null);
+    assert.equal(asked(await call(first)), '제목의 기간보다 넓게 그리게 되어 아직 차트를 만들지 않았습니다. title은 2026-01~2026-10인데 그릴 연월은 2024-01~2026-10입니다. '
+        + 'title의 기간만 그리려면 나머지 인자는 그대로 두고 source.filter를 이렇게 주어 다시 부르세요: [{"column":"연월","op":"gte","value":"2026-01"}]. 모두 그리는 것이 맞으면 title의 기간을 고치세요. 지금 그대로가 맞으면 같은 호출을 그대로 다시 보내세요. 그러면 차트를 만듭니다.');
+    built(await call(first));
+    built(await provider()(chart('2026년 월별 반도체 수출', from('2026-01'))));
+    built(await provider()(chart('2024년 이후 월별 반도체 수출', null)));
+    assert.match(asked(await provider('en')(chart('Monthly HBM exports, 2026', null))), /^The chart is not built yet, because it would draw more than the period in its title: title says 2026-01 to 2026-10, but the chart would draw 2024-01 to 2026-10 of 연월\. .*call again with source\.filter: \[\{"column":"연월","op":"gte","value":"2026-01"\}\]\. If all of it/);
+});
+
+test('a range, an open start and a single year each say where the chart begins', async () => {
+    for (const title of ['가격과 수출 추이(2025~2026)', '추이(2025.1~2026.10)', '2025년 이후 추이', '2025년 1월부터의 추이', '추이(2025-01~)', 'Exports since 2025', 'Exports from Jan 2025']) assert.deepEqual(widerFix(asked(await provider()(chart(title, null)))), from('2025-01'), title);
+    assert.deepEqual(widerFix(asked(await provider()(chart('추이(2025.1~2026.10)', from('2024-12'))))), from('2025-01'), 'a condition that starts too early is replaced');
+    assert.deepEqual(widerFix(asked(await provider()(chart('2025년 월별 수출', null)))), [...from('2025-01'), { column: '연월', op: 'lte', value: '2025-12' }]);
+    const dram = { ...chart('2026년 DRAM 수량', [{ column: '품목', op: 'eq', value: 'DRAM' }]), series: [{ column: '수량' }] };
+    dram.source.path = 'items.csv';
+    assert.deepEqual(widerFix(asked(await provider()(dram))), [{ column: '품목', op: 'eq', value: 'DRAM' }, ...from('2026-01')]);
+});
+
+test('a year that is not the extent of the chart is not questioned', async () => {
+    for (const title of ['월별 수출, 2026년 10월 사상 최대', '월별 수출(2025.1=100)', '월별 수출(2025=100)', '2026년 3분기까지의 월별 수출', '2026년 상반기 이후 수출', '2026년 수출, 전년과 비교', '월별 수출(2026년 기준)', '2025년과 2026년 수출', 'Exports through 2026 Q3', '월별 수출']) built(await provider()(chart(title, null)));
+    built(await provider()(chart('2027년 전망', null)));
+    built(await provider()(chart('2026년 월별 수출', null, { limit: 12 })));
+    const years = title => ({ type: 'bar', title, source: { path: 'years.csv', labels: '연도' }, series: [{ column: '매출' }] });
+    built(await provider()(years('매출, 2025년 40으로 최대')));
+    assert.match(asked(await provider()(years('매출(2024~2025년)'))), /title은 2024~2025인데 그릴 연도은 2022~2025입니다/);
+});

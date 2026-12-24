@@ -268,6 +268,8 @@ test('every authored Korean source literal is exercised by the Korean output fix
         files['period.csv'] = '월,수출\n2026-01,1\n2026-02,3\n2026-03,5';
         await call('build_chart', { type: 'bar', title, source: { path: 'period.csv', labels: '월', filter: [{ column: '월', op: 'eq', value: title.includes('2026.1') ? '2026-01' : '2026-03' }] }, series: [{ column: '수출' }] });
     }
+    // A chart that begins before its title does.
+    await call('build_chart', { type: 'bar', title: '2026년 3월 이후 수출', source: { path: 'period.csv', labels: '월' }, series: [{ column: '수출' }] });
     // A right-hand axis title without a series on that axis.
     await call('build_chart', { type: 'line', y2_title: 'B', source: { path: 'period.csv', labels: '월' }, series: [{ column: '수출', name: 'A' }, { column: '수출', name: 'B' }] });
     // Months listed in labels that a condition can select.
