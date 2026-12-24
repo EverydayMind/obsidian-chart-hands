@@ -911,11 +911,14 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', mean
         `${path}.type은 ${types.join(', ')} 중 하나여야 합니다.`,
         `${path}.type must be one of ${types.join(', ')}.`);
     const keys = analysisKeys(spec.type);
-    const invalidKey = Object.keys(spec).find(key => !keys.includes(key));
-    if (invalidKey !== undefined && spec.type === 'compare') throw new Error(locale === 'ko' ? `compare에 쓸 수 없는 키: ${invalidKey}. 예: {"type":"compare","columns":["부서","실적","목표"]}` : `Unknown compare key: ${invalidKey}. Example: {"type":"compare","columns":["group","value","plan"]}`);
-    if (invalidKey !== undefined) throw edaError(locale,
-        `${spec.type}에 쓸 수 없는 분석 키: ${invalidKey}. 쓸 수 있는 키: ${keys.join(', ')}.`,
-        `Unknown or inapplicable analysis key: ${invalidKey}. ${spec.type} accepts: ${keys.join(', ')}.`);
+    const invalidKeys = Object.keys(spec).filter(key => !keys.includes(key));
+    if (invalidKeys.length) {
+        // The call as it came, without those keys: an example with other columns made models give up the rest of a right call.
+        const rest = `${path}: ${JSON.stringify(Object.fromEntries(Object.entries(spec).filter(([key]) => keys.includes(key))))}`;
+        throw edaError(locale,
+            `${spec.type}에 쓸 수 없는 분석 키: ${invalidKeys.join(', ')}. 쓸 수 있는 키: ${keys.join(', ')}. 나머지는 그대로 두고 그 키만 빼서 다시 부르세요. ${rest}`,
+            `Unknown or inapplicable analysis key: ${invalidKeys.join(', ')}. ${spec.type} accepts: ${keys.join(', ')}. Keep the rest and call again without it. ${rest}`);
+    }
     if (spec.type === 'summary' && Object.hasOwn(spec, 'function') && !AGGREGATE_FUNCTIONS.includes(spec.function)) throw edaError(locale,
         'summary function은 count, sum, mean, min, max, median 중 하나를 쓰거나 생략하세요.',
         'summary function must be one of count, sum, mean, min, max, median, or omitted.');

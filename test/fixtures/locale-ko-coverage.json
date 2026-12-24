@@ -2107,7 +2107,7 @@
         "content": [
           {
             "type": "text",
-            "text": "compare에 쓸 수 없는 키: extra. 예: {\"type\":\"compare\",\"columns\":[\"부서\",\"실적\",\"목표\"]}"
+            "text": "compare에 쓸 수 없는 분석 키: extra. 쓸 수 있는 키: type, columns, filter, period, function, sort, rank_by, limit. 나머지는 그대로 두고 그 키만 빼서 다시 부르세요. analysis: {\"type\":\"compare\",\"columns\":[\"month\",\"value\",\"other\"]}"
           }
         ],
         "structuredContent": {
@@ -17067,7 +17067,7 @@
         "content": [
           {
             "type": "text",
-            "text": "summary에 쓸 수 없는 분석 키: sort. 쓸 수 있는 키: type, columns, filter, function, by."
+            "text": "summary에 쓸 수 없는 분석 키: sort. 쓸 수 있는 키: type, columns, filter, function, by. 나머지는 그대로 두고 그 키만 빼서 다시 부르세요. analysis: {\"type\":\"summary\",\"columns\":[\"value\",\"other\"]}"
           }
         ],
         "structuredContent": {

@@ -108,6 +108,14 @@ test('histogram includes endpoints and excludes invalid values', async () => {
     assert.deepEqual(d.bins, [{ lower: 0, upper: 2, count: 2 }, { lower: 2, upper: 4, count: 3 }]);
     assert.equal(d.excludedRows, 1);
 });
+test('an analysis with an unknown key is refused with the same analysis without that key', async () => {
+    const analysis = { type: 'compare', columns: ['A', 'B'], sort_by: 'difference', period: { column: 'y', base: '2025', target: '2026' }, top: 1 };
+    const res = await provider('y,A,B\n2025,100,10\n2026,110,40').callTool('eda_analyze', { path: 'data.csv', analysis });
+    assert.equal(res.isError, true);
+    const { sort_by, top, ...rest } = analysis;
+    assert.match(res.content[0].text, /compare에 쓸 수 없는 분석 키: sort_by, top\. 쓸 수 있는 키: .*rank_by.*limit/);
+    assert.ok(res.content[0].text.includes(`analysis: ${JSON.stringify(rest)}`), res.content[0].text);
+});
 test('a comparison of two periods says what each largest value is the largest of', async () => {
     const lines = async (csv, columns = ['A', 'B']) => (await provider(csv).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'compare', columns, period: { column: 'y', base: '2025', target: '2026' } } })).structuredContent.factLines;
     // A has the largest total and B the largest change.
