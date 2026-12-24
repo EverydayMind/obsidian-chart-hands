@@ -7,7 +7,7 @@ import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKind
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartDisplay, chartFacts, factLines, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
-import { unitCheckLines } from './unit-check.js';
+import { contradictingUnitLabels, unitCheckLines, unitQuestion } from './unit-check.js';
 import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
@@ -1854,7 +1854,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 structuredContent: { topic, topics: GUIDE_TOPIC_NAMES, ...(dataview ? { dataview: dataview.status } : {}) }
             });
         },
-        build_chart: args => buildChart(args),
+        build_chart: (args, ctx) => buildChart(args, undefined, ctx ?? {}),
         check_chart: (args) => __awaiter(void 0, void 0, void 0, function* () {
             const validator = yield chartValidator();
             const chart = analyzeChart(stripPlotlyFence(args.source), locale, validator);
@@ -2041,7 +2041,18 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             return { content, structuredContent: result, _meta: { 'dev.agentinterop/resource': { path } } };
         }
     };
-    async function buildChart({ title_from: titleFrom, ...args }, snapshot) {
+    // The unit questions of the last half hour. The same labels again mean that they are meant.
+    const unitQuestions = new Map();
+    const firstUnitQuestion = key => {
+        const at = now().getTime();
+        for (const [asked, time] of unitQuestions) if (at - time > 30 * 60 * 1000) unitQuestions.delete(asked);
+        if (unitQuestions.has(key)) return false;
+        unitQuestions.set(key, at);
+        if (unitQuestions.size > 50) unitQuestions.delete(unitQuestions.keys().next().value);
+        return true;
+    };
+    // ctx is given when an agent calls; only an agent is asked back.
+    async function buildChart({ title_from: titleFrom, ...args }, snapshot, ctx) {
         if (Object.hasOwn(args, 'from_chart')) return editExistingChart({ ...args, ...(titleFrom === undefined ? {} : { title_from: titleFrom }) });
         if (Object.hasOwn(args, 'join')) {
             throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'build_chart에는 join을 source.join에 주세요.' : 'Provide join in source.join for build_chart.', true);
@@ -2101,6 +2112,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         let resolvedBasename;
         let rankNote;
         let unitLines = [];
+        let askUnit = () => {};
         let periodLines = [];
         let limitArg = 'labels·series';
         const validationArgs = args.source && Array.isArray(args.series)
@@ -2132,6 +2144,14 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             recipe = rebuildComment(callerArgs, Boolean(args.analysisResult?.basePeriods));
             unitLines = unitCheckLines(dataset, callerArgs, args, locale);
+            const unitLabels = ctx ? contradictingUnitLabels(dataset, callerArgs, args) : [];
+            if (unitLabels.length) askUnit = () => {
+                const key = [ctx.caller?.conversationId, path, callerArgs.series.map(entry => entry?.column), unitLabels.map(({ arg, label }) => [arg, label])];
+                if (!firstUnitQuestion(JSON.stringify(key))) return;
+                const toolError = new AgentToolError('INVALID_ARGUMENT', unitQuestion(unitLabels, callerArgs, locale), true);
+                toolError.resourceMeta = resource;
+                throw toolError;
+            };
             periodLines = unequalPeriodLines(args.analysisResult, locale);
             normalizedArgs = args.normalizedArgs;
             changes.push(...(args.argumentChanges ?? []));
@@ -2185,6 +2205,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         catch (error) {
             throw new AgentToolError('INVALID_ARGUMENT', error.message, true);
         }
+        askUnit();
         const facts = chartFacts(args, factsMeta);
         const draft = titleDraft(facts, locale);
         const lines = factLines(facts, locale);
@@ -2358,7 +2379,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 if (!Object.prototype.hasOwnProperty.call(handlers, name)) {
                     throw new AgentToolError('UNKNOWN_TOOL', `Unknown tool: ${name}`);
                 }
-                const result = yield handlers[name](args || {});
+                const result = yield handlers[name](args || {}, ctx);
                 if (ctx && ctx.signal && ctx.signal.aborted) {
                     throw new AgentToolError('CANCELLED', 'The call was cancelled.');
                 }

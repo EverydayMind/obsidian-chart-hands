@@ -8,14 +8,15 @@ const require = createRequire(import.meta.url);
 const { chartBlock } = require('./helpers/chart-block');
 const { assertPlain } = require('./helpers/plain-result');
 const { loadHarness } = require('./helpers/locale-harness');
+const unitMeant = require('./helpers/unit-meant');
 const code = require('./helpers/build-plugin')();
-const provider = (files, locale = 'ko') => loadHarness(code, locale).exports.createAgentProvider({
+const provider = (files, locale = 'ko') => unitMeant(loadHarness(code, locale).exports.createAgentProvider({
     manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' },
     app: { vault: {
         getAbstractFileByPath: path => Object.hasOwn(files, path) ? { path, extension: 'csv' } : null,
         cachedRead: async file => files[file.path]
     } }
-}, locale, { now: () => new Date(2026, 11, 23) });
+}, locale, { now: () => new Date(2026, 11, 23) }));
 const plain = value => JSON.parse(JSON.stringify(value));
 const ok = result => {
     assert.equal(result.isError, undefined, result.content[0].text);

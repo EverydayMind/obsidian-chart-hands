@@ -4,15 +4,16 @@ import buildPlugin from './helpers/build-plugin.js';
 import { chartBlock } from './helpers/chart-block.js';
 import { loadHarness } from './helpers/locale-harness.js';
 import { assertPlain } from './helpers/plain-result.js';
+import unitMeant from './helpers/unit-meant.js';
 
 const code = buildPlugin();
-const provider = (files, locale = 'ko') => loadHarness(code, locale).exports.createAgentProvider({
+const provider = (files, locale = 'ko') => unitMeant(loadHarness(code, locale).exports.createAgentProvider({
     manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' },
     app: { vault: {
         getAbstractFileByPath: path => Object.hasOwn(files, path) ? { path, extension: path.split('.').at(-1) } : null,
         cachedRead: async file => files[file.path]
     } }
-}, locale, { now: () => new Date(2026, 11, 23) });
+}, locale, { now: () => new Date(2026, 11, 23) }));
 const build = async (files, args, locale) => {
     const result = await provider(files, locale).callTool('build_chart', args);
     assert.equal(result.isError, undefined, result.content[0].text);

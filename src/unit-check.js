@@ -111,7 +111,8 @@ function parseMoneyUnit(text) {
         factor,
         currency: cur1 || cur2,
         hangul: HANGUL.test(trimmed),
-        scale
+        scale,
+        counted: Boolean(numText)
     };
 }
 
@@ -144,40 +145,47 @@ export function columnMoneyUnit(name) {
     return null;
 }
 
+function moneyDetail(candidate, labelled = false) {
+    const text = candidate.trim();
+    const parsed = parseMoneyUnit(text);
+    return parsed ? { ...parsed, text, labelled } : null;
+}
+
+function bracketMoneyDetail(text) {
+    const brackets = [...text.matchAll(ALL_BRACKETS_RE)];
+    for (let i = brackets.length - 1; i >= 0; i--) {
+        const inner = bracketContent(brackets[i]);
+        const prefixed = UNIT_PREFIX_RE.exec(inner);
+        const found = prefixed ? moneyDetail(prefixed[1], true) : moneyDetail(inner);
+        if (found) return found;
+    }
+    return null;
+}
+
+function labelledMoneyDetail(text) {
+    const after = UNIT_AFTER_RE.exec(text);
+    return after && moneyDetail(after[1], true);
+}
+
 function titleMoneyDetail(title) {
     if (typeof title !== 'string') return null;
     const trimmed = title.trim();
     if (!trimmed) return null;
-    const tryText = (candidate) => {
-        const s = candidate.trim();
-        if (!s) return null;
-        const parsed = parseMoneyUnit(s);
-        return parsed ? { ...parsed, text: s } : null;
-    };
-    const brackets = [...trimmed.matchAll(ALL_BRACKETS_RE)];
-    for (let i = brackets.length - 1; i >= 0; i--) {
-        const inner = bracketContent(brackets[i]);
-        const found = tryText(inner);
-        if (found) return found;
-        const prefixed = UNIT_PREFIX_RE.exec(inner);
-        if (prefixed) {
-            const innerFound = tryText(prefixed[1]);
-            if (innerFound) return innerFound;
-        }
-    }
+    const bracket = bracketMoneyDetail(trimmed);
+    if (bracket) return bracket;
     const comma = [...trimmed.matchAll(/(?<!\d),|,(?!\d{3}(?!\d))|，/g)].at(-1)?.index ?? -1;
     if (comma >= 0) {
-        const found = tryText(trimmed.slice(comma + 1));
+        const found = moneyDetail(trimmed.slice(comma + 1));
         if (found) return found;
     }
-    const whole = tryText(trimmed);
-    if (whole) return whole;
-    const after = UNIT_AFTER_RE.exec(trimmed);
-    if (after) {
-        const found = tryText(after[1]);
-        if (found) return found;
-    }
-    return null;
+    return moneyDetail(trimmed) ?? labelledMoneyDetail(trimmed);
+}
+
+// In a title, a caption or a name, a number makes an amount and a bare currency only names the currency.
+function textMoneyDetail(text) {
+    if (typeof text !== 'string') return null;
+    const detail = bracketMoneyDetail(text) ?? labelledMoneyDetail(text);
+    return detail && (detail.labelled || !detail.counted && detail.scale !== 1) ? detail : null;
 }
 
 export function titleMoneyUnit(title) {
@@ -391,61 +399,45 @@ function hasOnlyForeignTexts(callerArgs) {
     return texts.length > 0 && !texts.some(text => HANGUL.test(text));
 }
 
+const axisTitleArg = (type, secondary) => NO_AXIS_TYPES.has(type) ? undefined
+    : secondary ? 'y2_title' : (type === 'barh' || type === 'funnel') ? 'x_title' : 'y_title';
+
 function resolveAxisUnit(callerArgs, secondary) {
-    const type = callerArgs.type;
-    if (!NO_AXIS_TYPES.has(type)) {
-        const axisArg = secondary ? 'y2_title' : (type === 'barh' || type === 'funnel') ? 'x_title' : 'y_title';
-        const fromAxis = titleMoneyDetail(callerArgs[axisArg]);
-        if (fromAxis) return { argName: axisArg, detail: fromAxis };
-    }
+    const axisArg = axisTitleArg(callerArgs.type, secondary);
+    const fromAxis = axisArg && titleMoneyDetail(callerArgs[axisArg]);
+    if (fromAxis) return { argName: axisArg, detail: fromAxis };
     const fromUnit = titleMoneyDetail(callerArgs.unit);
     if (fromUnit) return { argName: 'unit', detail: fromUnit };
     return null;
 }
 
+// One item per series of the call. colInfo is null when the unit of its values is not known;
+// notMoney tells the ones that surely hold something else, such as a rate.
 function seriesItems(dataset, callerArgs, resolvedArgs) {
     const analysis = resolvedArgs.analysisResult;
     const callerSeries = Array.isArray(callerArgs.series) ? callerArgs.series : [];
     const resolvedSeries = Array.isArray(resolvedArgs.series) ? resolvedArgs.series : [];
+    const item = (entry, values, seriesCol, colInfo, notMoney) => {
+        const example = lastFiniteValue(values);
+        return { seriesCol, colInfo: example === null ? null : colInfo, secondary: Boolean(entry?.secondary), example, notMoney };
+    };
+    const columnItem = (entry, values, col, cellUnit) => {
+        const colInfo = typeof col === 'string' ? resolveColumnMoneyUnit(col, dataset, cellUnit) : null;
+        const notMoney = !colInfo && typeof col === 'string' && Boolean(cellUnit || hasOtherUnitSuffix(columnOrigin(dataset, col).column));
+        return item(entry, values, col, colInfo, notMoney);
+    };
     if (!analysis) {
-        return callerSeries.map((entry, i) => {
-            const col = entry?.column;
-            if (typeof col !== 'string') return null;
-            const cellUnit = resolvedArgs.sourceUnits?.[col] || '';
-            const colInfo = resolveColumnMoneyUnit(col, dataset, cellUnit);
-            const example = lastFiniteValue([resolvedSeries[i]]);
-            return colInfo && example !== null
-                ? { seriesCol: col, colInfo, secondary: Boolean(entry.secondary), example }
-                : null;
-        }).filter(Boolean);
+        return callerSeries.map((entry, i) => columnItem(entry, [resolvedSeries[i]], entry?.column, resolvedArgs.sourceUnits?.[entry?.column] || ''));
     }
-    if (analysis.type === 'summary') return [];
+    if (analysis.type === 'summary' || analysis.function === 'count') return [];
     if (analysis.type === 'pivot') {
-        if (analysis.function === 'count') return [];
         const entry = callerSeries[0];
-        if (!entry || entry.column !== 'value') return [];
-        const col = analysis.columns[2];
-        if (typeof col !== 'string') return [];
-        const cellUnit = analysis.unit || '';
-        const colInfo = resolveColumnMoneyUnit(col, dataset, cellUnit);
-        const example = lastFiniteValue(resolvedSeries);
-        return colInfo && example !== null
-            ? [{ seriesCol: col, colInfo, secondary: Boolean(entry.secondary), example }]
-            : [];
+        return entry?.column === 'value' ? [columnItem(entry, resolvedSeries, analysis.columns[2], analysis.unit || '')] : [];
     }
     if (analysis.type === 'aggregate') {
-        if (analysis.function === 'count') return [];
-        const col = analysis.columns[1];
-        if (typeof col !== 'string') return [];
-        return callerSeries.map((entry, i) => {
-            if (entry?.column !== 'value') return null;
-            const cellUnit = resolvedArgs.sourceUnits?.value || analysis.unit || '';
-            const colInfo = resolveColumnMoneyUnit(col, dataset, cellUnit);
-            const example = lastFiniteValue([resolvedSeries[i]]);
-            return colInfo && example !== null
-                ? { seriesCol: col, colInfo, secondary: Boolean(entry.secondary), example }
-                : null;
-        }).filter(Boolean);
+        return callerSeries.map((entry, i) => entry?.column === 'value'
+            ? columnItem(entry, [resolvedSeries[i]], analysis.columns[1], resolvedArgs.sourceUnits?.value || analysis.unit || '')
+            : item(entry, [resolvedSeries[i]], entry?.column, null, true));
     }
     if (analysis.type === 'compare') {
         const periodCol = analysis.period?.column;
@@ -456,29 +448,93 @@ function seriesItems(dataset, callerArgs, resolvedArgs) {
             valueCols.length !== 2 || (analysis.groups?.length > 0 && analysis.groups.every(g => valueCols.includes(g.group)))
         );
         return callerSeries.map((entry, i) => {
-            const field = entry?.column;
-            if (!COMPARE_UNIT_FIELDS.has(field)) return null;
+            const field = entry?.column, values = [resolvedSeries[i]];
+            if (!COMPARE_UNIT_FIELDS.has(field)) return item(entry, values, field, null, true);
             const cellUnit = resolvedArgs.sourceUnits?.[field] || analysis.unit || '';
-            let colInfo;
-            let seriesCol;
-            if (isWide) {
-                seriesCol = valueCols[0];
-                colInfo = resolveWideCompareMoneyUnit(valueCols, dataset, cellUnit);
-            }
-            else {
-                seriesCol = field === 'reference' ? analysis.columns[2] : analysis.columns[1];
-                if (typeof seriesCol !== 'string') return null;
-                // Both columns must have the same unit, so either one can state it.
-                colInfo = resolveColumnMoneyUnit(seriesCol, dataset, cellUnit)
-                    ?? (analysis.mode === 'reference' ? resolveWideCompareMoneyUnit(analysis.columns.slice(1), dataset, cellUnit) : null);
-            }
-            const example = lastFiniteValue([resolvedSeries[i]]);
-            return colInfo && example !== null
-                ? { seriesCol, colInfo, secondary: Boolean(entry.secondary), example }
-                : null;
-        }).filter(Boolean);
+            if (isWide) return item(entry, values, valueCols[0], resolveWideCompareMoneyUnit(valueCols, dataset, cellUnit), false);
+            const seriesCol = field === 'reference' ? analysis.columns[2] : analysis.columns[1];
+            const own = columnItem(entry, values, seriesCol, cellUnit);
+            // Both columns must have the same unit, so either one can state it.
+            return own.colInfo || own.example === null || analysis.mode !== 'reference' ? own
+                : { ...own, colInfo: resolveWideCompareMoneyUnit(analysis.columns.slice(1), dataset, cellUnit) };
+        });
     }
     return [];
+}
+
+const contradicts = (detail, { colInfo }) => detail.currency === colInfo.unit.currency && !sameFactor(detail.factor, colInfo.unit.factor);
+
+// The first item when the unit of every item is known and the same.
+function commonUnit(items) {
+    const [first] = items;
+    return first?.colInfo && items.every(({ colInfo }) => colInfo && colInfo.unit.currency === first.colInfo.unit.currency
+        && sameFactor(colInfo.unit.factor, first.colInfo.unit.factor)) ? first : null;
+}
+
+/** The texts of a chart call that surely name another money unit than the data they stand for. */
+export function contradictingUnitLabels(dataset, callerArgs, resolvedArgs) {
+    if (!dataset || !callerArgs || !resolvedArgs || EXCLUDED_TYPES.has(callerArgs.type)) return [];
+    const items = seriesItems(dataset, callerArgs, resolvedArgs), found = [];
+    const add = (arg, label, detail, item) => {
+        if (detail && item && contradicts(detail, item)) found.push({ arg, label, detail, item });
+    };
+    const axes = [false, true].map(secondary => items.filter(item => item.secondary === secondary));
+    axes.forEach((axisItems, i) => {
+        const arg = axisTitleArg(callerArgs.type, i === 1);
+        if (arg) add(arg, callerArgs[arg], titleMoneyDetail(callerArgs[arg]), commonUnit(axisItems));
+    });
+    const whole = commonUnit(axes.filter(axisItems => !axisItems.every(item => item.notMoney)).flat());
+    add('unit', callerArgs.unit, titleMoneyDetail(callerArgs.unit), whole);
+    for (const arg of ['title', 'caption']) add(arg, callerArgs[arg], textMoneyDetail(callerArgs[arg]), whole);
+    items.forEach((item, i) => {
+        const name = callerArgs.series[i]?.name;
+        if (item.colInfo) add(`series[${i}].name`, name, textMoneyDetail(name), item);
+    });
+    return found;
+}
+
+function correctedLabel({ label, detail, item }) {
+    const unit = detail.hangul ? koreanUnitName(item.colInfo.unit) : englishUnitName(item.colInfo.unit);
+    const at = label.lastIndexOf(detail.text);
+    return { unit, text: label.slice(0, at) + unit + label.slice(at + detail.text.length) };
+}
+
+function unitCorrections(labels, callerArgs) {
+    const fixes = new Map(labels.map(label => [label.arg, correctedLabel(label)]));
+    const unit = fixes.get('unit');
+    // Behind a value, a unit with a number of its own reads as another amount.
+    const drop = Boolean(unit && (/\d/.test(unit.text) || unit.text.length > 12));
+    if (drop) {
+        fixes.delete('unit');
+        const { item } = labels.find(({ arg }) => arg === 'unit');
+        const arg = axisTitleArg(callerArgs.type, item.secondary) ?? 'title', text = callerArgs[arg];
+        if (!fixes.has(arg) && !titleMoneyDetail(text)) fixes.set(arg, { text: text ? `${text} (${unit.unit})` : unit.unit });
+    }
+    return { fixes: [...fixes].map(([arg, { text }]) => `${arg}: ${JSON.stringify(text)}`), drop };
+}
+
+/** Asks for the unit before a chart is built whose labels contradict its data. */
+export function unitQuestion(labels, callerArgs, locale) {
+    const { detail, item: { seriesCol, colInfo, example } } = labels[0];
+    const texts = new Map();
+    for (const label of labels) texts.set(label.detail.text, [...(texts.get(label.detail.text) ?? []), label.arg]);
+    const { fixes, drop } = unitCorrections(labels, callerArgs);
+    const value = formatSignificant(example, Math.max(4, significantDigits(example)));
+    const korean = koreanUnitName(colInfo.unit);
+    const amount = detail.hangul && !/^\d/.test(korean) ? `${value}${korean}`
+        : formatFreeAmount(example * colInfo.unit.factor, colInfo.unit.currency, Math.max(4, significantDigits(example)));
+    if (locale === 'ko') {
+        const written = [...texts].map(([text, args]) => `${args.join('·')}의 "${text}"`).join(', ');
+        const origin = colInfo.fromOther ? `${seriesCol} 열에는 단위가 없어 같은 표의 ${colInfo.column} 열을 따름` : `${colInfo.column} 열`;
+        return `단위 표기가 자료와 달라 아직 차트를 만들지 않았습니다. ${written} ↔ 자료의 단위는 ${korean}(${origin})입니다. ${value} = ${amount}입니다. `
+            + `고치려면 나머지 인자는 그대로 두고 이렇게 바꿔 다시 부르세요. ${[...fixes, ...(drop ? ['unit: 빼기'] : [])].join(', ')}. 글에도 ${amount}처럼 쓰세요. `
+            + '지금 표기가 맞으면 같은 호출을 그대로 다시 보내세요. 그러면 만듭니다.';
+    }
+    const written = [...texts].map(([text, args]) => `"${text}" in ${args.join(', ')}`).join('; ');
+    const origin = colInfo.fromOther ? `${seriesCol} names no unit, so this follows ${colInfo.column} in the same table` : `column ${colInfo.column}`;
+    return `The chart is not built yet, because a unit label contradicts the data: ${written} ↔ the data is in ${englishUnitName(colInfo.unit)} (${origin}). ${value} = ${amount}. `
+        + `To correct it, keep the other arguments and call again with ${[...fixes, ...(drop ? ['unit removed'] : [])].join(', ')}. Write amounts like ${amount} in your text too. `
+        + 'If the label is right as it is, send the same call again unchanged, and the chart is built.';
 }
 
 function mismatchLine(item, axis, isTable, locale) {
@@ -526,8 +582,9 @@ function conversionLine(item, locale) {
 
 export function unitCheckLines(dataset, callerArgs, resolvedArgs, locale = 'ko') {
     if (!dataset || !callerArgs || !resolvedArgs || EXCLUDED_TYPES.has(callerArgs.type)) return [];
-    const items = seriesItems(dataset, callerArgs, resolvedArgs);
+    const items = seriesItems(dataset, callerArgs, resolvedArgs).filter(item => item.colInfo);
     if (!items.length) return [];
+    const labels = contradictingUnitLabels(dataset, callerArgs, resolvedArgs).filter(({ arg }) => /^(?:title|caption|series)/.test(arg));
     const foreignTexts = hasOnlyForeignTexts(callerArgs);
     const isTable = Boolean(dataset.table);
     const seen = new Set();
@@ -543,10 +600,17 @@ export function unitCheckLines(dataset, callerArgs, resolvedArgs, locale = 'ko')
             seen.add(pairKey);
             lines.push(mismatchLine(item, axis, isTable, locale));
         }
-        else if (foreignTexts && colInfo.unit.hangul) {
+        else if (foreignTexts && colInfo.unit.hangul && !labels.length) {
             seen.add(pairKey);
             lines.push(conversionLine(item, locale));
         }
+    }
+    for (const { arg, detail, item } of labels) {
+        const { currency, factor } = item.colInfo.unit;
+        const pairKey = `${currency}:${factor}|${detail.currency}:${detail.factor}`;
+        if (lines.length >= 2 || seen.has(pairKey)) continue;
+        seen.add(pairKey);
+        lines.push(mismatchLine(item, { argName: arg, detail }, isTable, locale));
     }
     return lines;
 }

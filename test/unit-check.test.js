@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const buildPlugin = require('./helpers/build-plugin');
+const unitMeant = require('./helpers/unit-meant');
 const { loadHarness } = require('./helpers/locale-harness');
 
 const HANGUL = /[가-힣ᄀ-ᇿ㄰-㆏ꥠ-꥿ힰ-퟿]/u;
@@ -18,7 +19,7 @@ function createProvider(files, locale = 'ko') {
             }
         }
     };
-    return h.exports.createAgentProvider(plugin, locale, { now: () => new Date(2026, 3, 1) });
+    return unitMeant(h.exports.createAgentProvider(plugin, locale, { now: () => new Date(2026, 3, 1) }));
 }
 
 test('readMoneyUnit reads every currency, scale, coefficient and order, and rejects leftovers', async () => {

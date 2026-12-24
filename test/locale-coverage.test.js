@@ -252,11 +252,13 @@ test('every authored Korean source literal is exercised by the Korean output fix
     // Money units of column names against the axis title: every scale word, and a unit taken from another column.
     for (const scale of ['', '천', '만', '십만', '백만', '천만', '억', '십억', '백억', '천억', '조']) {
         files['unit.csv'] = `월,매출_${scale}원,제품\n2026-01,1,2\n2026-02,3,4`;
-        await call('build_chart', { type: 'bar', y_title: 'Revenue (KRW 5)', source: { path: 'unit.csv', labels: '월' }, series: [{ column: `매출_${scale}원` }] });
+        const args = { type: 'bar', y_title: 'Revenue (KRW 5)', source: { path: 'unit.csv', labels: '월' }, series: [{ column: `매출_${scale}원` }] };
+        for (let i = 0; i < 2; i++) await call('build_chart', args);
     }
     files['unit.csv'] = '월,수출_억달러,제품\n2026-01,1,2\n2026-02,3,4';
     for (const column of ['수출_억달러', '제품']) {
         await call('build_chart', { type: 'bar', source: { path: 'unit.csv', labels: '월' }, series: [{ column, name: 'Exports' }] });
+        await call('build_chart', { type: 'bar', unit: 'US$ billion', source: { path: 'unit.csv', labels: '월' }, series: [{ column }] });
     }
     // Chart blocks as images: every refusal of the source, and a drawing that fails.
     const { createBlockImageApi } = await import('../src/block-image.js');
