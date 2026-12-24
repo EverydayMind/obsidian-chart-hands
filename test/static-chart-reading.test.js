@@ -96,7 +96,7 @@ test('read_charts lists mixed plotly, static, dataviewjs and unclosed static blo
 
     const lines = text(res).split('\n');
     assert.equal(lines[0], 'Note reports/mixed.md · 3 chart(s): 1 plotly, 2 chart-hands-static · showing 1-3 · 1 dataviewjs chart block(s), not checked');
-    assert.match(lines[1], /^When asked to add a chart, .* give from_chart:\{"path":"reports\/mixed\.md","chart":number\} and/);
+    assert.match(lines[1], /^When asked to add a chart, .* call build_chart without source, with from_chart:\{"path":"reports\/mixed\.md","chart":number\} and/);
     assert.match(lines[2], /^Chart 1 · lines 3-5 · traces: 1\(bar 2 points\) · title "Plotly title" · no problems/);
     assert.equal(lines[3], 'Chart 2 · lines 7-9 · chart-hands-static · traces: 1(bar "Cost & $" 2 points) · title "R&D < $100 & > 50" · source "Internal ledger 2026" · no problems');
     assert.equal(lines[4], 'Chart 3 · lines 20-21 · chart-hands-static · no closing fence · traces: 1(scatter 2 points) · no problems');

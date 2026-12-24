@@ -4391,7 +4391,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Note note.md · 1 plotly chart(s) · showing 1-1\n새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 from_chart:{\"path\":\"note.md\",\"chart\":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.\nChart 1 · lines 1-3 · traces: 1(scatter 2 points) · no problems · 2 advice"
+            "text": "Note note.md · 1 plotly chart(s) · showing 1-1\n새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 source 없이 build_chart에 from_chart:{\"path\":\"note.md\",\"chart\":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.\nChart 1 · lines 1-3 · traces: 1(scatter 2 points) · no problems · 2 advice"
           }
         ],
         "structuredContent": {
@@ -18126,7 +18126,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Note existing.md · 7 plotly chart(s) · showing 1-7\n새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 from_chart:{\"path\":\"existing.md\",\"chart\":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.\nChart 1 · lines 1-4 · traces: 1(bar 2 points) · no problems · 3 advice\nChart 2 · lines 6-9 · traces: 1(bar 2 points) · no problems · 3 advice\nChart 3 · lines 11-13 · traces: 1(bar 2 points) · no problems · 2 advice\nChart 4 · lines 15-17 · traces: 13(bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points) · no problems · 3 advice\nChart 5 · lines 19-21 · traces: 1(pie 1 points) · no problems · 1 advice\nChart 6 · lines 23-28 · traces: 0 · 1 problem(s)\n  - Cannot parse as YAML/JSON: Unexpected token 'd', \"data: [ st\"... is not valid JSON\n  - 2줄: 최상위 키는 data, layout, config, fit만 쓸 수 있습니다.\n  - 3줄: 색상값을 따옴표로 감싸세요.\n  - 4줄: 들여쓰기에 탭 대신 공백을 쓰세요.\nChart 7 · lines 30-31 · no closing fence · traces: 1(bar 2 points) · no problems · 3 advice"
+            "text": "Note existing.md · 7 plotly chart(s) · showing 1-7\n새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 source 없이 build_chart에 from_chart:{\"path\":\"existing.md\",\"chart\":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.\nChart 1 · lines 1-4 · traces: 1(bar 2 points) · no problems · 3 advice\nChart 2 · lines 6-9 · traces: 1(bar 2 points) · no problems · 3 advice\nChart 3 · lines 11-13 · traces: 1(bar 2 points) · no problems · 2 advice\nChart 4 · lines 15-17 · traces: 13(bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points, bar 2 points) · no problems · 3 advice\nChart 5 · lines 19-21 · traces: 1(pie 1 points) · no problems · 1 advice\nChart 6 · lines 23-28 · traces: 0 · 1 problem(s)\n  - Cannot parse as YAML/JSON: Unexpected token 'd', \"data: [ st\"... is not valid JSON\n  - 2줄: 최상위 키는 data, layout, config, fit만 쓸 수 있습니다.\n  - 3줄: 색상값을 따옴표로 감싸세요.\n  - 4줄: 들여쓰기에 탭 대신 공백을 쓰세요.\nChart 7 · lines 30-31 · no closing fence · traces: 1(bar 2 points) · no problems · 3 advice"
           }
         ],
         "structuredContent": {
@@ -18377,7 +18377,7 @@
         "content": [
           {
             "type": "text",
-            "text": "원자료 열과 같은 값을 그린 차트에만 뜻이 있습니다.\n1계열 · 비교 2점 · 다른 값 1개: 2025-02 차트 5, 자료 4 · 차트에만 0개 · 자료에만 0개\nNote existing.md · 7 plotly chart(s) · showing 1-1\n새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 from_chart:{\"path\":\"existing.md\",\"chart\":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.\nChart 1 · lines 1-4 · traces: 1(bar 2 points) · no problems · 3 advice"
+            "text": "원자료 열과 같은 값을 그린 차트에만 뜻이 있습니다.\n1계열 · 비교 2점 · 다른 값 1개: 2025-02 차트 5, 자료 4 · 차트에만 0개 · 자료에만 0개\nNote existing.md · 7 plotly chart(s) · showing 1-1\n새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 source 없이 build_chart에 from_chart:{\"path\":\"existing.md\",\"chart\":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.\nChart 1 · lines 1-4 · traces: 1(bar 2 points) · no problems · 3 advice"
           }
         ],
         "structuredContent": {
@@ -18636,7 +18636,7 @@
         "content": [
           {
             "type": "text",
-            "text": "원자료 열과 같은 값을 그린 차트에만 뜻이 있습니다.\n1계열 · 비교 2점 · 다른 값 1개: 2025-02 차트 5, 자료 4 · 차트에만 0개 · 자료에만 0개\nNote existing.md · 7 plotly chart(s) · showing 1-1\n새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 from_chart:{\"path\":\"existing.md\",\"chart\":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.\nChart 1 · lines 1-4 · traces: 1(bar 2 points) · no problems · 3 advice"
+            "text": "원자료 열과 같은 값을 그린 차트에만 뜻이 있습니다.\n1계열 · 비교 2점 · 다른 값 1개: 2025-02 차트 5, 자료 4 · 차트에만 0개 · 자료에만 0개\nNote existing.md · 7 plotly chart(s) · showing 1-1\n새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 source 없이 build_chart에 from_chart:{\"path\":\"existing.md\",\"chart\":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.\nChart 1 · lines 1-4 · traces: 1(bar 2 points) · no problems · 3 advice"
           }
         ],
         "structuredContent": {
@@ -18729,7 +18729,7 @@
         "content": [
           {
             "type": "text",
-            "text": "원자료 열과 같은 값을 그린 차트에만 뜻이 있습니다.\n1계열 · 비교 0점 · 다른 값 0개 · 차트에만 1개 · 자료에만 2개\nNote existing.md · 7 plotly chart(s) · showing 5-5\n새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 from_chart:{\"path\":\"existing.md\",\"chart\":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.\nChart 5 · lines 19-21 · traces: 1(pie 1 points) · no problems · 1 advice"
+            "text": "원자료 열과 같은 값을 그린 차트에만 뜻이 있습니다.\n1계열 · 비교 0점 · 다른 값 0개 · 차트에만 1개 · 자료에만 2개\nNote existing.md · 7 plotly chart(s) · showing 5-5\n새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 source 없이 build_chart에 from_chart:{\"path\":\"existing.md\",\"chart\":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.\nChart 5 · lines 19-21 · traces: 1(pie 1 points) · no problems · 1 advice"
           }
         ],
         "structuredContent": {

@@ -347,6 +347,7 @@ test('every authored Korean source literal is exercised by the Korean output fix
     await call('build_chart', { type: 'line', source: { path: 'read-long.csv', labels: '월' }, series: [{ column: '값' }] });
     await call('build_chart', { type: 'line', source: { path: 'read.csv', sort: { column: '월' }, analysis: { type: 'pivot', columns: ['월', '품목', '값'] } }, series: [{ column: 'value' }] });
     await call('build_chart', { type: 'line', source: { path: 'read.csv', limit: 2, analysis: { type: 'pivot', columns: ['월', '품목', '값'] } }, series: [{ column: 'value' }] });
+    await call('build_chart', { type: 'line', source: { path: 'read.csv', analysis: { type: 'pivot', columns: ['월', '품목', '값'] } }, series: ['가품', '나품'].map(name => ({ column: 'value', name })) });
     for (const filter of [listed('가품|없음'), [...listed('가품'), { column: '값', op: 'gt', value: '2' }]]) await call('build_chart', { type: 'line', source: { ...byMonth, filter }, series: [{ column: '값' }] });
     for (const source of [byMonth, { path: 'read.csv' }]) await call('build_chart', { type: 'line', source: { ...source, filter: [{ column: '품목', op: 'eq', value: '가품' }] }, series: [{ column: '값', name: '처음' }, { column: '값', name: '다음' }] });
     files['branches.csv'] = `지점,값\n${Array.from({ length: 12 }, (_, i) => `지점${i},${i}`).join('\n')}`;

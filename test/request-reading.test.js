@@ -101,3 +101,19 @@ test('a request that could mean two things is refused with what is wrong with it
     const latest = await build({ source: { path: 'stock.csv', labels: '주차', sort: { column: '주차', order: 'desc' }, filter: ['구리', '니켈'].map(value => ({ column: '품목', op: 'eq', value })) }, series: [{ column: '재고일수' }] });
     assert.match(latest.text, /범주 이름이 겹칩니다/);
 });
+
+test('the items named in series are picked from a pivot and from a condition that holds only one of them', async () => {
+    const analysis = { type: 'pivot', columns: ['주차', '품목', '재고일수'], function: 'mean' }, series = column => ['구리', '니켈'].map(name => ({ column, name }));
+    const want = [['구리', [41, 39, 38]], ['니켈', [50, 49, 48]]];
+    const read = await provider()({ type: 'line', target: { value: 40, series: 0 }, source: { path: 'stock.csv', labels: '주차', analysis }, series: series('value') });
+    assert.deepEqual(drawn(read), want);
+    assert.match(read.text, /계열 이름\(구리, 니켈\)이 품목 열의 항목이라 그 항목만 골랐습니다/);
+    const english = await provider('en')({ type: 'line', source: { path: 'stock.csv', analysis: { ...analysis, filter: contains('구리') } }, series: series('value') });
+    assert.deepEqual(drawn(english), want);
+    assert.match(english.text, /the series names 구리, 니켈 are items of 품목, so only those items are drawn/);
+    assert.deepEqual(drawn(await provider()({ type: 'line', source: { path: 'stock.csv', labels: '주차', filter: contains('구리') }, series: series('재고일수') })), want);
+    // A name that is no item, and another item picked by the filter, leave the question open.
+    for (const args of [{ source: { path: 'stock.csv', analysis }, series: [{ column: 'value', name: '구리' }, { column: 'value', name: '아연' }] },
+        { source: { path: 'stock.csv', analysis: { ...analysis, filter: [{ column: '품목', op: 'eq', value: '리튬' }] } }, series: series('value') }])
+        assert.equal((await provider()({ type: 'line', ...args })).error, true);
+});

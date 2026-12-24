@@ -1492,6 +1492,29 @@ export function missingSeries(dataset, args) {
 }
 const oneRowEach = (rows, ...indexes) => new Set(rows.map(row => JSON.stringify(indexes.map(i => row[i].trim())))).size === rows.length;
 
+const eachOf = (column, names) => names.map(value => ({ column, op: 'eq', value }));
+/** A condition that names one of these items, however it compares. */
+const picks = (item, names) => ['eq', 'contains'].includes(item.op) && names.includes(String(item.value).trim());
+
+/** Several series on a pivot's value, each named after an item of its series column, ask for those items only. */
+export function pivotItems(dataset, args, locale) {
+    const { source, series } = args, spec = source?.analysis;
+    if (!plainObject(spec) || spec.type !== 'pivot' || !Array.isArray(series) || series.length < 2
+        || !series.every(s => plainObject(s) && s.column === series[0].column && typeof s.name === 'string' && Object.keys(s).every(key => ['column', 'name'].includes(key)))) return null;
+    const names = series.map(s => s.name.trim()), column = spec.columns?.[1], split = dataset.headers.indexOf(column);
+    const rest = (spec.filter ?? []).filter(item => item.column !== column || !picks(item, names));
+    if (split < 0 || new Set(names).size !== names.length || rest.some(item => item.column === column && item.op === 'eq')) return null;
+    let rows;
+    try { rows = selectRows(dataset, rest, locale, 'source.analysis.filter'); } catch { return null; }
+    if (!names.every(name => rows.some(({ row }) => row[split].trim() === name))) return null;
+    const filter = mergeFilters(rest, eachOf(column, names));
+    if (filter.length > FILTER_LIMIT) return null;
+    const { series: _index, ...target } = args.target ?? {};
+    return { source: { ...source, analysis: { ...spec, filter } }, series: [{ column: series[0].column }], ...(args.target ? { target } : {}), change: { entry: 'series → source.analysis.filter',
+        ko: `계열 이름(${names.join(', ')})이 ${column} 열의 항목이라 그 항목만 골랐습니다: source.analysis.filter ${JSON.stringify(filter)}`,
+        en: `the series names ${names.join(', ')} are items of ${column}, so only those items are drawn: source.analysis.filter ${JSON.stringify(filter)}` } };
+}
+
 /**
  * Several series on one value column, each named after an item of one category column, ask for one series per item.
  * So does one series over a filter that lists several items, when the labels repeat for them.
@@ -1514,21 +1537,22 @@ export function itemSeries(dataset, args, locale, { stored = false } = {}) {
     const select = filter => { try { return selectRows(dataset, filter, locale, 'source.filter').map(({ row }) => row); } catch { return []; } };
     const holds = (rows, i) => names.every(name => rows.some(row => row[i].trim() === name));
     const columns = dataset.headers.map((_, i) => i).filter(i => i !== label && i !== value && (listed === undefined || dataset.headers[i] === listed));
-    let rows = select(source.filter), found = columns.filter(i => holds(rows, i)), narrowed = false;
+    let rows = select(source.filter), found = columns.filter(i => holds(rows, i)), narrowed = false, kept = source.filter;
     if (!found.length) {
         // The filter picks one item and the series name others of the same column: every line would show the picked one.
         // A chart in a note stays as it was drawn, and an item picked but not named leaves the question open.
         if (stored || (source.filter ?? []).some(item => item.op === 'eq' && !names.includes(item.value.trim()) && holds(dataset.rows, dataset.headers.indexOf(item.column)))) return null;
-        const others = i => (source.filter ?? []).filter(item => item.op !== 'eq' || item.column !== dataset.headers[i]);
+        const others = i => (source.filter ?? []).filter(item => item.column !== dataset.headers[i] || !(item.op === 'eq' || picks(item, names)));
         found = columns.filter(i => others(i).length < (source.filter?.length ?? 0) && holds(select(others(i)), i));
-        if (found.length === 1) rows = select(others(found[0]));
+        if (found.length === 1) kept = others(found[0]);
+        rows = select(kept);
         narrowed = true;
     }
     if (found.length !== 1) return null;
     const [split] = found, column = dataset.headers[split], picked = rows.filter(row => names.includes(row[split].trim()));
     // Labels that do not repeat already make a chart, and it is not ours to change.
     if (!narrowed && oneRowEach(rows, label) || !oneRowEach(picked, label, split)) return null;
-    let filter = mergeFilters((source.filter ?? []).filter(item => item.column !== column || item.op !== 'eq'), names.map(name => ({ column, op: 'eq', value: name })));
+    let filter = mergeFilters((kept ?? []).filter(item => item.column !== column || item.op !== 'eq'), eachOf(column, names));
     // Too many items for the filter: only when they are all the items there are does the pivot show the same without it.
     if (filter.length > FILTER_LIMIT) {
         if (picked.length !== rows.length) return null;

@@ -1,5 +1,5 @@
 import * as obsidian from 'obsidian';
-import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
+import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotItems, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { createChartIds } from './chart-ids.js';
@@ -1959,8 +1959,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             // Which call goes with which request: without it an edit adds a second chart, and with the edit alone an added chart overwrites one.
             const fromChart = `from_chart:{"path":${JSON.stringify(path)},"chart":${locale === 'ko' ? '번호' : 'number'}}`;
             const how = plotlyCount ? [locale === 'ko'
-                ? `새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 ${fromChart}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.`
-                : `When asked to add a chart, build a new one with source in build_chart and put it at the named place. When asked to change a plotly chart that is here, give ${fromChart} and only the title, target, caption or style to change. It also returns the lines to replace.`] : [];
+                ? `새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 source 없이 build_chart에 ${fromChart}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.`
+                : `When asked to add a chart, build a new one with source in build_chart and put it at the named place. When asked to change a plotly chart that is here, call build_chart without source, with ${fromChart} and only the title, target, caption or style to change. It also returns the lines to replace.`] : [];
             let size = how.join('').length;
             let next = from;
             let withProblems = 0;
@@ -2212,7 +2212,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             joinInfo = info;
             resource = sourceResource ?? chartResource(path, []);
             resolvedBasename = path !== normalizeAgentPath(args.source.path);
-            const items = itemSeries(dataset, args, locale, { stored: !ctx });
+            const items = itemSeries(dataset, args, locale, { stored: !ctx }) ?? pivotItems(dataset, args, locale);
             if (items) {
                 const { change, ...read } = items;
                 args = { ...args, ...read };
