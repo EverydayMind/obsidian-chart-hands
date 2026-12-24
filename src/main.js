@@ -7,6 +7,7 @@ import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKind
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartDisplay, chartFacts, factLines, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
+import { titlePeriodGap, titlePeriodQuestion } from './title-period.js';
 import { contradictingUnitLabels, unitCheckLines, unitQuestion } from './unit-check.js';
 import { adviseChart } from './chart-advice.js';
 import { SUGGEST_GOALS, suggestChart } from './suggest.js';
@@ -2046,14 +2047,14 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             return { content, structuredContent: result, _meta: { 'dev.agentinterop/resource': { path } } };
         }
     };
-    // The unit questions of the last half hour. The same labels again mean that they are meant.
-    const unitQuestions = new Map();
-    const firstUnitQuestion = key => {
+    // The questions of the last half hour. The same labels or title again mean that they are meant.
+    const askedQuestions = new Map();
+    const firstQuestion = key => {
         const at = now().getTime();
-        for (const [asked, time] of unitQuestions) if (at - time > 30 * 60 * 1000) unitQuestions.delete(asked);
-        if (unitQuestions.has(key)) return false;
-        unitQuestions.set(key, at);
-        if (unitQuestions.size > 50) unitQuestions.delete(unitQuestions.keys().next().value);
+        for (const [asked, time] of askedQuestions) if (at - time > 30 * 60 * 1000) askedQuestions.delete(asked);
+        if (askedQuestions.has(key)) return false;
+        askedQuestions.set(key, at);
+        if (askedQuestions.size > 50) askedQuestions.delete(askedQuestions.keys().next().value);
         return true;
     };
     // ctx is given when an agent calls; only an agent is asked back.
@@ -2117,7 +2118,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         let resolvedBasename;
         let rankNote;
         let unitLines = [];
-        let askUnit = () => {};
+        const questions = [];
         let periodLines = [];
         let limitArg = 'labels·series';
         const validationArgs = args.source && Array.isArray(args.series)
@@ -2149,14 +2150,16 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             recipe = rebuildComment(callerArgs, Boolean(args.analysisResult?.basePeriods));
             unitLines = unitCheckLines(dataset, callerArgs, args, locale);
-            const unitLabels = ctx ? contradictingUnitLabels(dataset, callerArgs, args) : [];
-            if (unitLabels.length) askUnit = () => {
-                const key = [ctx.caller?.conversationId, path, callerArgs.series.map(entry => entry?.column), unitLabels.map(({ arg, label }) => [arg, label])];
-                if (!firstUnitQuestion(JSON.stringify(key))) return;
-                const toolError = new AgentToolError('INVALID_ARGUMENT', unitQuestion(unitLabels, callerArgs, locale), true);
+            const askOnce = (key, message) => questions.push(() => {
+                if (!firstQuestion(JSON.stringify([ctx.caller?.conversationId, path, ...key]))) return;
+                const toolError = new AgentToolError('INVALID_ARGUMENT', message, true);
                 toolError.resourceMeta = resource;
                 throw toolError;
-            };
+            });
+            const unitLabels = ctx ? contradictingUnitLabels(dataset, callerArgs, args) : [];
+            if (unitLabels.length) askOnce([callerArgs.series.map(entry => entry?.column), unitLabels.map(({ arg, label }) => [arg, label])], unitQuestion(unitLabels, callerArgs, locale));
+            const periodGap = ctx ? titlePeriodGap(dataset, callerArgs, args, locale) : null;
+            if (periodGap) askOnce(['title-period', callerArgs.title, callerArgs.source.filter], titlePeriodQuestion(periodGap, locale));
             periodLines = unequalPeriodLines(args.analysisResult, locale);
             normalizedArgs = args.normalizedArgs;
             changes.push(...(args.argumentChanges ?? []));
@@ -2210,7 +2213,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         catch (error) {
             throw new AgentToolError('INVALID_ARGUMENT', error.message, true);
         }
-        askUnit();
+        for (const question of questions) question();
         const facts = chartFacts(args, factsMeta);
         const draft = titleDraft(facts, locale);
         const lines = factLines(facts, locale);

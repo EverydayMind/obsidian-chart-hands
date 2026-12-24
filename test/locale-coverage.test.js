@@ -263,6 +263,11 @@ test('every authored Korean source literal is exercised by the Korean output fix
         await call('build_chart', { type: 'bar', source: { path: 'unit.csv', labels: '월' }, series: [{ column, name: 'Exports' }] });
         await call('build_chart', { type: 'bar', unit: 'US$ billion', source: { path: 'unit.csv', labels: '월' }, series: [{ column }] });
     }
+    // A title whose period the filter left out, with a corrected filter and without one.
+    for (const title of ['수출(2026.1~2026.2)', '수출(2026.2~2026.3)']) {
+        files['period.csv'] = '월,수출\n2026-01,1\n2026-02,3\n2026-03,5';
+        await call('build_chart', { type: 'bar', title, source: { path: 'period.csv', labels: '월', filter: [{ column: '월', op: 'eq', value: title.includes('2026.1') ? '2026-01' : '2026-03' }] }, series: [{ column: '수출' }] });
+    }
     // Chart blocks as images: every refusal of the source, and a drawing that fails.
     const { createBlockImageApi } = await import('../src/block-image.js');
     const { parseStaticChart } = await import('../src/static-chart.js');
