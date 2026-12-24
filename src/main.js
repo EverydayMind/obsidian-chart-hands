@@ -1956,10 +1956,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const evidence = compare ? [compare.path] : [];
             const staticCount = found.charts.filter(block => block.language === 'chart-hands-static').length;
             const plotlyCount = total - staticCount;
-            // rebuild looks like the call to repeat, but that makes a new chart and leaves the old one in the note.
+            // Which call goes with which request: without it an edit adds a second chart, and with the edit alone an added chart overwrites one.
+            const fromChart = `from_chart:{"path":${JSON.stringify(path)},"chart":${locale === 'ko' ? '번호' : 'number'}}`;
             const how = plotlyCount ? [locale === 'ko'
-                ? `이 노트의 plotly 차트를 고칠 때는 build_chart에 from_chart:{"path":${JSON.stringify(path)},"chart":번호}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.`
-                : `To edit a plotly chart of this note, call build_chart with from_chart:{"path":${JSON.stringify(path)},"chart":number} and only the title, target, caption or style to change. It also returns the lines to replace.`] : [];
+                ? `새 차트를 넣어 달라는 요청이면 build_chart에 source를 주어 새로 만들고 말한 자리에 넣으세요. 이미 있는 plotly 차트를 고쳐 달라는 요청이면 ${fromChart}와 바꿀 title·target·caption·style만 주세요. 바꿀 줄 번호도 함께 돌려줍니다.`
+                : `When asked to add a chart, build a new one with source in build_chart and put it at the named place. When asked to change a plotly chart that is here, give ${fromChart} and only the title, target, caption or style to change. It also returns the lines to replace.`] : [];
             let size = how.join('').length;
             let next = from;
             let withProblems = 0;
