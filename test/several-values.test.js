@@ -257,3 +257,33 @@ test('goal compare with a request for a course puts the chart of every period fi
         assert.equal(plainBars.notes, undefined, JSON.stringify(args));
     }
 });
+
+test('goal compare puts the chart of every period first when its bars would be averages over many periods', () => {
+    const table = (weeks, names, header = '재고일수') => parseDataset(['주시작일,품목,' + header, ...Array.from({ length: weeks }, (_, w) =>
+        names.map((name, i) => `2026-${String(1 + Math.floor(w / 4)).padStart(2, '0')}-${String(1 + 7 * (w % 4)).padStart(2, '0')},${name},${(i + 1) * 10 + w}`)).flat()].join('\n'));
+    const suggest = (ds, args = {}, locale = 'ko') => suggestChart(ds, { path: 'weeks.csv', goal: 'compare', ...args }, locale);
+    const types = result => result.candidates.map(({ type }) => type);
+    const ds = table(9, items);
+    const each = suggest(ds, { request: '구리와 니켈의 재고일수를 한 그래프로 비교', target_value: 20 });
+    assert.deepEqual(types(each), ['line', 'bar', 'barh']);
+    assert.deepEqual(each.candidates[0].build.source.analysis, { type: 'pivot', columns: ['주시작일', '품목', '재고일수'], function: 'mean', filter: eq('구리', '니켈') });
+    assert.deepEqual(each.candidates[0].build.target, { value: 20 });
+    assert.deepEqual(each.notes, ['기간마다 값이 따로 있어 기간마다 그리는 후보를 앞에 두었습니다. 나머지 후보는 모든 기간의 평균 하나만 냅니다.']);
+    assert.match(suggest(ds, { request: 'compare 구리 and 니켈' }, 'en').notes[0], /^There is a separate value for every period/);
+    // What the request means is left to the reader of the list: a request for averages gets the same list.
+    assert.deepEqual(suggest(ds, { request: '구리와 니켈의 평균 재고일수 비교' }).candidates.slice(1).map(({ build }) => build.source.analysis.type), ['aggregate', 'aggregate']);
+    const bars = [
+        suggest(ds, { label: '품목' }),
+        suggest(ds, { filter: [{ column: '주시작일', op: 'eq', value: '2026-01-08' }] }),
+        suggest(ds, { period: { column: '주시작일', base: '2026-01-01', target: '2026-01-08' } }),
+        suggest(table(3, items)),
+        // Amounts are added up over the periods, not averaged.
+        suggest(table(9, items, '금액(억원)')),
+        // Too many items for one line each: a line would merge the very items to be compared.
+        suggest(table(9, Array.from({ length: 20 }, (_, i) => `품목${i}`)))
+    ];
+    for (const [i, result] of bars.entries()) {
+        assert.notEqual(result.candidates[0]?.type, 'line', `case ${i}`);
+        assert.equal(result.notes, undefined, `case ${i}`);
+    }
+});

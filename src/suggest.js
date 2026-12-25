@@ -1052,11 +1052,21 @@ function pickSameUnitGroup(numericCols) {
     return best;
 }
 
-/** goal compare with a request such as "compare the trend of A, B and C": the words alone would have chosen trend. */
-function asksForCourse(args, cols, locale) {
-    if (!args.request || args.period || args.label && cols.find(c => c.name === args.label)?.role !== 'period') return false;
-    const { goal, period } = parseRequest(args.request, cols, { ...args, goal: undefined }, locale).entries;
-    return goal.status === 'applied' && goal.value === 'trend' && period.status !== 'applied';
+/** goal compare, and neither the items to compare nor two periods were named: nothing says that one value per item is wanted. */
+function leavesPeriodsOpen(args, cols, locale) {
+    if (args.period || args.label && cols.find(c => c.name === args.label)?.role !== 'period') return null;
+    const { goal, period } = args.request ? parseRequest(args.request, cols, { ...args, goal: undefined }, locale).entries : {};
+    if (period?.status === 'applied') return null;
+    // "compare the trend of A, B and C": the words alone would have chosen trend.
+    return { asksForCourse: goal?.status === 'applied' && goal.value === 'trend' };
+}
+
+// With fewer periods than this, bars side by side read as well as a line.
+const MANY_PERIODS = 4;
+
+/** Does the chart keep the items of this column apart, one series for each? */
+function drawsEach({ source }, column) {
+    return source?.analysis?.type === 'pivot' && source.analysis.columns.includes(column?.name);
 }
 
 export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
@@ -1263,6 +1273,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         const localCautions = [];
         const localNotes = [];
         let localRefCandidates = [];
+        let averagedPeriods = 0;
         const hint = useShape ? shapeHint : null;
 
         const { labelCol, valueCols: initialValueCols, summaryCaution } = resolveColsForGoal(g, useShape);
@@ -1548,6 +1559,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                                     `${pBase}·${pTarget} 두 기간을 범주별로 나란히 비교합니다.`,
                                     `Compares ${pBase} and ${pTarget} side by side for each category.`), compareBuild);
                             }
+                            if (fn === 'mean' && comparePeriodCols.length && !hasAppliedPeriod) averagedPeriods = Math.max(...comparePeriodCols.map(c => c.distinct));
                             const periodCaution = comparePeriodCols.length && !hasAppliedPeriod
                                 ? [t(locale,
                                     `기간 열(${comparePeriodCols[0].name})이 있어 집계가 여러 기간을 합칩니다(${fn}). 기간별로 비교하려면 period를 주세요.`,
@@ -2137,7 +2149,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
             }
         }
 
-        return { labelCol, valueCols, candidates: localCandidates, needs: localNeeds, cautions: localCautions, notes: localNotes, referenceCandidates: localRefCandidates };
+        return { labelCol, valueCols, candidates: localCandidates, needs: localNeeds, cautions: localCautions, notes: localNotes, referenceCandidates: localRefCandidates, averagedPeriods };
     };
 
     let candidates = [];
@@ -2190,15 +2202,22 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         baseCautions.push(t(locale, '조건에 맞는 행이 없습니다.', 'No rows match the current filter.'));
     } else {
         const res = runGoal(goal, { useShape: true, allowThrow: true });
-        const course = goal === 'compare' && asksForCourse(args, initialCols, locale) ? runGoal('trend', { useShape: true, allowThrow: false }) : null;
-        const line = course?.candidates.find(candidate => candidate.build);
+        const open = goal === 'compare' ? leavesPeriodsOpen(args, initialCols, locale) : null;
+        // The bars would show one average over all periods. Whoever wants that average finds it below.
+        const averaged = open && !open.asksForCourse && res.averagedPeriods >= MANY_PERIODS;
+        const course = open?.asksForCourse || averaged ? runGoal('trend', { useShape: true, allowThrow: false }) : null;
+        const line = course?.candidates.find(({ build }) => build && (!averaged || drawsEach(build, res.labelCol)));
         labelCol = res.labelCol ?? course?.labelCol;
         valueCols = res.valueCols;
         candidates = line ? [line, ...res.candidates] : res.candidates;
         topNeeds = line ? [] : res.needs;
-        if (line) notes.push(t(locale,
-            'request가 기간에 따른 추이를 말하므로 기간마다 그리는 후보를 앞에 두었습니다. 나머지 후보는 기간을 합쳐 항목마다 값 하나만 냅니다.',
-            'The request speaks of a course over time, so the candidate that draws every period comes first. The others merge the periods into one value per item.'));
+        if (line) notes.push(averaged
+            ? t(locale,
+                '기간마다 값이 따로 있어 기간마다 그리는 후보를 앞에 두었습니다. 나머지 후보는 모든 기간의 평균 하나만 냅니다.',
+                'There is a separate value for every period, so the candidate that draws every period comes first. The others give one average over all periods.')
+            : t(locale,
+                'request가 기간에 따른 추이를 말하므로 기간마다 그리는 후보를 앞에 두었습니다. 나머지 후보는 기간을 합쳐 항목마다 값 하나만 냅니다.',
+                'The request speaks of a course over time, so the candidate that draws every period comes first. The others merge the periods into one value per item.'));
         baseCautions.push(...res.cautions);
         notes.push(...res.notes);
         referenceCandidates = res.referenceCandidates;
