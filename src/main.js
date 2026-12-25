@@ -14,6 +14,7 @@ import { averagedPeriodLines } from './averaged-periods.js';
 import { pivotCourseLines, rowsCourseLines } from './course-lines.js';
 import { tidy } from './exact.js';
 import { spreadLine } from './group-spread.js';
+import { oneSliceText, slicesAcross, slicesChange, twiceInSlices } from './pie-slices.js';
 import { narrowedChange, titlePeriodGap, titlePeriodQuestion } from './title-period.js';
 import { formatConditions } from './source-line.js';
 import { placeSecondAxis } from './second-axis.js';
@@ -2214,6 +2215,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         let recipe;
         let joinInfo;
         let resource;
+        let table;
         let ignoredArgs;
         let factsMeta;
         let normalizedArgs;
@@ -2236,6 +2238,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             try { validateChartSource(args, locale); }
             catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
             const { path, dataset, info, join, resource: sourceResource } = input ?? snapshot ?? await readSource(args.source);
+            table = dataset;
             joinInfo = info;
             resource = sourceResource ?? chartResource(path, []);
             resolvedBasename = path !== normalizeAgentPath(args.source.path);
@@ -2283,6 +2286,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             });
             const unitLabels = ctx ? contradictingUnitLabels(dataset, callerArgs, args) : [];
             if (unitLabels.length) askOnce([callerArgs.series.map(entry => entry?.column), unitLabels.map(({ arg, label }) => [arg, label])], unitQuestion(unitLabels, callerArgs, locale));
+            const sliceNames = args.analysisResult?.type === 'summary' ? args.analysisResult.columns : args.drawnRows ? callerArgs.series.map(entry => entry.column) : null;
+            const twiceDrawn = ctx ? twiceInSlices(args.type, dataset, sliceNames, args.analysisResult, locale) : null;
+            if (twiceDrawn) askOnce(['slices', sliceNames], twiceDrawn);
             if (periodGap && !periodGap.narrow) askOnce(['title-period', callerArgs.title, callerArgs.source], titlePeriodQuestion(periodGap, locale));
             periodLines = unequalPeriodLines(args.analysisResult, locale);
             averagedLines = averagedPeriodLines(dataset, args.analysisResult, requestedSource.analysis?.filter, locale, args.target);
@@ -2305,7 +2311,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             };
             const labels = args.labels ?? args.series[0].x ?? [];
             const bounds = args.horizontalReversed ? { first: labels.at(-1), last: labels[0] } : { first: labels[0], last: labels.at(-1) };
-            source = { path, ...(dataset.table ? { table: dataset.table } : {}), rows: args.series[0].values.length, labels: labels.length ? bounds : {}, ...(args.sourceUnits ? { units: args.sourceUnits } : {}), ...(args.sortOrder ? { sort: requestedSource.sort } : {}), ...('limit' in requestedSource ? { limit: requestedSource.limit } : {}) };
+            source = { path, ...(dataset.table ? { table: dataset.table } : {}), rows: args.drawnRows ?? args.series[0].values.length, labels: labels.length ? bounds : {}, ...(args.sourceUnits ? { units: args.sourceUnits } : {}), ...(args.sortOrder ? { sort: requestedSource.sort } : {}), ...('limit' in requestedSource ? { limit: requestedSource.limit } : {}) };
             if (args.analysisResult) {
                 const r = args.analysisResult;
                 source.analysis = { type: r.type, columns: r.columns, ...(r.by !== undefined ? { by: r.by } : {}), function: r.function, ...(r.period ? { period: r.period } : {}), ...(r.filter ? { filter: r.filter } : {}) };
@@ -2331,6 +2337,17 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'series[].column/sizeColumn에는 source가 필요합니다. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. 직접 입력하려면 column 대신 values:[1,2]를 주세요.' : 'series[].column/sizeColumn requires source. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. For direct input use values:[1,2] instead of column.', true);
         } else if (!Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || !Array.isArray(s.values) || !s.values.length)) {
             throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'source가 없으면 각 series에 values 숫자 배열이 필요합니다. 예: labels:["A"],series:[{values:[1]}]. CSV는 source와 series[].column을 주세요.' : 'Without source each series requires a numeric values array. Example: labels:["A"],series:[{values:[1]}]. For CSV use source and series[].column.', true);
+        }
+        const across = slicesAcross(args);
+        if (across) {
+            changes.push(slicesChange(args.labels[0], across.labels));
+            args = { ...args, ...across };
+        }
+        const oneSlice = ctx ? oneSliceText(args, table, locale) : '';
+        if (oneSlice) {
+            const toolError = new AgentToolError('INVALID_ARGUMENT', oneSlice, true);
+            toolError.resourceMeta = resource;
+            throw toolError;
         }
         try {
             definition = buildChartDefinition(args, { locale });
@@ -2374,7 +2391,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const notes = [];
         if (source && !recipe) notes.push(rebuildTooLong(locale));
         if (SINGLE_SERIES_TYPES.includes(args.type) && Array.isArray(args.series) && args.series.length > 1) {
-            notes.push(`A ${args.type} chart shows one series; only the first was used.`);
+            const [first, ...others] = args.series.map((entry, i) => entry.name || `#${i + 1}`);
+            notes.push(locale === 'ko' ? `${args.type}에는 계열 하나만 들어갑니다. 첫 계열(${first})만 그렸고 ${others.join(', ')}은(는) 그리지 않았습니다.`
+                : `A ${args.type} chart shows one series: only the first (${first}) is drawn, not ${others.join(', ')}.`);
         }
         const reduce = source ? `${limitArg}을` : 'labels·series 값 개수를';
         const reduceEn = source ? limitArg : 'the number of labels and series values';

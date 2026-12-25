@@ -29,6 +29,11 @@ test('period keys normalize valid calendar forms', () => {
         'H?-2': ['H2']
     })) for (const value of values) assert.equal(periodKey(value), key, value);
     assert.equal(periodKey('FY2025'), 'S:FY2025');
+    // An amount with one decimal is not a month of a year far away, so a column of such amounts can be added up.
+    for (const amount of ['4521.7', '1000.5', '8720-4']) assert.equal(periodKey(amount), `S:${amount}`);
+    assert.equal(periodKey('452107', { compact: true }), 'S:452107');
+    const amounts = parseDataset('사업,금액\n가,4521.7\n나,3987.2\n다,4102.9');
+    assert.equal(analyze(amounts, { type: 'summary', columns: ['금액'], function: 'sum' }, 'ko').statistics.sum, 12611.8);
 });
 test('period comparison uses common rows, handles absent groups and truncation', () => {
     const ds = parseDataset('g,p,v\nA,2025,10\nA,2025,20\nA,2026,40\nB,2025,0\nB,2026,10\nC,2025,5\nD,2026,8\n,2026,3\nE,2026,x');

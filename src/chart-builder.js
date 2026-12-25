@@ -2,6 +2,7 @@
 import { PALETTE } from './chart-guide.js';
 import { chartDisplay, displayGroup, highlightIndices, joinUnit, unitParts } from './chart-facts.js';
 import { labelAxis, looksNumeric } from './axis-format.js';
+import { slicesAcross } from './pie-slices.js';
 import { fitRows, fitValueLabels, isKoreanChart, labelHighlighted, padNegativeHorizontalBars, padPointNames, showUnit, targetSide, titlePlace, topMargin } from './chart-look.js';
 
 export const CHART_TYPES = [
@@ -823,6 +824,8 @@ export function restyleChart(definition, args, locale, { replacement, unit = '',
 // Returns { data, layout, config }. Throws an Error with a message the agent can act on.
 export const buildChartDefinition = (args, { mode = 'strict', locale = 'ko' } = {}) => {
     const type = args.type;
+    const across = slicesAcross(args);
+    if (across) return buildChartDefinition({ ...args, ...across }, { mode, locale });
     if (mode !== 'legacy') validateBuildArgs(args, locale);
     if (!CHART_TYPES.includes(type)) {
         fail(`type must be one of: ${CHART_TYPES.join(', ')}.`);

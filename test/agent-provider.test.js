@@ -437,7 +437,7 @@ test('build_chart makes checked blocks for every chart type', async () => {
     const indicator = await built(cases[20]);
     assert.equal(indicator.data[0].mode, 'number+delta');
     assert.equal(indicator.data[0].delta.reference, 100);
-    assert.match(text(await provider.callTool('build_chart', { type: 'treemap', labels: ['All', 'A'], parents: ['', 'All'], series: [{ values: [1, 1] }, { values: [2, 2] }] })), /only the first was used/);
+    assert.match(text(await provider.callTool('build_chart', { type: 'treemap', labels: ['All', 'A'], parents: ['', 'All'], series: [{ values: [1, 1] }, { values: [2, 2] }] })), /treemap에는 계열 하나만 들어갑니다\. 첫 계열\(#1\)만 그렸고 #2은\(는\) 그리지 않았습니다/);
 });
 
 test('bar and waterfall labels retain fractional values', async () => {

@@ -20,16 +20,15 @@ const EN_MONTH_ONLY_RE = new RegExp(`^(${EN_MONTH_PAT})\\.?$`, 'i');
 export function periodKey(text, { compact = false, weeks = true } = {}) {
     const s = text.trim();
     let m;
-    const month = (year, value) => Number(value) >= 1 && Number(value) <= 12 ? `M${year}-${value.padStart(2, '0')}` : null;
+    const inYears = year => Number(year) >= 1900 && Number(year) <= 2100;
+    // 4521.7 is an amount, not July 4521: the years are those that a year by itself may be.
+    const month = (year, value) => (year === '?' || inYears(year)) && Number(value) >= 1 && Number(value) <= 12 ? `M${year}-${value.padStart(2, '0')}` : null;
     const day = (year, mo, date) => {
         const y = Number(year), n = Number(mo), d = Number(date);
         const days = [31, y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
         return n >= 1 && n <= 12 && d >= 1 && d <= days[n - 1] ? `D${year}-${mo.padStart(2, '0')}-${date.padStart(2, '0')}` : null;
     };
-    if ((m = s.match(/^(\d{4})(?:년도?)?$/))) {
-        const y = Number(m[1]);
-        return y >= 1900 && y <= 2100 ? `Y${m[1]}` : `S:${s}`;
-    }
+    if ((m = s.match(/^(\d{4})(?:년도?)?$/))) return inYears(m[1]) ? `Y${m[1]}` : `S:${s}`;
     if ((m = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/)) || (m = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일$/)) || (compact && (m = s.match(/^(\d{4})(\d{2})(\d{2})$/)))) return day(m[1], m[2], m[3]) ?? `S:${s}`;
     if ((m = s.match(/^(\d{4})[-./](\d{1,2})$/)) || (m = s.match(/^(\d{4})년\s*(\d{1,2})월$/)) || (compact && (m = s.match(/^(\d{4})(\d{2})$/)))) return month(m[1], m[2]) ?? `S:${s}`;
     if ((m = s.match(EN_MONTH_YEAR_RE))) return `M${m[2]}-${EN_MONTHS[m[1].toLowerCase()]}`;

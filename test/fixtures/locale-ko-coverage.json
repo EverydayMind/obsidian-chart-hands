@@ -6545,62 +6545,22 @@
         ]
       },
       "result": {
+        "isError": true,
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nA pie chart shows one series; only the first was used.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-d4693819\". 노트에는 번호가 아니라 블록을 넣습니다.\n최댓값: A 1 · 표시 1항목 중 유효 1항목\n최솟값: A 1 · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "조각이 하나(A)뿐이라 pie에 100%만 보이게 되어 차트를 만들지 않았습니다. labels와 values를 조각마다 하나씩, 둘 이상 주세요. 나눌 것이 없으면 차트 대신 값을 문장으로 적으세요."
           }
         ],
         "structuredContent": {
-          "valid": true,
-          "problems": 0,
-          "advice": [
-            "제목이 없습니다."
-          ],
-          "chartId": "chart-d4693819",
-          "staticBlock": "```chart-hands-static\n{\"type\":\"pie\",\"labels\":[\"A\"],\"series\":[{\"values\":[1]},{\"values\":[2]}]}\n```",
-          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
-          "facts": {
-            "type": "pie",
-            "place": false,
-            "series": [
-              {
-                "index": 0,
-                "unit": "",
-                "quantity": "value",
-                "scope": {
-                  "shown": 1,
-                  "valid": 1
-                },
-                "count": 1,
-                "nulls": 0,
-                "display": {
-                  "count": "1",
-                  "nulls": "0"
-                },
-                "max": {
-                  "label": "A",
-                  "value": 1,
-                  "display": "1"
-                },
-                "min": {
-                  "label": "A",
-                  "value": 1,
-                  "display": "1"
-                }
-              }
-            ],
-            "scope": {
-              "shown": 1,
-              "valid": 1
-            }
-          },
-          "titleDraft": "A 1로 가장 큼",
-          "factLines": [
-            "최댓값: A 1 · 표시 1항목 중 유효 1항목",
-            "최솟값: A 1 · 표시 1항목 중 유효 1항목"
-          ],
-          "reportSnippet": "```plotly\n{\n  \"data\": [\n    {\n      \"type\": \"pie\",\n      \"labels\": [\n        \"A\"\n      ],\n      \"values\": [\n        1\n      ],\n      \"marker\": {\n        \"colors\": [\n          \"#2563EB\"\n        ],\n        \"line\": {\n          \"color\": \"#FFFFFF\",\n          \"width\": 2\n        }\n      },\n      \"textinfo\": \"label+percent\",\n      \"sort\": false\n    }\n  ],\n  \"layout\": {\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 50,\n      \"autoexpand\": true,\n      \"t\": 48\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    },\n    \"legend\": {\n      \"orientation\": \"h\",\n      \"x\": 0,\n      \"y\": 1.02,\n      \"yanchor\": \"bottom\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 최댓값: A 1 · 표시 1항목 중 유효 1항목\n- 최솟값: A 1 · 표시 1항목 중 유효 1항목"
+          "code": "INVALID_ARGUMENT",
+          "retryable": true
+        },
+        "_meta": {
+          "dev.agentinterop/error": {
+            "code": "INVALID_ARGUMENT",
+            "retryable": true
+          }
         }
       }
     },

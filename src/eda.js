@@ -9,6 +9,7 @@ import { formatAnalysis, formatConditions } from './source-line.js';
 import { between, meanOf, minus, sumOf, tidy } from './exact.js';
 import { groupSpread } from './group-spread.js';
 import { columnMoneyUnit, columnStatedUnit } from './unit-check.js';
+import { sliceColumns, slicesAcross, slicesChange } from './pie-slices.js';
 // Small, bounded CSV analysis engine. Analysis results contain no renderer-specific values.
 const MAX_ROWS = 100000;
 const MAX_COLUMNS = 100;
@@ -1368,8 +1369,13 @@ function rawSourceShapeError(dataset, args, locale, role, { points, needsLabels 
     const kept = Array.isArray(args.series)
         ? args.series.filter(s => isObj(s) && typeof s.column === 'string').map(cleanSeries)
         : [];
+    const oneRow = !kept.length && ['pie', 'donut'].includes(args.type) && numericCols.length > 1 && (() => {
+        try { return selectRows(dataset, source.filter, locale, 'source.filter').length === 1; } catch { return false; }
+    })();
+    const { columns: slices, note } = oneRow ? sliceColumns(dataset, locale) : { columns: [] };
     const demoSeries = kept.length
         ? kept
+        : slices.length ? slices.map(column => ({ column }))
         : [{ column: defaultValueCol, ...(args.type === 'bubble' ? { sizeColumn: defaultSizeCol } : {}) }];
     const kind = dataset.table ? (locale === 'ko' ? '표' : 'table') : 'CSV';
     const columnsText = numericCols.length
@@ -1382,7 +1388,8 @@ function rawSourceShapeError(dataset, args, locale, role, { points, needsLabels 
     const paren = hasTopLabels
         ? (locale === 'ko' ? '최상위 labels는 빼고 나머지 인자는 그대로' : 'drop top-level labels; other arguments unchanged')
         : (locale === 'ko' ? '나머지 인자는 그대로' : 'other arguments unchanged');
-    const exampleText = `source:${JSON.stringify(demoSource)},series:${JSON.stringify(demoSeries)}`;
+    const why = slices.length ? locale === 'ko' ? `. 남은 행이 하나라 열을 조각으로 넣었습니다. ${note}` : `. One row is left, so its columns are the slices. ${note}` : '';
+    const exampleText = `source:${JSON.stringify(demoSource)},series:${JSON.stringify(demoSeries)}${why}`;
     return new Error(locale === 'ko'
         ? `이번 build_chart 호출을 처리하지 않았습니다: ${problems.join('; ')}. source로 ${kind}를 그릴 때 범주 열은 source.labels(또는 source.x)에, 그릴 숫자 열은 series[].column에 줍니다. ${columnsText} 이번 호출을 고친 예(${paren}): ${exampleText}`
         : `This build_chart call was not processed: ${problems.join('; ')}. When charting a ${kind} with source, put the category column in source.labels (or source.x) and the numeric column to plot in series[].column. ${columnsText} This call, corrected (${paren}): ${exampleText}`);
@@ -1872,6 +1879,11 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
             resolved.x_title = normalize(columnAxisTitle(source.x, xUnit, locale), 100);
         }
     }
+    const slices = slicesAcross(resolved);
+    if (slices) {
+        changes.push(slicesChange(resolved.labels[0], slices.labels));
+        Object.assign(resolved, slices);
+    }
     const filter = conditionText(dataset, source.filter, locale);
     const sourceCaption = source.join ? joinedSourceLine(source, selected.length, locale, { filter })
         : normalize(`${locale === 'ko' ? '자료' : 'Source'}: ${source.path}${dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : ''} · ${selected.length}${locale === 'ko' ? '행' : ' rows'}${filter ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${filter}` : ''}`, 200);
@@ -1881,7 +1893,9 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         seriesUnits: { value: seriesUnits },
         beforeLimit: { value: selectedRows.length },
         sourcePointLabels: { value: points && Boolean(sourceLabels) },
-        labelColumn: { value: labelColumn },
+        // The labels are column names then, and one row is drawn.
+        labelColumn: { value: slices ? '' : labelColumn },
+        ...(slices ? { drawnRows: { value: 1 } } : {}),
         sortOrder: { value: sortOrder },
         valueSorted: { value: valueSorted },
         normalizedArgs: { value: alias ? ['source.x → source.labels'] : [] },

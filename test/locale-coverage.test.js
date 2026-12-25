@@ -169,6 +169,17 @@ test('every authored Korean source literal is exercised by the Korean output fix
     await call('build_chart', { ...perItem, source: { ...perItem.source, analysis: { type: 'pivot', columns: ['값'] } }, series: [{ column: 'value' }] });
     files['months.csv'] = '월,값\n2026-01,1\n2026-02,2\n2026-03,3';
     await call('build_chart', { type: 'bar', source: { path: 'months.csv', labels: '월', sort: { column: '월', order: 'desc' }, limit: 2 }, series: [{ column: '값' }] });
+    // One row is left, so its columns are the slices; one column is the sum of two others.
+    files['areas.csv'] = '월,가,나\n2026-01,5,6\n2026-02,7,9';
+    files['shares.csv'] = '월,전체,가,나\n2026-01,1000.5,400.2,600.3\n2026-02,2000.1,500.1,1500\n2026-03,3000.7,1000.4,2000.3';
+    files['columns.csv'] = `월,${Array.from({ length: 21 }, (_, i) => `열${i}`).join(',')}\n2026-01,${Array.from({ length: 21 }, (_, i) => i + 1).join(',')}`;
+    for (const path of ['areas.csv', 'shares.csv']) for (const columns of [undefined, ['가'], ['가', '나'], ['전체', '가', '나']]) {
+        if (path === 'areas.csv' && columns?.length > 2) continue;
+        await call('build_chart', { type: 'pie', source: { path, labels: '월', filter: [{ column: '월', op: 'eq', value: '2026-01' }] }, ...(columns ? { series: columns.map(column => ({ column })) } : {}) });
+    }
+    await call('build_chart', { type: 'pie', source: { path: 'areas.csv', labels: '월' }, series: [{ column: '가' }, { column: '나' }] });
+    await call('build_chart', { type: 'pie', labels: ['가'], series: [{ values: [1] }] });
+    for (const path of ['shares.csv', 'columns.csv']) await call('suggest_chart', { path, goal: 'share' });
     await call('suggest_chart', { path: 'long.csv', request: '품목별 값 추이' });
     await call('suggest_chart', { path: 'many.csv', request: '지역별 금액 추이' });
     const nine = Array.from({ length: 9 }, (_, i) => ({ column: '값', op: 'ne', value: String(50 + i) }));

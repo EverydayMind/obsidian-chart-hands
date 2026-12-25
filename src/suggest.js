@@ -1,6 +1,7 @@
 import { FILTER_LIMIT, analyze, compareNatural, compareText, parseCell, profile, selectRows } from './eda.js';
 import { periodKey } from './period.js';
 import { inspectColumn, periodHeader } from './column-roles.js';
+import { countsTwice, partsOfWhole, wholeText } from './parts-of-whole.js';
 import { isTargetReference } from './chart-facts.js';
 
 export const SUGGEST_GOALS = ['trend', 'compare', 'rank', 'share', 'distribution', 'relationship', 'target', 'change', 'matrix'];
@@ -1039,11 +1040,36 @@ function dropSummaryColumns(cols, locale) {
     };
 }
 
+/** Columns that divide a whole. The whole itself, and what lies inside one of the parts, are left out when the numbers say which they are. */
+function onlyParts(cols, dataset, locale) {
+    const names = cols.map(c => c.name), whole = partsOfWhole(dataset, names);
+    if (!whole || !countsTwice(whole, names)) return dropSummaryColumns(cols, locale);
+    const left = names.filter(name => !whole.parts.includes(name)).join(', ');
+    return {
+        kept: cols.filter(c => whole.parts.includes(c.name)),
+        caution: t(locale,
+            `${wholeText(whole, 'ko')}라서 같은 값을 두 번 세지 않도록 ${left} 열은 뺐습니다.`,
+            `${wholeText(whole, 'en')}, so ${left} is left out and nothing is counted twice.`)
+    };
+}
+
+// What analysis.columns takes.
+const SHARE_COLUMNS = 20;
+
+/** The columns that a chart can take, and the caution about them: a share over some of the parts is not the share of the whole. */
+function firstColumns({ kept, caution }, most, locale) {
+    if (kept.length <= most) return [kept, caution];
+    const cut = t(locale, `숫자 열 ${kept.length}개 가운데 앞의 ${most}개만 넣었습니다.`, `Only the first ${most} of ${kept.length} numeric columns are included.`);
+    return [kept.slice(0, most), [caution, cut].filter(Boolean).join(' ')];
+}
+
 function pickSameUnitGroup(numericCols) {
     const byUnit = new Map();
     for (const c of numericCols) {
-        if (!byUnit.has(c.unit)) byUnit.set(c.unit, []);
-        byUnit.get(c.unit).push(c);
+        // A percentage says so in its name when its cells do not.
+        const unit = c.unit || (/[%％]/.test(c.name) ? '%' : '');
+        if (!byUnit.has(unit)) byUnit.set(unit, []);
+        byUnit.get(unit).push(c);
     }
     let best = [];
     for (const group of byUnit.values()) {
@@ -1215,6 +1241,9 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
             labelCol = mentionedCategoryCols[0] ?? categoryCols[0] ?? (hint?.stacked || hint?.type === 'combo' ? (mentionedPeriodCols[0] ?? periodCols[0] ?? null) : null);
         }
 
+        // One item cannot be divided by item: the columns of its row are what a share can show.
+        if (g === 'share' && labelCol?.distinct === 1 && numericCols.length >= 2) labelCol = null;
+
         if (args.values) {
             valueCols = args.values.map(name => colByName.get(name));
         } else if (g === 'target' && parsed.contrast) {
@@ -1223,7 +1252,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         } else if (useShape && hint?.comboSeries?.length) {
             valueCols = hint.comboSeries.map(s => colByName.get(s.column)).filter(Boolean);
         } else if (useShape && mentionedNumericCols.length) {
-            const dropped = dropSummaryColumns(mentionedNumericCols, locale);
+            const dropped = g === 'share' || hint?.stacked ? onlyParts(mentionedNumericCols, dataset, locale) : dropSummaryColumns(mentionedNumericCols, locale);
             valueCols = dropped.kept;
             summaryCaution = dropped.caution;
             if (g === 'relationship' && valueCols.length === 1) {
@@ -1235,13 +1264,11 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         } else if (g === 'matrix') {
             valueCols = pickSameUnitGroup(numericCols);
         } else if (useShape && hint?.stacked && numericCols.length >= 2) {
-            const dropped = dropSummaryColumns(pickSameUnitGroup(numericCols), locale);
-            valueCols = dropped.kept.slice(0, 12);
-            summaryCaution = dropped.caution;
+            const dropped = onlyParts(pickSameUnitGroup(numericCols), dataset, locale);
+            [valueCols, summaryCaution] = firstColumns(dropped, 12, locale);
         } else if (g === 'share' && !labelCol && numericCols.length >= 2) {
-            const dropped = dropSummaryColumns(pickSameUnitGroup(numericCols), locale);
-            valueCols = dropped.kept.slice(0, 8);
-            summaryCaution = dropped.caution;
+            const dropped = onlyParts(pickSameUnitGroup(numericCols), dataset, locale);
+            [valueCols, summaryCaution] = firstColumns(dropped, SHARE_COLUMNS, locale);
         } else if (numericCols.length) {
             valueCols = [numericCols[0]];
         }
@@ -1657,8 +1684,8 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                 }
             }
         } else if (g === 'share') {
-            // Wide table share via summary source (no category column, 2-8 same-unit numeric columns).
-            const wideSummary = !labelCol && valueCols.length >= 2 && valueCols.length <= 8 && new Set(valueCols.map(c => c.unit)).size <= 1;
+            // Wide table share via summary source (no category column, several same-unit numeric columns).
+            const wideSummary = !labelCol && valueCols.length >= 2 && valueCols.length <= SHARE_COLUMNS && new Set(valueCols.map(c => c.unit)).size <= 1;
             if (wideSummary) {
                 const sumSpec = {
                     type: 'summary',
@@ -1682,7 +1709,8 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
                     if (hasNeg) {
                         const negCaution = t(locale, '음수가 있어 원형·도넛 차트를 제외하고 가로 막대만 추천합니다.', 'Negative values exclude donut/pie charts; recommending horizontal bars only.');
                         addCandidate('barh', t(locale, '음수가 포함된 구성은 가로 막대로 비교합니다.', 'Horizontal bars handle negative values in comparisons.'), makeBuild('barh'), { cautions: [negCaution] });
-                    } else if (valueCols.length <= 5 || hint?.type === 'donut' || hint?.type === 'pie') {
+                    // A summary drawn as a round chart takes eight columns.
+                    } else if (valueCols.length <= 5 || valueCols.length <= 8 && ['donut', 'pie'].includes(hint?.type)) {
                         const crowdCaution = valueCols.length > 5
                             ? [crowdedPieCaution(locale, valueCols.length)]
                             : [];
