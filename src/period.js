@@ -68,6 +68,23 @@ export function periodBounds(key) {
     return { start, end: day ? start : utcDay(+year, month + width, 0) };
 }
 
+/** Monday of an ISO week: January 4 is always in the first one. */
+function weekStart(year, week) {
+    const fourth = utcDay(year, 1, 4);
+    return fourth + ((week - 1) * 7 - (new Date(fourth).getUTCDay() + 6) % 7) * 864e5;
+}
+
+const PER_YEAR = { Y: 1, H: 2, Q: 4, M: 12 };
+
+/** Whether a week, month, quarter, half or year is the one right after another. Undefined for days, on some of which nothing is counted, and for other labels. */
+export function isNextPeriod(before, after) {
+    const [a, b] = [before, after].map(key => key.match(/^([YHQMW])(\d{4}|\?)(?:-(\d{1,2}))?$/));
+    if (!a || !b || a[1] !== b[1] || (a[2] === '?') !== (b[2] === '?')) return undefined;
+    if (a[1] === 'W') return weekStart(+b[2], +b[3]) - weekStart(+a[2], +a[3]) === 7 * 864e5;
+    const width = PER_YEAR[a[1]], part = +(b[3] ?? 1) - +(a[3] ?? 1);
+    return a[2] === '?' ? (part + width) % width === 1 % width : (+b[2] - +a[2]) * width + part === 1;
+}
+
 export function periodRangeEnd(text, firstKey) {
     const key = periodKey(text, { compact: true });
     const year = firstKey.slice(1, 5);

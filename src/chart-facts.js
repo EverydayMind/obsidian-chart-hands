@@ -109,6 +109,9 @@ export function highlightIndices(highlight, labels, values, target) {
     return indices.filter(i => key === 'above_target' ? values[i] >= target.value : values[i] < target.value);
 }
 
+/** The same chart with the decimals of its data. Labels of sums are rounded for the eye, and a caller writes the amounts that it is told. */
+export const inFull = args => args.calculatedValues && !args.averaged ? Object.create(args, { calculatedValues: { value: false } }) : args;
+
 // One precision per axis or color scale. Render each quantity with its own sign and unit.
 export function chartDisplay(args) {
     const series = SINGLE.includes(args.type) ? args.series.slice(0, 1) : args.series;
@@ -215,7 +218,7 @@ function perLabel(entry, labels, scope, presentation, options) {
     const result = { scope, count: items.length, nulls, display: { count: countText(items.length), nulls: countText(nulls) }, ...extrema(items) };
     if (options.additive && quantity === 'value' && ADDITIVE_UNITS.has(unit) && items.length) {
         const sum = sumOf(items.map(item => item.value));
-        if (valid(sum)) { result.sumOfShown = sum; result.display.sumOfShown = displayValues([sum], unit)[0]; }
+        if (valid(sum)) { result.sumOfShown = sum; result.display.sumOfShown = displayValues([sum], unit, 'value', [sum])[0]; }
     }
     if (options.ordered && items.length) {
         result.first = items[0];
@@ -235,11 +238,11 @@ function perLabel(entry, labels, scope, presentation, options) {
             // From the item just before the last one, `change` says it already.
             result.sinceExtreme = Object.fromEntries(['max', 'min'].filter(key => result[key].value !== result.last.value && result[key] !== previous).map(key => [key, toLast(result[key])]));
         }
-        const course = seriesCourse(entry.values);
+        const course = seriesCourse(entry.values, labels);
         if (course) {
             const at = i => ({ label: labels[i], display: strings[i] });
             const run = found => found && { ...found, from: at(found.from), to: at(found.to), change: delta(minus(entry.values[found.to], entry.values[found.from]), step, decimals).display };
-            result.course = { up: course.up.map(i => labels[i]), down: course.down.map(i => labels[i]), unchanged: course.unchanged, rise: run(course.rise), fall: run(course.fall) };
+            result.course = { up: course.up.map(i => labels[i]), down: course.down.map(i => labels[i]), unchanged: course.unchanged, alone: course.alone.map(i => labels[i]), rise: run(course.rise), fall: run(course.fall) };
         }
     }
     if (options.target !== undefined) {
@@ -253,9 +256,8 @@ function perLabel(entry, labels, scope, presentation, options) {
 }
 
 const NAMED_BELOW = 5;
-// 49.999999999999 is 50 that a division left a trace on.
-const isUnder = (value, line) => value < line
-    && (Number.isInteger(value) && Number.isInteger(line) || line - value > 5e-14 * Math.max(Math.abs(line), Math.abs(value)));
+// 49.99999999999999 is 50 that a division left a trace on.
+const isUnder = (value, line) => tidy(value) < tidy(line);
 
 // The items under the reference line, for every series drawn on its axis. The facts of one series give a count only,
 // and a caller that reads the items off the values tends to name the last one.

@@ -20,8 +20,11 @@ export const minus = (a, b) => new Decimal(a).minus(b).toNumber();
 /** The value that lies this part of the way from a to b. */
 export const between = (a, b, part) => new Decimal(b).minus(a).times(part).plus(a).toNumber();
 
-/** A number without the trace of a division, which starts at the sixteenth digit. A whole number keeps all of its digits, and so does an amount over ten trillion with its cents. */
-export const tidy = value => Number.isSafeInteger(value) || !Number.isFinite(value) ? value : Number(value.toPrecision(Math.abs(value) < 1e13 ? 15 : 16));
+/** A number without the trace of a division, which starts at the sixteenth digit. A whole number keeps all of its digits, and an amount over a trillion the decimals that it can hold. */
+export const tidy = value => {
+    const size = Math.abs(value);
+    return Number.isSafeInteger(value) || !Number.isFinite(value) || size >= 1e14 ? value : Number(value.toPrecision(size < 1e12 ? 15 : 16));
+};
 
 /** Half away from zero on the decimal digits: 1.005 is written 1.01, and toFixed makes it 1.00. */
 export const fixed = (value, decimals) => new Decimal(value).toFixed(decimals);

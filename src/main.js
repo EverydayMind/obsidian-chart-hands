@@ -9,7 +9,7 @@ import { GUIDE_TOPICS } from './chart-guide.js';
 import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, titleText, validateBuildArgs } from './chart-builder.js';
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { joinDatasets, validateJoinSpec } from './join.js';
-import { analysisPresentation, chartDisplay, chartFacts, courseLines, factLines, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
+import { analysisPresentation, chartDisplay, chartFacts, courseLines, factLines, inFull, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
 import { pivotCourseLines, rowsCourseLines } from './course-lines.js';
 import { tidy } from './exact.js';
 import { titlePeriodGap, titlePeriodQuestion } from './title-period.js';
@@ -1327,7 +1327,7 @@ const comparisonSummary = (traces, locale) => {
         ? `${traces.length}계열 · 비교 ${points}점 · 다른 값 ${differences}개${preview} · 차트에만 ${chartOnly}개 · 자료에만 ${dataOnly}개`
         : `${traces.length} trace(s) · ${points} compared · ${differences} different${preview} · ${chartOnly} chart-only · ${dataOnly} data-only`;
 };
-const factsFromDefinition = (definition, target, rebuild, targetUnit = '', beforeLimit, averaged = ['mean', 'median'].includes(rebuild?.source.analysis?.function)) => definition.data.flatMap((trace, index) => {
+const factsFromDefinition = (definition, target, rebuild, targetUnit = '', beforeLimit, averaged = ['mean', 'median'].includes(rebuild?.source.analysis?.function), full = false) => definition.data.flatMap((trace, index) => {
     const type = trace.type === 'bar' && trace.orientation === 'h' ? 'barh' : trace.type ?? 'scatter';
     let [labels, values] = tracePoints(trace);
     if (['histogram', 'box', 'violin'].includes(type)) values = trace.y ?? trace.x;
@@ -1378,7 +1378,7 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '', befor
             return analysis && field === 'share' ? 'share' : 'value';
         }
         args.series[0].quantity = readQuantity(index);
-        args.calculatedValues = Boolean(analysis);
+        args.calculatedValues = Boolean(analysis) && (averaged || !full);
         args.averaged = averaged;
         const displays = chartDisplay({ ...args, series: [...args.series, ...sameAxis] });
         args.stacked = definition.layout?.barmode === 'stack' || trace.stackgroup !== undefined;
@@ -1645,7 +1645,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         }
         const body = [provenance && `${PROVENANCE_PREFIX} ${provenance}`, recipe, obsidian.stringifyYaml(definition).trimEnd()].filter(Boolean).join('\n');
         const chart = analyzeChart(body, locale, await chartValidator());
-        const facts = factsFromDefinition(definition, args.target, args.target === undefined ? undefined : rebuild, unit);
+        const facts = factsFromDefinition(definition, args.target, args.target === undefined ? undefined : rebuild, unit, undefined, undefined, true);
         const ignoredArgs = Object.keys(args).filter(key => !['from_chart', 'style', 'target', 'title', 'caption'].includes(key));
         const text = [
             chart.problems.length
@@ -2327,7 +2327,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         for (const question of questions) question();
         const facts = chartFacts(args, factsMeta);
         const draft = titleDraft(facts, locale);
-        const lines = factLines(facts, locale);
+        // The title speaks of the values as the labels show them.
+        const told = inFull(args) === args ? facts : chartFacts(inFull(args), { ...factsMeta, exact: true });
+        const lines = factLines(told, locale);
         if (titleFrom === 'facts' && !ignoreTitleFrom) {
             if (!draft) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'facts로 만들 제목이 없습니다: 유효한 값이 없습니다. title을 주세요.' : 'No title template is available from facts. Supply a title.', true);
             args.title = factTitle(draft);
@@ -2419,7 +2421,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 ? 'staticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = "' + chartId + '". 노트에는 번호가 아니라 블록을 넣습니다.'
                 : 'staticBlock also renders as a chart in notes. In a note that will be exported to HWPX insert staticBlock: it is short and easy to copy exactly. HWPX Exporter also draws plotly blocks as images (check_export tells which). For PPTX, give create_deck or check_deck the id only, without copying the chart: slides[].chart = "' + chartId + '". A note takes the block, not the id.'
             : missingStaticLine(snippet);
-        const resultText = snippet => [...textLines, exportLine(snippet), ...lines, ...courseLines(facts, locale), nextStep(snippet)].join('\n');
+        const resultText = snippet => [...textLines, exportLine(snippet), ...lines, ...courseLines(told, locale), nextStep(snippet)].join('\n');
         let block = `\`\`\`plotly\n${yaml}\n\`\`\``;
         if (joinInfo) textLines.splice(1, 0, joinResultLine(joinInfo, locale));
         const sourcePrefix = locale === 'ko' ? '자료: ' : 'Source: ';
@@ -2427,7 +2429,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const reportSnippet = [block, ...(lines.length ? [lines.map(line => `- ${line}`).join('\n')] : []), ...(caption ? [caption.startsWith(sourcePrefix) ? caption : `${sourcePrefix}${caption}`] : [])].join('\n\n');
         const result = {
             content: [{ type: 'text', text: resultText('reportSnippet') }],
-            structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { chartId, staticBlock, staticBlockUse: staticUse('reportSnippet') } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(appliedArgs.length ? { normalizedArgs: appliedArgs } : {}), ...(Object.keys(filled).length ? { filled } : {}), ...(source ? { source } : {}), ...(source?.labelPrefix ? { labelPrefix: source.labelPrefix } : {}), facts: publicFacts(facts), ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
+            structuredContent: { valid: chart.problems.length === 0, problems: chart.problems.length, ...(chart.advice.length ? { advice: chart.advice } : {}), ...(staticBlock ? { chartId, staticBlock, staticBlockUse: staticUse('reportSnippet') } : { staticBlockMissing }), ...(ignoredArgs.length ? { ignoredArgs } : {}), ...(appliedArgs.length ? { normalizedArgs: appliedArgs } : {}), ...(Object.keys(filled).length ? { filled } : {}), ...(source ? { source } : {}), ...(source?.labelPrefix ? { labelPrefix: source.labelPrefix } : {}), facts: publicFacts(told), ...(draft ? { titleDraft: draft } : {}), factLines: lines, reportSnippet },
             ...(resource ? { _meta: resource } : {})
         };
         if (joinInfo) result.structuredContent.join = joinInfo;

@@ -35,10 +35,26 @@ test('rows of a series come with their steps and longest runs', async () => {
 
 test('a missing value ends a run, and runs of the same length are counted', async () => {
     const gap = await analyze(`주차,값\n${weeks([1, 2, 3, '', 4, 5, 6, 2])}`, { type: 'rows', columns: ['주차', '값'] });
-    assert.deepEqual(gap.courses, ['값 흐름: 최고 6(2026-W16), 최저 1(2026-W10) · 앞 기간보다 오른 때 4번(2026-W11, 2026-W12, 2026-W15, 2026-W16), 내린 때 1번(2026-W17) · 가장 긴 연속 증가 2번(2026-W14 4 → 2026-W16 6, +2), 같은 길이가 1번 더 있음']);
+    assert.deepEqual(gap.courses, ['값 흐름: 최고 6(2026-W16), 최저 1(2026-W10) · 앞 기간보다 오른 때 4번(2026-W11, 2026-W12, 2026-W15, 2026-W16), 내린 때 1번(2026-W17), 바로 앞 기간의 값이 없어 견주지 않은 때 1번(2026-W14) · 가장 긴 연속 증가 2번(2026-W14 4 → 2026-W16 6, +2), 같은 길이가 1번 더 있음']);
     // 0.30000000000000004 is 0.3, and a rise without a fall says so.
     const rising = await analyze(`주차,값\n${weeks([0.1, 0.2, 0.3, 0.30000000000000004, 0.4])}`, { type: 'rows', columns: ['주차', '값'] }, 'en');
     assert.match(rising.courses[0], /up 3 times \(.*\), down never, unchanged once · longest run of rises: 2 /);
+});
+
+test('a period that the data leaves out ends a run', async () => {
+    const course = async (labels, locale) => (await analyze(`기간,값\n${labels.map((label, i) => `${label},${i + 1}`).join('\n')}`, { type: 'rows', columns: ['기간', '값'] }, locale)).courses[0];
+    assert.match(await course(['2026-W01', '2026-W02', '2026-W05', '2026-W06', '2026-W07']), /오른 때 3번\(2026-W02, 2026-W06, 2026-W07\), 내린 때 0번, 바로 앞 기간의 값이 없어 견주지 않은 때 1번\(2026-W05\) · 가장 긴 연속 증가 2번\(2026-W05 3 → 2026-W07 5, /);
+    assert.match(await course(['2026-01', '2026-02', '2026-04', '2026-05', '2026-07', '2026-08'], 'en'), /up 3 times \(.*\), down never, period before missing 2 times \(2026-04, 2026-07\)$/);
+    // The year ends: week 53 of 2026 is followed by week 1, week 52 of 2025 as well, and the fourth quarter by the first.
+    for (const whole of [['2026-W51', '2026-W52', '2026-W53', '2027-W01', '2027-W02'], ['2025-W51', '2025-W52', '2026-W01', '2026-W02', '2026-W03'], ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03'], ['2025-Q3', '2025-Q4', '2026-Q1', '2026-Q2', '2026-Q3'],
+        ['2022', '2023', '2024', '2025', '2026'], ['2026-11-05', '2026-11-06', '2026-11-09', '2026-11-10', '2026-11-11']])
+        assert.match(await course(whole), /오른 때 4번.*가장 긴 연속 증가 4번/, whole.join());
+    assert.match(await course(['2026-W50', '2026-W51', '2026-W52', '2027-W01', '2027-W02']), /견주지 않은 때 1번\(2027-W01\)/, 'week 53 of 2026 is missing');
+});
+
+test('one more in thirteen digits is a rise', async () => {
+    const { courses } = await analyze(`주차,값\n${weeks([10000000000000, 10000000000001, 10000000000002, 10000000000002, 10000000000003])}`, { type: 'rows', columns: ['주차', '값'] });
+    assert.match(courses[0], /오른 때 3번\(2026-W11, 2026-W12, 2026-W14\), 내린 때 0번, 같은 때 1번/);
 });
 
 test('each number column has its course, for the rows that the filter leaves', async () => {
@@ -147,7 +163,11 @@ test('nothing is added where both readings are the same, or the bar is a charact
         assert.doesNotMatch((await analyze(SURVEY, { ...rows, filter })).text, /하나라도/);
     const bars = await analyze('이름,값\nA|B,1\nA,2\nB,3', { ...rows, filter: [is('이름', 'A|B', 'contains')] });
     assert.deepEqual([bars.data.matchedRows, /하나라도/.test(bars.text)], [1, false]);
-    // Whole names of items stay items: 가 does not bring 가나 along.
-    const items = await analyze('품목,값\n가,1\n가나,2\n다,3', { ...rows, filter: [is('품목', '가|다', 'contains')] });
-    assert.equal(items.data.matchedRows, 2);
+    // Two names of items are two eq conditions, unless a further value holds one of them: contains picks it, and says so.
+    const names = [is('품목', '가|다', 'contains')], items = await analyze('품목,값\n가,1\n가나,2\n다,3', { ...rows, filter: names });
+    assert.equal(items.data.matchedRows, 3);
+    assert.match(items.text, /'가' 2행, '다' 1행, .*그 글자가 든 값도 들어 있습니다: '가나'\. 이름이 똑같은 행만 고르려면 값마다 eq 조건/);
+    assert.match((await analyze('품목,값\n가,1\n가나,2\n다,3', { ...rows, filter: names }, 'en')).text, /are in it as well: '가나'\. To select only the rows with exactly these names/);
+    const exact = await analyze('품목,값\n가,1\n나,2\n다,3', { ...rows, filter: names });
+    assert.deepEqual([exact.data.matchedRows, /들어 있습니다/.test(exact.text)], [2, false]);
 });

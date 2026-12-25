@@ -12,10 +12,10 @@ const bundle = new Module(path.join(__dirname, 'exact-plugin.js'), module);
 bundle.filename = bundle.id; bundle.paths = Module._nodeModulePaths(__dirname);
 bundle._compile(require('./helpers/build-plugin')(), bundle.filename);
 Module._load = load;
+const provider = csv => bundle.exports.createAgentProvider({ manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' },
+    app: { vault: { getAbstractFileByPath: file => file === 'data.csv' ? { path: file, extension: 'csv' } : null, cachedRead: async () => csv } } }, 'ko');
 const analyze = async (csv, analysis) => {
-    const provider = bundle.exports.createAgentProvider({ manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' },
-        app: { vault: { getAbstractFileByPath: file => file === 'data.csv' ? { path: file, extension: 'csv' } : null, cachedRead: async () => csv } } }, 'ko');
-    const result = await provider.callTool('eda_analyze', { path: 'data.csv', analysis });
+    const result = await provider(csv).callTool('eda_analyze', { path: 'data.csv', analysis });
     return { error: result.isError === true, text: result.content[0].text, data: result.structuredContent };
 };
 
@@ -62,4 +62,25 @@ test('sums keep the cents of their data, and their traces are gone', async () =>
     assert.equal(summary.statistics.sum, 3216.37);
     const large = await analyze('부서,금액(달러)\n가,12345678901234.55\n가,0.01\n', { type: 'aggregate', columns: ['부서', '금액(달러)'] });
     assert.deepEqual(large.data.display.value, ['12,345,678,901,234.56']);
+});
+
+test('the grand total is taken from the values, and cents tell written values apart', async () => {
+    const { data } = await analyze('구분,금액\n가,10000000000000000\n가,1\n나,-10000000000000000\n', { type: 'aggregate', columns: ['구분', '금액'] });
+    assert.equal(data.total, 1);
+    const cents = await analyze('항목,금액\n가,100000000000000.11\n나,5\n', { type: 'check', columns: ['항목', '금액'], written: [['가', '100,000,000,000,000.12'], ['나', '5']] });
+    assert.match(cents.text, /같음 1개, 다름 1개/);
+});
+
+test('a chart of sums tells the amounts in full, and its labels and its title stay rounded', async () => {
+    const { content, structuredContent: chart } = await provider('부서,금액(USD)\n가,100.01\n나,150.12\n나,50.12\n').callTool('build_chart', { type: 'bar', title: '부서별',
+        source: { path: 'data.csv', analysis: { type: 'aggregate', columns: ['부서', '금액(USD)'], function: 'sum' } }, series: [{ column: 'value' }] });
+    assert.match(content[0].text, /최댓값: 나 200\.24 · /);
+    assert.deepEqual(chart.factLines, ['최댓값: 나 200.24 · 표시 2곳 중 유효 2곳', '최솟값: 가 100.01 · 표시 2곳 중 유효 2곳']);
+    assert.equal(chart.facts.series[0].max.display, '200.24');
+    assert.equal(chart.titleDraft, '나 200으로 가장 큼');
+    assert.match(chart.reportSnippet, /"text": \[\s*"200",\s*"100"\s*\]/);
+    // A mean has more digits than its data, and keeps its rounding everywhere.
+    const { structuredContent: mean } = await provider('부서,값\n가,1\n가,2\n가,2\n나,4\n').callTool('build_chart', { type: 'bar', title: '평균',
+        source: { path: 'data.csv', analysis: { type: 'aggregate', columns: ['부서', '값'], function: 'mean' } }, series: [{ column: 'value' }] });
+    assert.match(mean.factLines[1], /가 1\.67 · /);
 });

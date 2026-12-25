@@ -1,12 +1,12 @@
 // How a series goes from one period to the next. A caller that gets the values alone counts the steps by eye:
 // thirteen falling weeks were reported as twelve, and a series with three falls as rising all the time.
 
+import { minus, tidy } from './exact.js';
+import { isNextPeriod, periodKey } from './period.js';
+
 const POINTS = 5;
 const RUN = 2;
 const NAMED = 4;
-
-// 49.999999999999 is 50 that a division left a trace on.
-const same = (a, b) => a === b || Math.abs(a - b) <= 5e-13 * Math.max(Math.abs(a), Math.abs(b));
 
 /** The longest unbroken run among the steps of one direction; the latest one where several are as long. */
 function longestRun(steps, last) {
@@ -22,20 +22,21 @@ function longestRun(steps, last) {
     return length < RUN ? undefined : { ...run, length, more: longest.length - 1, toEnd: run.to === last };
 }
 
-/** Which periods lie above and below the period before, and the longest run each way. A period without a value ends a run. */
-export function seriesCourse(values) {
-    const up = [], down = [];
+/** Which periods lie above and below the period before, and the longest run each way. Where the period before is missing or has no value, the two are not compared and a run ends. */
+export function seriesCourse(values, labels = []) {
+    const up = [], down = [], alone = [], keys = labels.map(label => periodKey(String(label), { compact: true }));
     let points = 0, unchanged = 0, last = -1;
     values.forEach((value, i) => {
         if (!Number.isFinite(value)) return;
         points++;
         last = i;
+        if (points === 1) return;
         const before = values[i - 1];
-        if (!i || !Number.isFinite(before)) return;
-        if (same(value, before)) unchanged++;
-        else (value > before ? up : down).push(i);
+        if (!Number.isFinite(before) || keys.length && isNextPeriod(keys[i - 1], keys[i]) === false) { alone.push(i); return; }
+        const step = minus(tidy(value), tidy(before));
+        if (step) (step > 0 ? up : down).push(i); else unchanged++;
     });
-    return points < POINTS ? undefined : { up, down, unchanged, rise: longestRun(up, last), fall: longestRun(down, last) };
+    return points < POINTS ? undefined : { up, down, unchanged, alone, rise: longestRun(up, last), fall: longestRun(down, last) };
 }
 
 const times = (n, ko) => ko ? `${n}번` : n === 0 ? 'never' : n === 1 ? 'once' : `${n} times`;
@@ -48,7 +49,7 @@ function runText({ from, to, change, length, more, toEnd }, rising, ko) {
 }
 
 /** One line about a course whose steps and runs carry the labels and the values as displayed. */
-export function courseLine({ up, down, unchanged, rise, fall }, { name = '', by, max, min } = {}, locale = 'ko') {
+export function courseLine({ up, down, unchanged, alone = [], rise, fall }, { name = '', by, max, min } = {}, locale = 'ko') {
     const ko = locale === 'ko';
     const steps = (labels, korean, english) => {
         const list = labels.length && labels.length <= NAMED ? `(${labels.join(', ')})` : '';
@@ -57,7 +58,8 @@ export function courseLine({ up, down, unchanged, rise, fall }, { name = '', by,
     const parts = [
         max && min ? ko ? `최고 ${max.display}(${max.label}), 최저 ${min.display}(${min.label})` : `highest ${max.display} (${max.label}), lowest ${min.display} (${min.label})` : '',
         `${ko ? '앞 기간보다 ' : 'against the period before '}${[steps(up, '오른', 'up'), steps(down, '내린', 'down'),
-            unchanged ? ko ? `같은 때 ${times(unchanged, ko)}` : `unchanged ${times(unchanged, ko)}` : ''].filter(Boolean).join(', ')}`,
+            unchanged ? ko ? `같은 때 ${times(unchanged, ko)}` : `unchanged ${times(unchanged, ko)}` : '',
+            alone.length ? steps(alone, '바로 앞 기간의 값이 없어 견주지 않은', 'period before missing') : ''].filter(Boolean).join(', ')}`,
         rise && runText(rise, true, ko), fall && runText(fall, false, ko)
     ];
     return `${ko ? `${name ? `${name} ` : ''}흐름${by ? `(${by} 순)` : ''}` : `Course${name ? ` of ${name}` : ''}${by ? ` by ${by}` : ''}`}: ${parts.filter(Boolean).join(' · ')}`.replace(/\p{Cc}/gu, ' ');

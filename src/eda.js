@@ -279,9 +279,9 @@ function aggregate(dataset, spec, locale, forChart, meanForPercent) {
     const reduce = group => reduceValues(fn, group.values, group.rows);
     let list = [...groups].map(([key, group]) => ({ group: label(key), rows: group.rows, value: reduce(group) }));
     const additive = fn === 'sum' || fn === 'count';
-    const total = additive ? sumOf(list.map(g => g.value)) : null;
-    const allValues = additive ? [] : [...groups.values()].flatMap(group => group.values);
-    const overall = allValues.length ? reduce({ values: allValues }) : null;
+    // From the values and not from the sums of the groups, which hold no more than fifteen or sixteen digits.
+    const allValues = [...groups.values()].flatMap(group => group.values), all = { values: allValues, rows: included.length };
+    const total = additive ? reduce(all) : null, overall = !additive && allValues.length ? reduce(all) : null;
     if (sort === 'desc') list.sort((a, b) => b.value - a.value || compareText(a.group, b.group));
     else if (sort === 'asc') list.sort((a, b) => a.value - b.value || compareText(a.group, b.group));
     else if (sort === 'label') list.sort((a, b) => compareNatural(a.group, b.group));
@@ -1513,6 +1513,8 @@ export function splitItemLists(dataset, filter) {
         if (index < 0 || !['eq', 'contains'].includes(op) || typeof value !== 'string' || !/[|,]/.test(value) || filter.some(other => other !== condition && other.column === column)) return [condition];
         const cells = new Set(dataset.rows.map(row => row[index].trim())), items = [...new Set(value.split(/[|,]/).map(item => item.trim()).filter(Boolean))];
         if (items.length < 2 || !items.every(item => cells.has(item)) || picksRows(dataset, condition, index)) return [condition];
+        // contains "A|B" picks AX as well; only where there is no such cell the names say the same.
+        if (op === 'contains' && value.includes('|') && [...cells].some(cell => !items.includes(cell) && items.some(item => cell.includes(item)))) return [condition];
         lists.push(`${column} ${JSON.stringify(value)}`);
         return items.map(item => ({ column, op: 'eq', value: item }));
     });

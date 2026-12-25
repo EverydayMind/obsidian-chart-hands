@@ -131,6 +131,8 @@ export function emptySelectionLines(dataset, result, filter = [], locale) {
     ];
 }
 
+const OTHERS = 5;
+
 /** That contains "A|B" picked the rows with one of the texts, and how many hold each of them. */
 export function eitherLines(dataset, filter, locale, filterName) {
     return (Array.isArray(filter) ? filter : []).flatMap(condition => {
@@ -138,8 +140,13 @@ export function eitherLines(dataset, filter, locale, filterName) {
         const rows = either ? selectRows(dataset, filter, locale, filterName) : [];
         if (!rows.length) return [];
         const counts = either.map(text => ({ text: operand(text), n: rows.filter(({ row }) => row[index].includes(text)).length }));
-        return [locale === 'ko' ? `${condition.column}에 ${counts.map(({ text }) => `'${text}'`).join(', ')} 중 하나라도 든 행을 골랐습니다(${counts.map(({ text, n }) => `'${text}' ${n}행`).join(', ')}, 여럿이 든 행도 한 번만 셈).`
-            : `Selected the rows whose ${condition.column} holds at least one of ${counts.map(({ text }) => `'${text}'`).join(', ')} (${counts.map(({ text, n }) => `'${text}' in ${n}`).join(', ')}; a row with several of them counts once).`];
+        // Where the texts are names of items, AX comes along with A|B, and a caller that meant the names alone must see it.
+        const cells = [...new Set(rows.map(({ row }) => row[index].trim()))], others = either.some(text => cells.includes(text)) ? cells.filter(cell => !either.includes(cell)) : [];
+        const named = others.slice(0, OTHERS).map(cell => `'${operand(cell)}'`).join(', '), more = others.length - OTHERS;
+        const extra = !others.length ? '' : locale === 'ko' ? ` 이름이 똑같지는 않지만 그 글자가 든 값도 들어 있습니다: ${named}${more > 0 ? ` 외 ${more}개` : ''}. 이름이 똑같은 행만 고르려면 값마다 eq 조건을 하나씩 줍니다.`
+            : ` Other values that hold one of the texts are in it as well: ${named}${more > 0 ? ` and ${more} more` : ''}. To select only the rows with exactly these names, give one eq condition for each.`;
+        return [(locale === 'ko' ? `${condition.column}에 ${counts.map(({ text }) => `'${text}'`).join(', ')} 중 하나라도 든 행을 골랐습니다(${counts.map(({ text, n }) => `'${text}' ${n}행`).join(', ')}, 여럿이 든 행도 한 번만 셈).`
+            : `Selected the rows whose ${condition.column} holds at least one of ${counts.map(({ text }) => `'${text}'`).join(', ')} (${counts.map(({ text, n }) => `'${text}' in ${n}`).join(', ')}; a row with several of them counts once).`) + extra];
     });
 }
 
