@@ -137,6 +137,8 @@ test('every authored Korean source literal is exercised by the Korean output fix
     }
     files['units.csv'] = '월,금액\n2026-01,"1,500 USD"\n2026-02,"2,000 USD"\n2026-03,"3,000 USD"\n2026-04,"4,000 USD"';
     for (const written of [[['2026-01', '1,500 EUR'], ['2026-03', '—'], ['2026-12', '1']]]) await call('eda_analyze', { path: 'units.csv', analysis: { type: 'check', columns: ['월', '금액'], written } });
+    files['signed.csv'] = '월,증감\n2026-01,-3\n2026-02,4';
+    await call('eda_analyze', { path: 'signed.csv', analysis: { type: 'check', columns: ['월', '증감'], written: [['2026-01', '3 감소'], ['2026-02', '4']] } });
     for (const columns of [['group', 'value'], ['value', 'group']]) await call('eda_analyze', { path: 'rates.csv', analysis: { type: 'check', columns: columns.slice(), written: [['A', '1']] } });
     await call('eda_analyze', { path: 'written.csv', analysis: { type: 'rows', columns: ['key', 'value'], limit: 3, offset: 59 } });
     files['weeks.csv'] = `week,item,value,memo\n${Array.from({ length: 20 }, (_, i) => `2026-W${10 + Math.floor(i / 2)},item${i % 2},${i},`).join('\n')}`;

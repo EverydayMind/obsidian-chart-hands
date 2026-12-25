@@ -63,18 +63,29 @@ test('what the document leaves out is named only where the document should hold 
     assert.equal(one.notWritten, undefined); assert.equal(one.moreInData, 3);
 });
 
-test('units, rounding and signs in words are read as a person reads them', async () => {
+test('units, rounding and signs are read as a person reads them', async () => {
     const call = run('주,금액,증감,감소율\n2026-W44,"1,500 USD",1.005,1.5\n2026-W45,"2,000 USD",-12.1,2.5\n');
     const check = async (columns, written) => (await call({ type: 'check', columns: ['주', ...columns], written: [['2026-W44', ...written[0]], ['2026-W45', ...written[1]]] }));
     const units = await check(['금액'], [['1,500 EUR'], ['2,000']]);
     assert.equal(units.data.same, 1); assert.equal(units.data.differences, 0);
     assert.deepEqual(units.data.units, [{ key: '2026-W44', column: '금액', written: '1,500 EUR', data: '1,500 USD' }]);
     assert.match(units.text, /숫자는 같지만 단위가 다르게 적힌 값 1개:\n- 2026-W44 · 금액: 적힌 값 1,500 EUR, 자료 1,500 USD/);
-    const rounded = await check(['증감'], [['1.01'], ['12.1% 감소']]);
+    const rounded = await check(['증감'], [['1.01'], ['▽12.1%']]);
     assert.equal(rounded.data.same, 2); assert.equal(rounded.data.rounded, 1);
-    // "감소" beside a rise is wrong, and under a rate of decrease it only repeats the name of the column.
-    assert.deepEqual((await check(['증감'], [['1.0% 감소'], ['12.1% 증가']])).data.different.map(({ written }) => written), ['1.0% 감소', '12.1% 증가']);
-    assert.equal((await check(['감소율'], [['1.5% 감소'], ['2.5%']])).data.same, 2);
+    assert.deepEqual((await check(['증감'], [['+1.0% 증가'], ['+12.1% 증가']])).data.different.map(({ written, signOnly }) => [written, signOnly]), [['+12.1% 증가', true]]);
+});
+
+test('a direction written in words is shown beside the data, not judged', async () => {
+    const call = run('주,증감,감소율\n2026-W44,1.005,1.5\n2026-W45,-12.1,2.5\n');
+    const check = async (column, first, second) => call({ type: 'check', columns: ['주', column], written: [['2026-W44', first], ['2026-W45', second]] });
+    const { data, text } = await check('증감', '1.0% 감소', '12.1% 빠짐');
+    assert.equal(data.same, 0); assert.equal(data.differences, 0);
+    assert.deepEqual(data.worded.map(({ written, data: value }) => [written, value]), [['1.0% 감소', '1.005'], ['12.1% 빠짐', '-12.1']]);
+    assert.match(text, /크기는 같고 오르내림을 말로 적은 값 2개입니다\. [^\n]*:\n- 2026-W44 · 증감: 적힌 값 1\.0% 감소, 자료 1\.005\n- 2026-W45 · 증감: 적힌 값 12\.1% 빠짐, 자료 -12\.1/);
+    // Another size is a difference whatever the words say.
+    assert.deepEqual((await check('증감', '1.2% 감소', '-12.1')).data.different.map(({ written }) => written), ['1.2% 감소']);
+    // A column without negative values has no direction to check.
+    assert.equal((await check('감소율', '1.5% 감소', '2.5%')).data.same, 2);
 });
 
 test('a name written with other spaces or capitals is the same row', async () => {

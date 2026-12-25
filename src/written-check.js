@@ -24,7 +24,6 @@ const keyOf = text => {
     return key.startsWith('S:') ? key.replace(/\s/gu, '').toLowerCase().replace(/^s:/u, 'S:') : key;
 };
 const NUMBER = /[+\-−△▲▽▼]?[ \t]*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/gu;
-const DOWN = /감소|하락|줄어|줄었|decreas|declin|fell|drop|down/iu;
 
 // "28.3억 달러" and "+24.1% 증가" hold one number each; the unit is the column's own.
 function writtenNumber(text) {
@@ -36,22 +35,25 @@ function writtenNumber(text) {
     const value = parseCell(digits)?.value;
     if (value === undefined) return null;
     const next = /^[ \t]*[^\s\d.,()]+/u.exec(text.slice(match.index + match[0].length))?.[0] ?? '';
-    return { value, text: digits, unit: parseCell(digits + next)?.unit ?? '' };
+    const unsigned = !/^[+\-−△]/u.test(digits) && /\p{L}/u.test(text);
+    return { value, text: digits, unit: parseCell(digits + next)?.unit ?? '', ...(unsigned ? { unsigned } : {}) };
 }
 const decimals = text => /\.(\d+)/u.exec(text)?.[1].length ?? 0;
 const same = (a, b) => tidy(a) === tidy(b);
 const roundTo = (value, places) => Number(fixed(value, places));
 
-function compareCell(written, data, numeric, column) {
+/** `signed`: the column holds negative values, so that the direction of a value matters. */
+function compareCell(written, data, { numeric, signed }) {
     if (!numeric) return { result: keyOf(written) === keyOf(data) ? 'same' : 'different' };
     const number = writtenNumber(written), stored = parseCell(data);
     if (!number || !stored) return { result: 'unreadable' };
-    // "1.5% 감소" states the sign in words, except under a column that is itself a decrease.
-    const value = number.value > 0 && DOWN.test(written) && !DOWN.test(column) ? -number.value : number.value;
-    const exact = same(value, stored.value);
-    if (!exact && !same(value, roundTo(stored.value, decimals(number.text)))) return { result: 'different', ...(same(Math.abs(value), Math.abs(stored.value)) ? { signOnly: true } : {}) };
+    const agree = (a, b) => same(a, b) || same(a, roundTo(b, decimals(number.text)));
+    const size = agree(Math.abs(number.value), Math.abs(stored.value));
+    // "1.5% 감소", "3 lower": the direction stands in the words, and reading them is left to the reader.
+    if (size && signed && number.unsigned) return { result: 'worded' };
+    if (!agree(number.value, stored.value)) return { result: 'different', ...(size ? { signOnly: true } : {}) };
     if (number.unit && stored.unit && number.unit.replace(/\s/gu, '') !== stored.unit.replace(/\s/gu, '')) return { result: 'unit' };
-    return { result: 'same', ...(exact ? {} : { rounded: true }) };
+    return { result: 'same', ...(same(number.value, stored.value) ? {} : { rounded: true }) };
 }
 
 /** A column whose values tell the rows of one key apart, with the last of them: the filter that leaves one row. */
@@ -104,8 +106,8 @@ export function checkWritten(dataset, rows, spec, indexes, locale) {
         fail(`${spec.columns[0]} ${plain(crowded)}의 행이 자료에 ${matches.length}개 있어 어느 행과 맞출지 정할 수 없습니다. filter로 한 행만 남기세요.${apart ? ` ${apart.name} 열이 서로 다릅니다(${apart.first}~${apart.last}). 예: ${filter}` : ''}`,
             `${spec.columns[0]} ${plain(crowded)} has ${matches.length} rows in the data, so the row to compare with is not clear. Leave one row with filter.${apart ? ` They differ in ${apart.name} (${apart.first}–${apart.last}). Example: ${filter}` : ''}`);
     }
-    const numeric = indexes.map(i => columnFacts(rows, i).strictNumeric);
-    const different = [], units = [], unreadable = [], notInData = [], seen = new Set();
+    const kinds = indexes.map(i => columnFacts(rows, i)).map(({ strictNumeric, parsed }) => ({ numeric: strictNumeric, signed: parsed.some(value => value < 0) }));
+    const different = [], units = [], worded = [], unreadable = [], notInData = [], seen = new Set();
     let compared = 0, rounded = 0, dashes = 0;
     for (const cells of written) {
         const key = keyOf(cells[0]), row = byKey.get(key)?.[0];
@@ -118,20 +120,22 @@ export function checkWritten(dataset, rows, spec, indexes, locale) {
                 if (DASH.test(text) && !holdsNothing(data)) dashes++;
                 continue;
             }
-            const found = compareCell(text, data, numeric[i], spec.columns[i]);
+            const found = compareCell(text, data, kinds[i]);
             compared++;
             if (found.rounded) rounded++;
             const entry = { key: plain(cells[0]), column: spec.columns[i], written: text, data };
             if (found.result === 'different') different.push({ ...entry, ...(found.signOnly ? { signOnly: true } : {}) });
             else if (found.result === 'unit') units.push(entry);
+            else if (found.result === 'worded') worded.push(entry);
             else if (found.result === 'unreadable') unreadable.push(entry);
         }
     }
     const name = key => plain(byKey.get(key)[0][indexes[0]]), { named, others } = leftOut(byKey, seen);
     return {
-        type: 'check', columns: spec.columns, compared, same: compared - different.length - units.length - unreadable.length, ...(rounded ? { rounded } : {}),
+        type: 'check', columns: spec.columns, compared, same: compared - different.length - units.length - worded.length - unreadable.length, ...(rounded ? { rounded } : {}),
         differences: different.length, different: different.slice(0, LISTED_CELLS),
         ...(units.length ? { unitCells: units.length, units: units.slice(0, LISTED) } : {}),
+        ...(worded.length ? { wordedCells: worded.length, worded: worded.slice(0, LISTED) } : {}),
         ...(unreadable.length ? { unreadableCells: unreadable.length, unreadable: unreadable.slice(0, LISTED) } : {}),
         ...(dashes ? { dashCells: dashes } : {}),
         ...(notInData.length ? { notInData: { count: notInData.length, first: notInData.slice(0, LISTED), dataHas: [...byKey.keys()].slice(0, 3).map(name) } } : {}),
@@ -172,7 +176,7 @@ export const checkCallLine = (call, locale) => locale === 'ko'
     : `If you are checking whether values written in a document or on a slide agree with this data, compare them with the next call; comparing by eye misses values that differ. Give one line per row of the document, put the values as they are written there in place of ${OPEN} and call eda_analyze with the same path. It returns only the values that differ. analysis: ${JSON.stringify(call)}`;
 
 export function checkLines(result, locale) {
-    const ko = locale === 'ko', key = result.columns[0], { compared, same: equal, rounded, differences, different, unitCells = 0, units = [], unreadable = [], unreadableCells = 0, dashCells, notInData, notWritten, moreInData } = result;
+    const ko = locale === 'ko', key = result.columns[0], { compared, same: equal, rounded, differences, different, unitCells = 0, units = [], wordedCells = 0, worded = [], unreadable = [], unreadableCells = 0, dashCells, notInData, notWritten, moreInData } = result;
     const cell = ({ key: name, column, written, data, signOnly }) => ko
         ? `- ${name} · ${column}: 적힌 값 ${written}, 자료 ${data || '빈칸'}${signOnly ? ' (부호만 다름)' : ''}`
         : `- ${name} · ${column}: written ${written}, data ${data || 'blank'}${signOnly ? ' (only the sign differs)' : ''}`;
@@ -183,6 +187,7 @@ export function checkLines(result, locale) {
             : `Compared ${compared} written values: ${equal} the same${rounded ? ` (${rounded} of them after rounding)` : ''}, ${differences} different.`,
         ...different.map(cell), ...more(differences - different.length),
         ...(unitCells ? [ko ? `숫자는 같지만 단위가 다르게 적힌 값 ${unitCells}개:` : `${unitCells} values with the same number and another unit:`, ...units.map(cell), ...more(unitCells - units.length)] : []),
+        ...(wordedCells ? [ko ? `크기는 같고 오르내림을 말로 적은 값 ${wordedCells}개입니다. 말이 자료의 부호와 맞는지는 글로 확인하세요:` : `${wordedCells} values of the same size whose direction is written in words. Read whether the words agree with the sign in the data:`, ...worded.map(cell), ...more(wordedCells - worded.length)] : []),
         ...(unreadableCells ? [ko ? `숫자로 읽지 못해 대조하지 않은 값 ${unreadableCells}개:` : `${unreadableCells} values not compared, because they do not read as one number:`, ...unreadable.map(cell), ...more(unreadableCells - unreadable.length)] : []),
         ...(dashCells ? [ko ? `줄표로 적힌 칸 ${dashCells}개는 대조하지 않았습니다.` : `${dashCells} cells written as a dash were not compared.`] : []),
         ...(notInData ? [(ko ? `자료에 없는 ${key} ${notInData.count}개: ${names(notInData)}.` : `${notInData.count} ${key} not in the data: ${names(notInData)}.`)
