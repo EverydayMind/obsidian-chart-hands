@@ -7,9 +7,16 @@ import { formatConditions } from './source-line.js';
 
 const LISTED = 8;
 const LONG = 40;
+/** A cell with more characters is a text, not a name or a period that was written differently. */
+const NAME = 200;
 const short = value => {
     const text = value.replace(/\s+/gu, ' ').trim(), cut = [...text].slice(0, LONG).join('');
     return cut === text ? text : `${cut}…`;
+};
+/** The text of a condition as it was given: a blank at its start or end belongs to it. */
+const operand = value => {
+    const text = [...value.replace(/[\r\n\t]/gu, ' ')];
+    return text.length > LONG ? `${text.slice(0, LONG).join('')}…` : text.join('');
 };
 /** For finding a similar text: no blanks, no capitals, and 'W1' for 'W01'. */
 const bare = value => value.replace(/\s/gu, '').toLowerCase().replace(/(^|[^\d.])0+(?=\d)/gu, '$1');
@@ -27,6 +34,12 @@ function standsIn(part, whole) {
 const periodsOf = (dataset, columns) => columns.map(i => ({ i, period: inspectColumn(dataset, i).period }))
     .filter(({ period }) => period?.hasYear)
     .map(({ i, period }) => ({ i, start: cell => periodBounds(period.keyMap.get(cell.trim()) ?? '')?.start }));
+
+/** Whether a column holds parts of a year: months or quarters without their year, or the bare numbers of months, quarters or weeks. */
+function dividesYear(dataset, i) {
+    const { period } = inspectColumn(dataset, i);
+    return period ? !period.hasYear : dataset.rows.every(row => /^\s*(?:0?[1-9]|[1-4]\d|5[0-3])?\s*$/u.test(row[i]));
+}
 
 /** The one row of the latest period before this start; nothing when that period has several rows. */
 function rowBefore(rows, { i, start }, chosen) {
@@ -49,9 +62,9 @@ export function rowBeforeLine(dataset, result, filter = [], locale) {
     if (result.type !== 'rows' || result.matchedRows !== 1 || result.rows.length !== 1) return '';
     const columnOf = ({ column }) => indexOf(dataset, column, locale), asked = [...new Set(filter.map(columnOf))];
     const series = periodsOf(dataset, asked), chosen = dataset.rows[result.rows[0].rowNumber - 1];
+    const periods = new Set(series.map(({ i }) => i)), years = series.some(({ i }) => /^\D*\d{4}\D*$/u.test(chosen[i]));
     // A month or quarter next to a column of years: the period before is not simply the year before.
-    if (!series.length || asked.some(i => inspectColumn(dataset, i).period?.hasYear === false)) return '';
-    const periods = new Set(series.map(({ i }) => i));
+    if (!series.length || asked.some(i => !periods.has(i) && (years ? dividesYear(dataset, i) : inspectColumn(dataset, i).period))) return '';
     const rows = selectRows(dataset, filter.filter(condition => !periods.has(columnOf(condition))), locale);
     // Two columns of periods (the week and the day it was entered) may name different rows: then none is the one before.
     const found = new Set(series.map(one => { const at = one.start(chosen[one.i]); return at === undefined ? undefined : rowBefore(rows, one, at); }));
@@ -82,10 +95,10 @@ const NONE = {
 /** What a column holds in place of a value that no row has: the values with that text in them, or else its range or its values. */
 function insteadLine(dataset, index, counts, { op, value }, locale) {
     const ko = locale === 'ko', values = [...counts.keys()], asked = bare(value), { role } = inspectColumn(dataset, index);
-    const none = NONE[ko ? 'ko' : 'en'][op](dataset.headers[index], short(value));
+    const none = NONE[ko ? 'ko' : 'en'][op](dataset.headers[index], operand(value));
     const list = (items, text) => items.slice(0, LISTED).map(text).join(', ') + (items.length > LISTED ? ko ? ` 외 ${items.length - LISTED}가지` : ` and ${items.length - LISTED} more` : '');
     // '99' is not similar to 99100: numbers are answered with their range.
-    const near = role === 'numeric' ? [] : values.filter(held => { const text = bare(held); return standsIn(asked, text) || (text.length > 1 && standsIn(text, asked)); });
+    const near = role === 'numeric' || asked.length > NAME ? [] : values.filter(held => { if (held.length > NAME) return false; const text = bare(held); return standsIn(asked, text) || (text.length > 1 && standsIn(text, asked)); });
     if (near.length) {
         const found = list(near, held => ko ? `${short(held)}(${counts.get(held)}행)` : `${short(held)} (${counts.get(held)} row${counts.get(held) > 1 ? 's' : ''})`);
         return ko ? `${none} 비슷한 값: ${found}.` : `${none} Similar values: ${found}.`;
@@ -106,7 +119,7 @@ export function emptySelectionLines(dataset, result, filter = [], locale) {
     const alone = filter.map(condition => ({ condition, rows: selectRows(dataset, [condition], locale).length })), held = new Map();
     const heldBy = index => held.get(index) ?? held.set(index, valueCounts(dataset, index)).get(index);
     // A caption may write a period that is only the beginning of a value like the value itself; here the two differ.
-    const named = ({ column, op, value }) => op === 'prefix' ? locale === 'ko' ? `${column} 앞부분 ${short(value)}` : `${column} starting with ${short(value)}` : formatConditions([{ column, op, value: short(value) }], locale);
+    const named = ({ column, op, value }) => op === 'prefix' ? locale === 'ko' ? `${column} 앞부분 ${operand(value)}` : `${column} starting with ${operand(value)}` : formatConditions([{ column, op, value: operand(value) }], locale);
     const counts = alone.map(({ condition, rows }) => `${named(condition)} → ${rows}`).join(', ');
     return [
         ...(alone.length > 1 ? [locale === 'ko' ? `조건마다 따로 맞는 행 수: ${counts}.` : `Rows that match each condition by itself: ${counts}.`] : []),

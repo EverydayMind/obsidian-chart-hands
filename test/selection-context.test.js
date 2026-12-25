@@ -104,6 +104,16 @@ test('two columns of periods give the row before only when they name the same on
     assert.doesNotMatch((await split({ type: 'rows', columns: ['값'], filter: [is('연도', '2026'), is('월', '3월')] })).text, before);
 });
 
+test('a numbered month next to a year gives no row before', async () => {
+    const monthly = run('year,month,item,value\n2025,2,가,5\n2025,3,가,1\n2026,2,가,2\n2026,3,가,3\n');
+    const both = await monthly({ type: 'rows', columns: ['value'], filter: [is('year', '2026'), is('month', '3')] });
+    assert.equal(both.data.rows.length, 1);
+    assert.doesNotMatch(both.text, before);
+    // A name next to the year is no part of it.
+    const yearly = run('연도,품목,값\n2025,가,1\n2025,나,7\n2026,가,3\n2026,나,9\n');
+    assert.equal((await yearly({ type: 'rows', columns: ['값'], filter: [is('연도', '2026'), is('품목', '나')] })).lines[1], '바로 앞 기간(연도 2025)의 행: 값 7');
+});
+
 test('a row before without a value says so', async () => {
     const gap = '주차,값,메모\n2026-W01,,\n2026-W02,2,\n';
     assert.equal((await run(gap)({ type: 'rows', columns: ['값'], filter: [is('주차', '2026-W02')] })).lines[1], '바로 앞 기간(주차 2026-W01)의 행: 요청한 열이 모두 빈 칸');
@@ -117,6 +127,13 @@ test('a similar value is not a piece of a longer number', async () => {
     assert.equal(await line('W10'), "주차 열에 'W10' 값이 없습니다. 비슷한 값: 2026-W10(1행).");
     assert.equal(await line('W4 (1월)'), "주차 열에 'W4 (1월)' 값이 없습니다. 있는 값: 2026-W01~2026-W12(12가지).");
     assert.equal((await run('값,메모\n100,a\n99100,b\n101,c')({ type: 'rows', columns: ['메모'], filter: [is('값', '99')] })).lines[1], "값 열에 '99' 값이 없습니다. 있는 값: 100, 99100, 101.");
+});
+
+test('a long text is no similar value, and the condition is shown with its blanks', async () => {
+    const long = await run(`비고,값\nx${'1'.repeat(300000)}x,1\n설비 점검,2\n`)({ type: 'rows', columns: ['값'], filter: [is('비고', '1'.repeat(150))] });
+    assert.doesNotMatch(long.text, /비슷한 값/);
+    const codes = await run('코드,값\nW10,1\nW20,2\n')({ type: 'rows', columns: ['값'], filter: [is('코드', ' W', 'prefix')] });
+    assert.match(codes.text, /코드 열에는 앞부분이 ' W'인 값이 없습니다\. 비슷한 값: W10\(1행\), W20\(1행\)\./);
 });
 
 test('text that no value holds or begins with is answered in the same way', async () => {
