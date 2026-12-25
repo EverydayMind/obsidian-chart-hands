@@ -1379,9 +1379,15 @@ export function validateChartSource(args, locale = 'ko') {
             if (source.analysis?.type === 'pivot' && axis.length === forbidden.length) collect(
                 `source.${axis.join(', source.')}: pivot의 가로축은 analysis.columns의 첫 열입니다. columns에 [가로축 열, 계열로 나눌 열, 값 열]을 주고 source.${axis[0]}는 빼세요. 예: ${example}`,
                 `source.${axis.join(', source.')}: a pivot takes its axis from the first of analysis.columns. Give columns as [axis column, column that splits the series, value column] and leave out source.${axis[0]}. Example: ${example}`);
-            else if (['summary', 'pivot'].includes(source.analysis?.type)) collect(
-                `source.${forbidden.join(', source.')}: source.analysis를 쓸 때는 source.analysis.filter에 조건을 주세요. 예: ${example}`,
-                `source.${forbidden.join(', source.')}: with source.analysis, put the filter in source.analysis.filter. Example: ${example}`);
+            else if (['summary', 'pivot'].includes(source.analysis?.type)) {
+                // Told only where a filter goes, a model answered a refused limit with a filter.
+                const unused = forbidden.filter(k => k !== 'filter').map(k => `source.${k}`).join(', ');
+                const ko = [...(unused ? [`${unused}: ${source.analysis.type} 분석에는 없는 설정이니 빼세요.`] : []),
+                    ...(forbidden.includes('filter') ? ['source.filter: 조건은 source.analysis.filter에 주세요.'] : [])];
+                const en = [...(unused ? [`${unused}: a ${source.analysis.type} analysis has no such setting; leave it out.`] : []),
+                    ...(forbidden.includes('filter') ? ['source.filter: put the filter in source.analysis.filter.'] : [])];
+                collect(`${ko.join(' ')} 예: ${example}`, `${en.join(' ')} Example: ${example}`);
+            }
             else collect(
                 `source.analysis와 함께 쓸 수 없는 source 키: ${forbidden.join(', ')}. 범주는 분석 결과의 그룹에서 오고, filter·sort·limit은 analysis 안에 씁니다. 예: ${example}`,
                 `source keys cannot be combined with source.analysis: ${forbidden.join(', ')}. Categories come from the analysis groups; put filter, sort and limit inside analysis. Example: ${example}`

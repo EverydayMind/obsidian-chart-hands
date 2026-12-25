@@ -536,3 +536,18 @@ test('WP-7 direct-call shapes blocked by host schema (empty, non-array, non-obje
         }
     }
 });
+
+test('a pivot or a summary says to leave out a limit or a sort, and where only a filter goes', () => {
+    const pivot = { type: 'pivot', columns: ['연도', '부서', '실적'] };
+    const refused = (source, locale) => {
+        try { resolveChartSource(data, { type: 'line', source: { path: 'data.csv', analysis: pivot, ...source }, series: [{ column: 'value' }] }, locale); } catch (error) { return error.message; }
+        return '';
+    };
+    const limit = refused({ limit: 200 }, 'ko');
+    assert.match(limit, /source\.limit: pivot 분석에는 없는 설정이니 빼세요\. 예: source:\{"path":"data\.csv","analysis":\{"type":"pivot"/);
+    assert.doesNotMatch(limit, /analysis\.filter/);
+    assert.match(refused({ limit: 5, sort: { column: '실적' } }, 'en'), /source\.sort, source\.limit: a pivot analysis has no such setting; leave it out\. Example: /);
+    const filter = [{ column: '부서', op: 'eq', value: 'A' }];
+    assert.match(refused({ filter }, 'ko'), /(^|\s)source\.filter: 조건은 source\.analysis\.filter에 주세요\. 예: /);
+    assert.match(refused({ filter, limit: 5 }, 'ko'), /source\.limit: pivot 분석에는 없는 설정이니 빼세요\. source\.filter: 조건은 source\.analysis\.filter에 주세요\. 예: /);
+});

@@ -130,6 +130,7 @@ test('every authored Korean source literal is exercised by the Korean output fix
         await call('build_chart', { type: 'bar', source: { path: sourcePath, analysis }, series: [{ column: analysis.period ? 'rate' : 'ratio' }] });
     }
     await call('build_chart', { type: 'bar', source: { path: 'plan.csv', labels: 'group', analysis: { type: 'aggregate', columns: ['value'], function: 'sum' } } });
+    await call('build_chart', { type: 'bar', source: { path: 'plan.csv', limit: 5, filter: 'x', analysis: { type: 'pivot', columns: ['group', 'plan', 'value'] } }, series: [{ column: 'value' }] });
     files['long.csv'] = `월,품목,값\n${['2026-01', '2026-02', '2026-03'].flatMap(month => ['가', '나', '다'].map((item, i) => `${month},${item}품,${i + 1}`)).join('\n')}`;
     files['many.csv'] = `월,지역,금액\n${['2026-01', '2026-02', '2026-03'].flatMap(month => Array.from({ length: 13 }, (_, i) => `${month},R${i},${i + 1}원`)).join('\n')}`;
     const several = ['가품', '나품'].map(value => ({ column: '품목', op: 'eq', value }));
