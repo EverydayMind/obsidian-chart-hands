@@ -1,5 +1,6 @@
 import * as obsidian from 'obsidian';
 import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotItems, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
+import { WRITTEN_ROW_LIMIT, checkCall, checkCallLine, checkLines } from './written-check.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { createChartIds } from './chart-ids.js';
@@ -665,13 +666,13 @@ const tools = [
     },
     {
         name: 'eda_analyze', title: 'Analyze a CSV dataset',
-        description: `summary: stats and shares for 1–20 numeric columns, ranked by function when they share a unit; with by (a category column), the function's value for each column in each group, ranked within each group (e.g. mean rating per respondent type). aggregate groups by columns[0], reduces columns[1] (sum, mean, count, min, max, median); count may omit columns[1]. For mean/min/max/median overall reduces all matching rows. Sort label or original for change from the previous group. pivot: [x, series, value?]; count may omit value and returns shares and ranks within each series. states: [group, period, state] shows how each group's category changed across periods. rows: paginated cells and row numbers. Period filter: {"column":"${period}","op":"gte","value":"2025-01"}.`,
+        description: `summary: stats and shares for 1–20 numeric columns, ranked by function when they share a unit; with by (a category column), the function's value for each column in each group, ranked within each group (e.g. mean rating per respondent type). aggregate groups by columns[0], reduces columns[1] (sum, mean, count, min, max, median); count may omit columns[1]. For mean/min/max/median overall reduces all matching rows. Sort label or original for change from the previous group. pivot: [x, series, value?]; count may omit value and returns shares and ranks within each series. states: [group, period, state] shows how each group's category changed across periods. rows: paginated cells and row numbers. check: finds the values of a document, slide or web page (written) that differ from this data. Period filter: {"column":"${period}","op":"gte","value":"2025-01"}.`,
         inputSchema: { type: 'object', additionalProperties: false, required: ['path', 'analysis'], properties: {
             path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1).' },
             table: { type: 'integer', minimum: 1, maximum: 1000, description: 'Markdown notes only: which pipe table to read, 1-based; default 1.' },
             join: joinSchema(locale, false),
             analysis: { type: 'object', additionalProperties: false, required: ['columns'], properties: {
-                type: { type: 'string', enum: ANALYSIS_TYPES, description: locale === 'ko' ? '생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. compare는 period가 있으면 [그룹, 값], 또는 그룹마다 열이 따로 있으면 그 값 열들을 받고, period가 없으면 [그룹, 값, 기준값]을 받습니다. histogram은 열 하나, correlation은 열 두 개가 필요합니다.' : 'If omitted, uses the only type that accepts these keys and columns. states: [group, period, state]. compare: with period, [group, value], or the value columns when each group is its own column. Without period, [group, value, reference]. histogram needs one column, correlation two.' },
+                type: { type: 'string', enum: ANALYSIS_TYPES, description: locale === 'ko' ? '생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. check: [키, 값…]과 written. compare는 period가 있으면 [그룹, 값], 또는 그룹마다 열이 따로 있으면 그 값 열들을 받고, period가 없으면 [그룹, 값, 기준값]을 받습니다. histogram은 열 하나, correlation은 열 두 개가 필요합니다.' : 'If omitted, uses the only type that accepts these keys and columns. states: [group, period, state]. check: [key, value…] with written. compare: with period, [group, value], or the value columns when each group is its own column. Without period, [group, value, reference]. histogram needs one column, correlation two.' },
                 columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' } },
                 by: { type: 'string', description: 'summary only. Category column: rank the listed columns by function within each group.' },
                 filter: { type: 'array', description: 'Conditions combined with AND before analysis. Several eq on one column select rows with any of those values.', maxItems: FILTER_LIMIT, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string', description: 'CSV column to compare.' }, op: { type: 'string', description: filterOpDescription(locale), enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string', description: 'Value to compare against the cell.' } } } },
@@ -683,7 +684,8 @@ const tools = [
                 sort: { type: 'string', enum: AGGREGATE_SORTS, description: 'aggregate and compare: desc (default), asc, label, original (keeps the given order, e.g. stages); rows: asc (default) or desc with sort_by.' },
                 sort_by: { type: 'string', description: 'rows only. Sort by this CSV column before pagination.' },
                 limit: { type: 'integer', minimum: 1, maximum: 1000, description: 'aggregate: default 60, maximum 100 groups (larger values are rejected). rows: default 50; requests above 100 are capped at 100 with limitApplied and offset guidance. states: default 20, maximum 50 groups.' },
-                offset: { type: 'integer', minimum: 0, description: 'rows or states. Zero-based row or group offset, default 0.' }
+                offset: { type: 'integer', minimum: 0, description: 'rows or states. Zero-based row or group offset, default 0.' },
+                written: { type: 'array', minItems: 1, maxItems: WRITTEN_ROW_LIMIT, description: 'check only. The values as they stand in the document, one array per row in the order of columns; columns[0] is the key (period, item). "" for a cell that is not written.', items: { type: 'array', minItems: 2, maxItems: 20, items: { type: 'string' } } }
             } }
         } }, annotations: { readOnlyHint: true }, _meta: edaMeta()
     },
@@ -1750,6 +1752,12 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 result.columns.splice(0, added);
                 for (const row of result.rows) row.values.splice(0, added);
                 delete result.filterColumns;
+            }
+            if (result.type === 'check') content[0].text += `\n${checkLines(result, locale).join('\n')}`;
+            if (result.type === 'rows') {
+                const call = checkCall(dataset, result, args.analysis.filter, locale);
+                const line = call && `\n${checkCallLine(call, locale)}`;
+                if (line && resultLength(content, result) + line.length <= DATA_RESULT_CHARS) content[0].text += line;
             }
             const spec = { ...args.analysis, type: result.type };
             if (['label', 'original'].includes(result.sort)) delete spec.rank_by;

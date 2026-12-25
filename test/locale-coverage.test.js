@@ -130,6 +130,15 @@ test('every authored Korean source literal is exercised by the Korean output fix
         await call('build_chart', { type: 'bar', source: { path: sourcePath, analysis }, series: [{ column: analysis.period ? 'rate' : 'ratio' }] });
     }
     await call('build_chart', { type: 'bar', source: { path: 'plan.csv', labels: 'group', analysis: { type: 'aggregate', columns: ['value'], function: 'sum' } } });
+    files['written.csv'] = 'key,value,note\nA,-8,x\nB,20.04,\n' + Array.from({ length: 60 }, (_, i) => `K${i},${i},n${i}`).join('\n');
+    for (const written of [undefined, [['A', '']], [['A', '8', 'y'], ['B', '20.0', 'z'], ['C', '1', ''], ['K1', '1~2', '']], Array.from({ length: 60 }, (_, i) => [`K${i}`, '-1', `n${i}`]),
+        Array.from({ length: 12 }, (_, i) => [`K${i}`, '1~2', ''])]) {
+        await call('eda_analyze', { path: 'written.csv', analysis: { type: 'check', columns: ['key', 'value', 'note'], ...(written ? { written: written.map(row => row.length < 3 ? [...row, ''] : row) } : {}) } });
+    }
+    for (const columns of [['group', 'value'], ['value', 'group']]) await call('eda_analyze', { path: 'rates.csv', analysis: { type: 'check', columns: columns.slice(), written: [['A', '1']] } });
+    await call('eda_analyze', { path: 'written.csv', analysis: { type: 'rows', columns: ['key', 'value'], limit: 3, offset: 59 } });
+    files['same-rows.csv'] = 'group,value\nA,1\nA,1';
+    await call('eda_analyze', { path: 'same-rows.csv', analysis: { type: 'check', columns: ['group', 'value'], written: [['A', '1']] } });
     await call('build_chart', { type: 'bar', source: { path: 'plan.csv', limit: 5, filter: 'x', analysis: { type: 'pivot', columns: ['group', 'plan', 'value'] } }, series: [{ column: 'value' }] });
     files['long.csv'] = `월,품목,값\n${['2026-01', '2026-02', '2026-03'].flatMap(month => ['가', '나', '다'].map((item, i) => `${month},${item}품,${i + 1}`)).join('\n')}`;
     files['many.csv'] = `월,지역,금액\n${['2026-01', '2026-02', '2026-03'].flatMap(month => Array.from({ length: 13 }, (_, i) => `${month},R${i},${i + 1}원`)).join('\n')}`;

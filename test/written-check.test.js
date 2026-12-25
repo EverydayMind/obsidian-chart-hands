@@ -1,0 +1,112 @@
+'use strict';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const Module = require('node:module');
+const path = require('node:path');
+const load = Module._load;
+Module._load = function (name, ...args) {
+    if (name === 'obsidian') return { Plugin: class {}, PluginSettingTab: class {}, Setting: class {}, MarkdownRenderChild: class {}, moment: { locale: () => 'ko' }, parseYaml: text => JSON.parse(text), stringifyYaml: value => JSON.stringify(value, null, 2) + '\n' };
+    return load.call(this, name, ...args);
+};
+const bundle = new Module(path.join(__dirname, 'written-check-plugin.js'), module);
+bundle.filename = bundle.id; bundle.paths = Module._nodeModulePaths(__dirname);
+bundle._compile(require('./helpers/build-plugin')(), bundle.filename);
+Module._load = load;
+const { createAgentProvider } = bundle.exports;
+const run = (csv, locale = 'ko') => {
+    const p = createAgentProvider({ manifest: { id: 'chart-hands', name: 'Chart Hands', version: 'test' },
+        app: { vault: { getAbstractFileByPath: file => file === 'data.csv' ? { path: file, extension: 'csv' } : null, cachedRead: async () => csv } } }, locale);
+    return async analysis => {
+        const result = await p.callTool('eda_analyze', { path: 'data.csv', analysis });
+        return { text: result.content[0].text, data: result.structuredContent, isError: Boolean(result.isError) };
+    };
+};
+const EXPORTS = '연월,수출액_억달러,증감률_퍼센트,비고\n2026-06,150.2,-1.5,가\n2026-07,156.0,12.34,나\n2026-08,160.1,24.1,다\n2026-09,1486.0,31.5,\n';
+
+test('values written elsewhere are compared by key and only the differing ones are listed', async () => {
+    const call = run(EXPORTS);
+    const { text, data } = await call({ type: 'check', columns: ['연월', '수출액_억달러', '증감률_퍼센트'], written: [
+        ['2026년 6월', '150.2억 달러', '1.5%'], ['2026-07', '156', '+12.3%'], ['2026-08', '161.0', '24.1'], ['2026-09', '1,486.0', '…']
+    ] });
+    assert.equal(data.compared, 7); assert.equal(data.same, 5); assert.equal(data.rounded, 1); assert.equal(data.differences, 2);
+    assert.deepEqual(data.different, [
+        { key: '2026년 6월', column: '증감률_퍼센트', written: '1.5%', data: '-1.5', signOnly: true },
+        { key: '2026-08', column: '수출액_억달러', written: '161.0', data: '160.1' }
+    ]);
+    assert.match(text, /적힌 값 7개를 대조했습니다: 같음 5개\(그중 반올림하면 같음 1개\), 다름 2개\./);
+    assert.match(text, /- 2026년 6월 · 증감률_퍼센트: 적힌 값 1\.5%, 자료 -1\.5 \(부호만 다름\)/);
+    assert.match(text, /- 2026-08 · 수출액_억달러: 적힌 값 161\.0, 자료 160\.1/);
+    assert.equal(data.notWritten, undefined);
+});
+
+test('keys on one side only and values that are not one number are named', async () => {
+    const call = run(EXPORTS);
+    const { text, data } = await call({ columns: ['연월', '수출액_억달러', '비고'], written: [['2026-08', '160.1~161.0', '라'], ['2026-12', '170', '']] });
+    assert.equal(data.type, 'check');
+    assert.deepEqual(data.notInData, { count: 1, first: ['2026-12'] });
+    assert.deepEqual(data.notWritten, { count: 3, first: ['2026-06', '2026-07', '2026-09'] });
+    assert.deepEqual(data.different, [{ key: '2026-08', column: '비고', written: '라', data: '다' }]);
+    assert.match(text, /숫자로 읽지 못해 대조하지 않은 값 1개:\n- 2026-08 · 수출액_억달러: 적힌 값 160\.1~161\.0, 자료 160\.1/);
+    assert.match(text, /자료에 없는 연월 1개: 2026-12/);
+    assert.match(text, /자료에만 있는 연월 3개: 2026-06, 2026-07, 2026-09/);
+});
+
+test('a key with several rows is refused with the condition that leaves one', async () => {
+    const call = run('품목,연월,수출액\nHBM,2026-08,32.0\nHBM,2026-09,33.2\nDRAM,2026-09,64.2\n');
+    const refused = await call({ type: 'check', columns: ['품목', '수출액'], written: [['HBM', '32.3']] });
+    assert.ok(refused.isError);
+    assert.match(refused.text, /품목 HBM의 행이 자료에 2개 있어[\s\S]*연월 열이 서로 다릅니다\(2026-08~2026-09\)[\s\S]*\{"column":"연월","op":"eq","value":"2026-09"\}/);
+    const one = await call({ type: 'check', columns: ['품목', '수출액'], written: [['HBM', '32.3']], filter: [{ column: '연월', op: 'eq', value: '2026-09' }] });
+    assert.deepEqual(one.data.different, [{ key: 'HBM', column: '수출액', written: '32.3', data: '33.2' }]);
+});
+
+test('a call without written values is refused without showing the values of the data', async () => {
+    const call = run(EXPORTS), columns = ['연월', '수출액_억달러'];
+    for (const written of [undefined, [], [['2026-08']], [['2026-08', 161]], [['2026-08', '…']], [['2026-08', '']]]) {
+        const { text, isError } = await call({ type: 'check', columns, written });
+        assert.ok(isError, JSON.stringify(written)); assert.match(text, /written/); assert.doesNotMatch(text, /150\.2|160\.1/);
+    }
+});
+
+test('a short rows result ends with the check call for the same rows, and that call runs', async () => {
+    const call = run(EXPORTS);
+    const rows = await call({ type: 'rows', columns: ['수출액_억달러', '비고'], filter: [{ column: '연월', op: 'gte', value: '2026-08' }] });
+    const offered = JSON.parse(/analysis: (\{.*\})$/.exec(rows.text)[1]);
+    assert.deepEqual(offered, { type: 'check', columns: ['연월', '수출액_억달러'], written: [['2026-08', '…'], ['2026-09', '…']] });
+    offered.written[0][1] = '161.0';
+    const checked = await call(offered);
+    assert.equal(checked.data.compared, 1); assert.equal(checked.data.differences, 1);
+});
+
+test('the check call keeps the conditions its key needs and stays away where rows have no name', async () => {
+    const call = run('품목,연월,수출액\nHBM,2026-08,32.0\nHBM,2026-09,33.2\nDRAM,2026-08,60.1\nDRAM,2026-09,64.2\n');
+    const september = { column: '연월', op: 'eq', value: '2026-09' }, hbm = { column: '품목', op: 'eq', value: 'HBM' };
+    const offered = async analysis => { const m = /analysis: (\{.*\})$/.exec((await call({ type: 'rows', ...analysis })).text); return m && JSON.parse(m[1]); };
+    assert.deepEqual(await offered({ columns: ['품목', '수출액'], filter: [september] }), { type: 'check', columns: ['품목', '수출액'], written: [['HBM', '…'], ['DRAM', '…']], filter: [september] });
+    assert.deepEqual(await offered({ columns: ['연월', '수출액'], filter: [hbm] }), { type: 'check', columns: ['연월', '수출액'], written: [['2026-08', '…'], ['2026-09', '…']], filter: [hbm] });
+    assert.equal(await offered({ columns: ['품목', '수출액'] }), null);
+    assert.equal(await offered({ columns: ['품목', '연월'], filter: [september] }), null);
+    assert.equal(await offered({ columns: ['품목', '수출액'], filter: [september], limit: 1 }), null);
+    const long = run(`연월,수출액\n${Array.from({ length: 16 }, (_, i) => `${2010 + i}-01,${i}`).join('\n')}\n`);
+    assert.doesNotMatch((await long({ type: 'rows', columns: ['연월', '수출액'] })).text, /analysis:/);
+    assert.match((await long({ type: 'rows', columns: ['연월', '수출액'], limit: 15, offset: 1 })).text, /analysis:/);
+});
+
+test('long lists are cut with their number, and English results hold no Korean of their own', async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => [`K${i}`, String(i)]);
+    const call = run(`item,value\n${rows.map(row => row.join(',')).join('\n')}\n`, 'en');
+    const { text, data } = await call({ type: 'check', columns: ['item', 'value'], written: rows.map(([key, value]) => [key, String(Number(value) + 1)]) });
+    assert.equal(data.differences, 60); assert.equal(data.different.length, 40);
+    assert.match(text, /Compared 60 written values: 0 the same, 60 different\./); assert.match(text, /- and 20 more/);
+    const sample = await call({ type: 'rows', columns: ['item', 'value'], limit: 3, offset: 57 });
+    assert.match(sample.text, /do not compare by eye/);
+    for (const value of [text, sample.text]) assert.doesNotMatch(value, /\p{Script=Hangul}/u);
+});
+
+test('a call without a type and without written values is read as before', async () => {
+    const names = Array.from({ length: 9 }, (_, i) => `v${i}`);
+    const call = run(`name,${names.join(',')}\nA,${names.map((_, i) => i).join(',')}\nB,${names.map((_, i) => i + 1).join(',')}\n`);
+    assert.equal((await call({ columns: names })).data.type, 'summary');
+    const unclear = await call({ columns: ['v0', 'v1'] });
+    assert.ok(unclear.isError); assert.doesNotMatch(unclear.text, /check/);
+});

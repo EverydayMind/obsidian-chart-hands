@@ -87,7 +87,7 @@
       {
         "name": "eda_analyze",
         "title": "Analyze a CSV dataset",
-        "description": "summary: stats and shares for 1–20 numeric columns, ranked by function when they share a unit; with by (a category column), the function's value for each column in each group, ranked within each group (e.g. mean rating per respondent type). aggregate groups by columns[0], reduces columns[1] (sum, mean, count, min, max, median); count may omit columns[1]. For mean/min/max/median overall reduces all matching rows. Sort label or original for change from the previous group. pivot: [x, series, value?]; count may omit value and returns shares and ranks within each series. states: [group, period, state] shows how each group's category changed across periods. rows: paginated cells and row numbers. Period filter: {\"column\":\"연월\",\"op\":\"gte\",\"value\":\"2025-01\"}.",
+        "description": "summary: stats and shares for 1–20 numeric columns, ranked by function when they share a unit; with by (a category column), the function's value for each column in each group, ranked within each group (e.g. mean rating per respondent type). aggregate groups by columns[0], reduces columns[1] (sum, mean, count, min, max, median); count may omit columns[1]. For mean/min/max/median overall reduces all matching rows. Sort label or original for change from the previous group. pivot: [x, series, value?]; count may omit value and returns shares and ranks within each series. states: [group, period, state] shows how each group's category changed across periods. rows: paginated cells and row numbers. check: finds the values of a document, slide or web page (written) that differ from this data. Period filter: {\"column\":\"연월\",\"op\":\"gte\",\"value\":\"2025-01\"}.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
@@ -200,9 +200,10 @@
                     "compare",
                     "rows",
                     "pivot",
-                    "states"
+                    "states",
+                    "check"
                   ],
-                  "description": "생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. compare는 period가 있으면 [그룹, 값], 또는 그룹마다 열이 따로 있으면 그 값 열들을 받고, period가 없으면 [그룹, 값, 기준값]을 받습니다. histogram은 열 하나, correlation은 열 두 개가 필요합니다."
+                  "description": "생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. check: [키, 값…]과 written. compare는 period가 있으면 [그룹, 값], 또는 그룹마다 열이 따로 있으면 그 값 열들을 받고, period가 없으면 [그룹, 값, 기준값]을 받습니다. histogram은 열 하나, correlation은 열 두 개가 필요합니다."
                 },
                 "columns": {
                   "type": "array",
@@ -332,6 +333,20 @@
                   "type": "integer",
                   "minimum": 0,
                   "description": "rows or states. Zero-based row or group offset, default 0."
+                },
+                "written": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 200,
+                  "description": "check only. The values as they stand in the document, one array per row in the order of columns; columns[0] is the key (period, item). \"\" for a cell that is not written.",
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
@@ -1414,7 +1429,7 @@
       }
     ]
   },
-  "digest": "17e86462d4310af527d6b7adb45a53551134352c7d88b0cc383f4cf664607685",
+  "digest": "660c1bd829c8630e2c2679268d4b45a0e8c0978471cde6d7491a25c1644fcf1d",
   "results": [
     {
       "name": "eda_profile",

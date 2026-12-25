@@ -4,6 +4,7 @@ import { inspectColumn, isIdentifierHeader } from './column-roles.js';
 import { defaultReduction, displayGroup, highlightIndices } from './chart-facts.js';
 import { commonLabelPrefix } from './label-prefix.js';
 import { analyzeStates } from './eda-states.js';
+import { checkWritten } from './written-check.js';
 import { formatAnalysis, formatConditions } from './source-line.js';
 import { columnMoneyUnit, columnStatedUnit } from './unit-check.js';
 // Small, bounded CSV analysis engine. Analysis results contain no renderer-specific values.
@@ -843,7 +844,8 @@ const ANALYSIS_RULES = {
     compare: { keys: ['period', 'function', 'sort', 'rank_by', 'limit'], min: 3, max: 3 },
     rows: { keys: ['limit', 'offset', 'sort_by', 'sort'], min: 1, max: 8 },
     pivot: { keys: ['function'], min: 2, max: 3 },
-    states: { keys: ['limit', 'offset'], min: 3, max: 3 }
+    states: { keys: ['limit', 'offset'], min: 3, max: 3 },
+    check: { keys: ['written'], min: 2, max: 20 }
 };
 export const CHART_ANALYSIS_TYPES = ['aggregate', 'compare', 'summary', 'pivot'];
 export const ANALYSIS_TYPES = Object.keys(ANALYSIS_RULES);
@@ -854,6 +856,7 @@ const validColumns = (columns, { min, max }) => Array.isArray(columns) && column
 export function inferAnalysisType(dataset, spec, locale, path = 'analysis', types = ANALYSIS_TYPES) {
     if (!spec || typeof spec !== 'object' || Array.isArray(spec) || spec.type != null) return spec;
     if (Object.hasOwn(spec, 'period') && types.includes('compare')) return { ...spec, type: 'compare' };
+    if (Object.hasOwn(spec, 'written') && types.includes('check')) return { ...spec, type: 'check' };
     const selected = selectRows(dataset, spec.filter, locale, `${path}.filter`).map(item => item.row);
     const by = dataset.headers.indexOf(spec.by);
     const exampleRows = selected.length ? selected : dataset.rows;
@@ -876,6 +879,7 @@ export function inferAnalysisType(dataset, spec, locale, path = 'analysis', type
         case 'pivot': return fn === 'count' || (indexes.length === 3 && numeric(2));
         case 'compare': return numeric(1) && numeric(2);
         case 'states': return facts(2).invalidRows > 0;
+        case 'check': return false; // told by its written values above
         default: return true;
         }
     };
@@ -1037,6 +1041,8 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', mean
         ...(requestedLimit > 100 ? { limitApplied: 100, note: locale === 'ko' ? '100행까지만 반환합니다. 이어 받으려면 offset에 nextOffset을 주세요.' : 'Returns at most 100 rows. To continue, set offset to nextOffset.' } : {}) };
     } else if (spec.type === 'states') {
         result = analyzeStates({ ...dataset, rows: selected.map(item => item.row) }, spec, indexes, locale);
+    } else if (spec.type === 'check') {
+        result = checkWritten(dataset, selected.map(item => item.row), spec, indexes, locale);
     } else if (spec.type === 'summary' && spec.by !== undefined) {
         result = groupedSummary({ ...dataset, rows: selected.map(item => item.row) }, spec, locale, path, chartType);
     } else if (spec.type === 'pivot') {
