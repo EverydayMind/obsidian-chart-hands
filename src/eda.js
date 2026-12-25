@@ -7,6 +7,7 @@ import { analyzeStates } from './eda-states.js';
 import { checkWritten } from './written-check.js';
 import { formatAnalysis, formatConditions } from './source-line.js';
 import { between, meanOf, minus, sumOf, tidy } from './exact.js';
+import { groupSpread } from './group-spread.js';
 import { columnMoneyUnit, columnStatedUnit } from './unit-check.js';
 // Small, bounded CSV analysis engine. Analysis results contain no renderer-specific values.
 const MAX_ROWS = 100000;
@@ -426,14 +427,16 @@ function groupedSummary(dataset, spec, locale, path, chartType) {
     // One decimal count for the whole result: the most any group (or overall) needs to tell its own values apart.
     const averaged = ['mean', 'median'].includes(fn), display = values => ({ rawValues: averaged ? [] : values, averaged, unit: displayUnit });
     const decimals = Math.max(...all.map(g => displayGroup(g.values, display(g.values)).decimals));
-    for (const g of all) Object.assign(g, rankColumns(spec.columns, g.values, displayGroup(g.values, { ...display(g.values), minDecimals: decimals, maxDecimals: decimals }).strings));
+    const strings = all.map(g => displayGroup(g.values, { ...display(g.values), minDecimals: decimals, maxDecimals: decimals }).strings);
+    all.forEach((g, i) => Object.assign(g, rankColumns(spec.columns, g.values, strings[i])));
+    const spread = groupSpread(spec.columns, groups, strings, decimals, displayUnit);
     // Chart names are shortened by label(); build_chart checks them for duplicates (resolveMatrixSource).
     const labelPrefix = commonLabelPrefix(spec.columns);
     const chart = spec.columns.length === 1 && chartType !== 'heatmap'
         ? { labels: groups.map(g => label(g.group)), series: [{ name: label(spec.columns[0]), values: groups.map(g => g.values[0]) }] }
         : { labels: spec.columns.map(name => label(name.slice(labelPrefix.length))), series: groups.map(g => ({ name: label(g.group), values: g.values })) };
     const sameTop = groups.every(g => g.top.join('\u0000') === groups[0].top.join('\u0000'));
-    return { type: 'summary', columns: spec.columns, by: spec.by, function: fn, ...(displayUnit ? { unit: displayUnit } : {}), missingGroupRows: dataset.rows.length - rows.length, groups, overall, sameTop, chart, ...(labelPrefix ? { labelPrefix } : {}) };
+    return { type: 'summary', columns: spec.columns, by: spec.by, function: fn, ...(displayUnit ? { unit: displayUnit } : {}), missingGroupRows: dataset.rows.length - rows.length, groups, overall, sameTop, ...(spread ? { spread } : {}), chart, ...(labelPrefix ? { labelPrefix } : {}) };
 }
 
 export const pivotSharePercent = share => (share * 100).toFixed(1);

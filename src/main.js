@@ -12,6 +12,7 @@ import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartDisplay, chartFacts, courseLines, factLines, inFull, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
 import { pivotCourseLines, rowsCourseLines } from './course-lines.js';
 import { tidy } from './exact.js';
+import { spreadLine } from './group-spread.js';
 import { titlePeriodGap, titlePeriodQuestion } from './title-period.js';
 import { formatConditions } from './source-line.js';
 import { placeSecondAxis } from './second-axis.js';
@@ -1838,6 +1839,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 }
                 if (result.columns.length > 1 || groups.length === 1) {
                     lines.push(ko ? `전체(${result.overall.rows}행): ${ranked(result.overall)}` : `Overall (${result.overall.rows} rows): ${ranked(result.overall)}`);
+                    lines.push(...spreadLine(result.spread, locale));
                     for (const g of groups.slice(0, 6)) lines.push(ko ? `${g.group}(${g.rows}행): ${ranked(g)}` : `${g.group} (${g.rows} rows): ${ranked(g)}`);
                     if (groups.length > 6) lines[lines.length - 1] += ko ? ` · 나머지 ${groups.length - 6}개 그룹은 groups에 있습니다.` : ` · The other ${groups.length - 6} groups are in groups.`;
                 }

@@ -255,6 +255,8 @@ function perLabel(entry, labels, scope, presentation, options) {
     return result;
 }
 
+export const differenceText = (value, unit, decimals) => delta(value, unit, decimals).display;
+
 const NAMED_BELOW = 5;
 // 49.99999999999999 is 50 that a division left a trace on.
 const isUnder = (value, line) => tidy(value) < tidy(line);
