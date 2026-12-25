@@ -10,6 +10,7 @@ import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKind
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartDisplay, chartFacts, courseLines, factLines, inFull, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
+import { aggregateAlongLabels, amountGroups, amountGroupsLine, amountGroupsText } from './amount-groups.js';
 import { averagedPeriodLines } from './averaged-periods.js';
 import { pivotCourseLines, rowsCourseLines } from './course-lines.js';
 import { tidy } from './exact.js';
@@ -1761,7 +1762,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             if (result.type === 'check') content[0].text += `\n${checkLines(result, locale).join('\n')}`;
             const addWhileRoom = lines => { for (const line of lines) if (resultLength(content, result) + line.length < DATA_RESULT_CHARS) content[0].text += `\n${line}`; };
-            addWhileRoom([...averagedPeriodLines(dataset, result, args.analysis.filter, locale), ...rowsCourseLines(dataset, result, args.analysis.filter, locale)]);
+            const amounts = result.type === 'aggregate' ? amountGroups(dataset, { analysis: args.analysis }) : null;
+            addWhileRoom([...(amounts ? [amountGroupsLine(amounts, locale)] : []), ...averagedPeriodLines(dataset, result, args.analysis.filter, locale), ...rowsCourseLines(dataset, result, args.analysis.filter, locale)]);
             if (result.type === 'rows') {
                 const call = checkCall(dataset, result, args.analysis.filter, locale);
                 const line = call && `\n${checkCallLine(call, locale)}`;
@@ -1775,7 +1777,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             if (['aggregate', 'compare'].includes(result.type)) {
                 Object.assign(result, analysisPresentation(result, locale));
-                if (chartDefaults) {
+                if (chartDefaults && !amounts) {
                     result.chartArgs = {
                         type: chartDefaults.type,
                         style: 'report',
@@ -2164,6 +2166,19 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (own || inner) args = { ...args, source: { ...args.source, ...(own ? { filter: own.filter } : {}), ...(inner ? { analysis: { ...args.source.analysis, filter: inner.filter } } : {}) } };
             split.push(...[own, inner].filter(Boolean).map(({ change }) => change));
         }
+        let amounts = null;
+        if (readable && args.source.analysis?.type === 'aggregate') {
+            input ??= snapshot ?? await readSource(args.source);
+            const { change, ...read } = aggregateAlongLabels(input.dataset, args) ?? {};
+            if (change) {
+                args = { ...args, ...read };
+                split.push(change);
+            } else if (ctx) {
+                const found = amountGroups(input.dataset, args.source);
+                amounts = found && amountGroupsText(args, found, locale);
+                if (amounts && !amounts.repeatable) throw new AgentToolError('INVALID_ARGUMENT', amounts.text, true);
+            }
+        }
         const requestedAnalysis = args.source?.analysis;
         if (requestedAnalysis && (args.type == null || requestedAnalysis.type == null)) {
             input ??= snapshot ?? await readSource(args.source);
@@ -2297,6 +2312,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const sliceNames = args.analysisResult?.type === 'summary' ? args.analysisResult.columns : args.drawnRows ? callerArgs.series.map(entry => entry.column) : null;
             const twiceDrawn = ctx ? twiceInSlices(args.type, dataset, sliceNames, args.analysisResult, locale) : null;
             if (twiceDrawn) askOnce(['slices', sliceNames], twiceDrawn);
+            if (amounts) askOnce(['amount-groups', callerArgs.source.analysis.columns], amounts.text);
             if (periodGap && !periodGap.narrow) askOnce(['title-period', callerArgs.title, callerArgs.source], titlePeriodQuestion(periodGap, locale));
             periodLines = unequalPeriodLines(args.analysisResult, locale);
             averagedLines = averagedPeriodLines(dataset, args.analysisResult, requestedSource.analysis?.filter, locale, args.target);

@@ -186,6 +186,13 @@ test('every authored Korean source literal is exercised by the Korean output fix
     await call('build_chart', { type: 'pie', source: january('gap.csv'), series: [{ column: '가' }, { column: '나' }, { column: '별도' }] });
     await call('build_chart', { type: 'pie', source: january('sizes.csv'), series: [{ column: '무게(kg)' }, { column: '거리(km)' }] });
     for (const path of ['shares.csv', 'columns.csv']) await call('suggest_chart', { path, goal: 'share' });
+    // An aggregate of two columns of amounts: with an axis beside it, without one, and where several rows share a year.
+    files['amounts.csv'] = '연도,계획,실적\n2026,10,9\n2027,12,13\n2028,15,14';
+    files['plants.csv'] = '공장,연도,계획,실적\n동,2026,10,9\n동,2027,12,13\n서,2026,20,18\n서,2027,24,25';
+    const pair = { type: 'aggregate', columns: ['계획', '실적'], function: 'sum' };
+    for (const source of [{ path: 'amounts.csv', labels: '연도' }, { path: 'amounts.csv' }, { path: 'plants.csv' }, { path: 'plants.csv', labels: '공장' }]) await call('build_chart', { type: 'line', source: { ...source, analysis: pair } });
+    await call('build_chart', { type: 'line', source: { path: 'long.csv', labels: '월', analysis: { type: 'aggregate', columns: ['품목', '값'], function: 'mean' } } });
+    for (const path of ['amounts.csv', 'plants.csv']) await call('eda_analyze', { path, analysis: pair });
     // What is wrong in a call beside its shape, and the only category column when none is named.
     await call('build_chart', { type: 'bar', labels: ['월'], source: { path: 'long.csv', labels: '달' }, series: [{ column: '금액' }, { column: '품목' }] });
     await call('build_chart', { type: 'bar', source: { path: 'months.csv' }, series: [{ column: '값' }] });
