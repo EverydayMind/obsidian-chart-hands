@@ -41,18 +41,21 @@ export function seriesCourse(values, labels = []) {
 
 const times = (n, ko) => ko ? `${n}번` : n === 0 ? 'never' : n === 1 ? 'once' : `${n} times`;
 
-function runText({ from, to, change, length, more, toEnd }, rising, ko) {
-    const span = `${from.label} ${from.display} → ${to.label} ${to.display}, ${change}`;
+/** A change and its two ends. Without its own rate, a caller put the rate of another stretch beside it. */
+const spanText = ({ from, to, change, rate }) => `${from.label} ${from.display} → ${to.label} ${to.display}, ${change}${rate ? ` (${rate})` : ''}`;
+
+function runText(run, rising, ko) {
+    const { length, more, toEnd } = run;
+    const span = spanText(run);
     return ko
         ? `가장 긴 연속 ${rising ? '증가' : '감소'} ${length}번(${span})${toEnd ? ', 마지막 기간까지 이어짐' : ''}${more ? `, 같은 길이가 ${more}번 더 있음` : ''}`
         : `longest run of ${rising ? 'rises' : 'falls'}: ${length} (${span})${toEnd ? ', up to the last period' : ''}${more ? `, ${more} more as long` : ''}`;
 }
 
 /** From the first period to the last. Told only the change since the lowest value, a caller wrote it beside the first one. */
-function wholeText({ from, to, change, rate }, runs, ko) {
-    if (!change || runs.some(run => run?.toEnd && run.from.label === from.label)) return '';
-    const text = `${from.label} ${from.display} → ${to.label} ${to.display}, ${change}${rate ? ` (${rate})` : ''}`;
-    return `${ko ? '처음부터 마지막까지' : 'first to last'} ${text}`;
+function wholeText(whole, runs, ko) {
+    if (!whole.change || runs.some(run => run?.toEnd && run.from.label === whole.from.label)) return '';
+    return `${ko ? '처음부터 마지막까지' : 'first to last'} ${spanText(whole)}`;
 }
 
 /** One line about a course whose steps and runs carry the labels and the values as displayed. */
