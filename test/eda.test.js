@@ -237,6 +237,37 @@ test('filters dates for summary and returns paginated original rows with bounded
     assert.equal(all.totalRows, 3); assert.equal(all.matchedRows, 3); assert.equal(all.filteredRows, undefined);
 });
 
+test('rows show the filter column that tells them apart', async () => {
+    const memo = '메'.repeat(41);
+    const p = provider(`연월,품목,메모,수출액\n2026-06,HBM,${memo}1,30.1\n2026-07,HBM,${memo}2,31.5\n2026-08,HBM,${memo}3,32.0\n2026-08,DRAM,${memo}4,64.2\n`);
+    const call = async analysis => (await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'rows', ...analysis } })).structuredContent;
+    const hbm = { column: '품목', op: 'eq', value: 'HBM' }, late = { column: '연월', op: 'gte', value: '2026-07' };
+    const months = await call({ columns: ['수출액'], filter: [hbm, late] });
+    assert.deepEqual(months.columns, ['연월', '수출액']); assert.deepEqual(months.filterColumns, ['연월']);
+    assert.deepEqual(months.rows.map(row => row.values), [['2026-07', '31.5'], ['2026-08', '32.0']]);
+    // Several eq on one column select any of the values, so the rows differ in it.
+    const items = await call({ columns: ['수출액'], filter: [{ column: '연월', op: 'eq', value: '2026-08' }, hbm, { column: '품목', op: 'eq', value: 'DRAM' }] });
+    assert.deepEqual(items.columns, ['품목', '수출액']);
+    assert.deepEqual(items.rows.map(row => row.values), [['HBM', '32.0'], ['DRAM', '64.2']]);
+    // The first of a page still says which row it is.
+    const top = await call({ columns: ['수출액'], filter: [late], sort_by: '수출액', sort: 'desc', limit: 1 });
+    assert.deepEqual(top.rows.map(row => row.values), [['2026-08', '64.2']]);
+    for (const [filter, columns] of [[[hbm], ['수출액']], [[late], ['연월', '수출액']], [[{ column: '메모', op: 'contains', value: '메' }], ['수출액']]]) {
+        const same = await call({ columns, filter });
+        assert.deepEqual(same.columns, columns); assert.equal(same.filterColumns, undefined);
+    }
+});
+
+test('a filter column is left out where it would exceed the result size', async () => {
+    const name = i => `${String(i).padStart(3, '0')}${'가'.repeat(37)}`, text = '나'.repeat(110);
+    const p = provider(`이름,설명\n${Array.from({ length: 100 }, (_, i) => `${name(i)},${text}`).join('\n')}\n`);
+    const call = async limit => (await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'rows', columns: ['설명'], filter: [{ column: '이름', op: 'ne', value: 'x' }], limit } })).structuredContent;
+    const small = await call(10), large = await call(100);
+    assert.deepEqual(small.columns, ['이름', '설명']);
+    assert.deepEqual(large.columns, ['설명']); assert.equal(large.filterColumns, undefined);
+    assert.equal(large.rows.length, 100); assert.ok(large.rows.every(row => row.values.length === 1));
+});
+
 test('analysis errors identify invalid keys and explain accepted values', async () => {
     const p = provider('x,y\n1,2');
     const error = async analysis => (await p.callTool('eda_analyze', { path: 'data.csv', analysis })).content[0].text;

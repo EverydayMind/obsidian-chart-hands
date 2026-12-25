@@ -1745,6 +1745,12 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     result.nextOffset = result.offset + result.groups.length;
                 }
             }
+            if (result.filterColumns && resultLength(content, result) > DATA_RESULT_CHARS) {
+                const added = result.filterColumns.length;
+                result.columns.splice(0, added);
+                for (const row of result.rows) row.values.splice(0, added);
+                delete result.filterColumns;
+            }
             const spec = { ...args.analysis, type: result.type };
             if (['label', 'original'].includes(result.sort)) delete spec.rank_by;
             const chartDefaults = analysisChartDefaults(result, spec);

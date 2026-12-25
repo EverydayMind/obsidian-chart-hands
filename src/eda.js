@@ -1026,9 +1026,13 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', mean
         }
         const page = selected.slice(offset, offset + limit);
         const truncated = offset + page.length < selected.length;
-        result = { type: 'rows', columns: cols, ...(spec.sort_by !== undefined ? { sortedBy: spec.sort_by, sort: spec.sort ?? 'asc', order: spec.sort === 'desc' ? 'descending (largest first)' : 'ascending (smallest first)' } : {}), ...(sortNote ? { sortNote } : {}), matchedRows: selected.length, rows: page.map(({ row, rowNumber, line }) => {
+        // Rows picked by a column that was not asked for cannot be told apart without it. A long text column stays out.
+        const pickedBy = [...new Set((spec.filter ?? []).map(({ column }) => indexOf(dataset, column, locale)))]
+            .filter(i => !indexes.includes(i) && selected.some(({ row }) => row[i] !== selected[0].row[i]) && page.every(({ row }) => row[i].length <= 40));
+        const shown = [...pickedBy, ...indexes], filterColumns = pickedBy.map(i => dataset.headers[i]);
+        result = { type: 'rows', columns: [...filterColumns, ...cols], ...(filterColumns.length ? { filterColumns } : {}), ...(spec.sort_by !== undefined ? { sortedBy: spec.sort_by, sort: spec.sort ?? 'asc', order: spec.sort === 'desc' ? 'descending (largest first)' : 'ascending (smallest first)' } : {}), ...(sortNote ? { sortNote } : {}), matchedRows: selected.length, rows: page.map(({ row, rowNumber, line }) => {
             const truncatedColumns = cols.filter((_, j) => row[indexes[j]].length > 200);
-            return { rowNumber, ...(line !== undefined ? { line } : {}), values: indexes.map(i => row[i].slice(0, 200)), ...(truncatedColumns.length ? { truncatedColumns } : {}) };
+            return { rowNumber, ...(line !== undefined ? { line } : {}), values: shown.map(i => row[i].slice(0, 200)), ...(truncatedColumns.length ? { truncatedColumns } : {}) };
         }), truncated, nextOffset: truncated ? offset + page.length : null,
         ...(requestedLimit > 100 ? { limitApplied: 100, note: locale === 'ko' ? '100행까지만 반환합니다. 이어 받으려면 offset에 nextOffset을 주세요.' : 'Returns at most 100 rows. To continue, set offset to nextOffset.' } : {}) };
     } else if (spec.type === 'states') {
