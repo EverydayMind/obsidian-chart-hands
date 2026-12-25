@@ -1,5 +1,5 @@
 import * as obsidian from 'obsidian';
-import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotItems, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
+import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotItems, missingLabels, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { WRITTEN_ROW_LIMIT, checkCall, checkCallLine, checkLines } from './written-check.js';
 import { containsLines, eitherLines, emptySelectionLines, rowBeforeLine } from './selection-context.js';
 import { statesPresentation } from './eda-states.js';
@@ -2187,6 +2187,14 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
         } else ({ args, changes } = normalizeChartAnalysis(args));
         if (args.type == null) throw missingType();
+        if (readable && ['analysis', 'labels', 'x'].every(key => !Object.hasOwn(args.source, key))) {
+            input ??= snapshot ?? await readSource(args.source);
+            const named = missingLabels(input.dataset, args);
+            if (named) {
+                args = { ...args, source: { ...args.source, labels: named.column } };
+                changes.push(named.change);
+            }
+        }
         if (readable && args.series === undefined && !Object.hasOwn(args.source, 'analysis')) {
             input ??= snapshot ?? await readSource(args.source);
             const drawn = missingSeries(input.dataset, args);

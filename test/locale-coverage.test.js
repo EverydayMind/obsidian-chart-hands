@@ -180,6 +180,9 @@ test('every authored Korean source literal is exercised by the Korean output fix
     await call('build_chart', { type: 'pie', source: { path: 'areas.csv', labels: '월' }, series: [{ column: '가' }, { column: '나' }] });
     await call('build_chart', { type: 'pie', labels: ['가'], series: [{ values: [1] }] });
     for (const path of ['shares.csv', 'columns.csv']) await call('suggest_chart', { path, goal: 'share' });
+    // What is wrong in a call beside its shape, and the only category column when none is named.
+    await call('build_chart', { type: 'bar', labels: ['월'], source: { path: 'long.csv', labels: '달' }, series: [{ column: '금액' }, { column: '품목' }] });
+    await call('build_chart', { type: 'bar', source: { path: 'months.csv' }, series: [{ column: '값' }] });
     await call('suggest_chart', { path: 'long.csv', request: '품목별 값 추이' });
     await call('suggest_chart', { path: 'many.csv', request: '지역별 금액 추이' });
     const nine = Array.from({ length: 9 }, (_, i) => ({ column: '값', op: 'ne', value: String(50 + i) }));

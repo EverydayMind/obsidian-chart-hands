@@ -16746,22 +16746,104 @@
         ]
       },
       "result": {
-        "isError": true,
         "content": [
           {
             "type": "text",
-            "text": "source.labels에 CSV 열 이름을 주세요. 열: month. 예: source:{\"path\":\"data.csv\",\"labels\":\"month\"},series:[{\"column\":\"value\"}]"
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\n인자를 이렇게 읽었습니다: source.labels가 없어 하나뿐인 범주 열을 썼습니다: month.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-90400cd2\". 노트에는 번호가 아니라 블록을 넣습니다.\n2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목\n최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
-          "code": "INVALID_ARGUMENT",
-          "retryable": true
+          "valid": true,
+          "problems": 0,
+          "advice": [
+            "제목이 없습니다."
+          ],
+          "chartId": "chart-90400cd2",
+          "staticBlock": "```chart-hands-static\n{\"type\":\"bar\",\"series\":[{\"values\":[2,4]}],\"labels\":[\"2025-01\",\"2025-02\"],\"y_title\":\"value\"}\n```",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
+          "normalizedArgs": [
+            "source.labels ← month"
+          ],
+          "source": {
+            "path": "data.csv",
+            "rows": 2,
+            "labels": {
+              "first": "2025-01",
+              "last": "2025-02"
+            }
+          },
+          "facts": {
+            "type": "bar",
+            "place": false,
+            "series": [
+              {
+                "index": 0,
+                "unit": "",
+                "quantity": "value",
+                "scope": {
+                  "shown": 2,
+                  "valid": 2,
+                  "beforeLimit": 2
+                },
+                "count": 2,
+                "nulls": 0,
+                "display": {
+                  "count": "2",
+                  "nulls": "0"
+                },
+                "max": {
+                  "label": "2025-02",
+                  "value": 4,
+                  "display": "4"
+                },
+                "min": {
+                  "label": "2025-01",
+                  "value": 2,
+                  "display": "2"
+                },
+                "first": {
+                  "label": "2025-01",
+                  "value": 2,
+                  "display": "2"
+                },
+                "last": {
+                  "label": "2025-02",
+                  "value": 4,
+                  "display": "4"
+                },
+                "change": {
+                  "from": "2025-01",
+                  "to": "2025-02",
+                  "value": 2,
+                  "display": "+2",
+                  "rate": 1,
+                  "rateDisplay": "+100%",
+                  "skippedNulls": 0,
+                  "skippedNullsDisplay": "0"
+                },
+                "totalChange": {
+                  "from": "2025-01",
+                  "to": "2025-02",
+                  "value": 2,
+                  "display": "+2"
+                }
+              }
+            ],
+            "scope": {
+              "shown": 2,
+              "valid": 2,
+              "beforeLimit": 2
+            }
+          },
+          "titleDraft": "2025년 1~2월 2→4(+2)",
+          "factLines": [
+            "2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목",
+            "최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목",
+            "최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목"
+          ],
+          "reportSnippet": "```plotly\n# chart-hands source: data.csv · rows 2 of 2 · built 2026-11-23\n# chart-hands build v1: {\"type\":\"bar\",\"source\":{\"path\":\"data.csv\",\"labels\":\"month\"},\"series\":[{\"column\":\"value\"}]}\n{\n  \"data\": [\n    {\n      \"x\": [\n        \"2025-01\",\n        \"2025-02\"\n      ],\n      \"y\": [\n        2,\n        4\n      ],\n      \"type\": \"bar\",\n      \"marker\": {\n        \"color\": \"#2563EB\"\n      },\n      \"texttemplate\": \"%{text}\",\n      \"textposition\": \"outside\",\n      \"cliponaxis\": false,\n      \"text\": [\n        \"2\",\n        \"4\"\n      ]\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"automargin\": true,\n      \"showgrid\": false,\n      \"showline\": false,\n      \"zeroline\": false,\n      \"type\": \"date\",\n      \"range\": [\n        \"2024-12-16\",\n        \"2025-02-16\"\n      ],\n      \"tick0\": \"2025-01-01\",\n      \"dtick\": \"M1\",\n      \"tickformat\": \"%-m월\\n%Y년\",\n      \"hoverformat\": \"%Y년 %-m월\"\n    },\n    \"yaxis\": {\n      \"title\": {\n        \"text\": \"value\",\n        \"standoff\": 10\n      },\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 50,\n      \"autoexpand\": true,\n      \"t\": 24\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 2025-01→2025-02 +2 (+100%) · 표시 2항목 중 유효 2항목\n- 최댓값: 2025-02 4 · 표시 2항목 중 유효 2항목\n- 최솟값: 2025-01 2 · 표시 2항목 중 유효 2항목\n\n자료: data.csv · 2행"
         },
         "_meta": {
-          "dev.agentinterop/error": {
-            "code": "INVALID_ARGUMENT",
-            "retryable": true
-          },
           "dev.agentinterop/resource": {
             "path": "data.csv"
           }
@@ -18082,7 +18164,7 @@
         "content": [
           {
             "type": "text",
-            "text": "series[0].column: 열 value의 선택된 행에 단위가 섞여 있습니다($, €). filter로 한 단위의 행만 고르거나 자료를 고치세요. 예: source:{\"path\":\"units.csv\",\"labels\":\"label\"},series:[{\"column\":\"label\"}]"
+            "text": "series[0].column: 열 value의 선택된 행에 단위가 섞여 있습니다($, €). filter로 한 단위의 행만 고르거나 자료를 고치세요. 예: source:{\"path\":\"units.csv\",\"labels\":\"label\"},series:[{\"column\":\"value\"}]"
           }
         ],
         "structuredContent": {

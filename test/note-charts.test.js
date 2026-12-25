@@ -535,7 +535,7 @@ test('H5 from_chart preserves Plotly data and custom layout while applying print
 
 test('H5 from_chart rejects data overrides, secondary axes, excess traces and open fences', async () => {
     const files = {
-        [csv]: 'month,value\n2026-01,1\n2026-02,2',
+        [csv]: 'month,value,other\n2026-01,1,3\n2026-02,2,4',
         [note]: [
             plot({ y: [1] }), fence({ data: [{ y: [1] }], layout: { xaxis2: {} } }),
             plot({ y: [1], yaxis: 'y2' }), plot(...Array(13).fill({ y: [1] })),

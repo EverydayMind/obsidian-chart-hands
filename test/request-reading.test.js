@@ -14,7 +14,9 @@ const files = {
     'codes.csv': '코드,값\n1000,5\n1,6\n000,7',
     'latin.csv': '지점,rate,Revenue\n갑,1,10\n을,2,20',
     'share.csv': '월,품목\n1월,구리\n1월,니켈\n2월,구리\n2월,니켈',
-    'names.csv': '지점,메모,매출\n갑,"가, 나",1\n을,가,2\n병,나,3'
+    'names.csv': '지점,메모,매출\n갑,"가, 나",1\n을,가,2\n병,나,3',
+    'twice.csv': '월,수출\n2026-01,5\n2026-01,7',
+    'units.csv': '월,구분,재고일수(일),단가\n2026-01,가,41,1\n2026-02,가,39,2\n2026-01,나,50,3\n2026-02,나,49,4'
 };
 const provider = (locale = 'ko') => {
     const find = path => Object.hasOwn(files, path) ? { path, extension: 'csv' } : null;
@@ -127,4 +129,42 @@ test('the items named in series are picked from a pivot and from a condition tha
     const shape = await provider()({ type: 'line', source: { path: 'stock.csv', analysis: { ...analysis, filter: {} } }, series: series('value') });
     assert.equal(shape.error, true);
     assert.doesNotMatch(shape.text, /not a function/);
+});
+
+test('a missing source.labels is the only category column, when it names each drawn row once', async () => {
+    const read = await provider()({ type: 'line', source: { path: 'one.csv' }, series: [{ column: '수출', name: '수출액' }] });
+    assert.deepEqual(drawn(read), [['수출액', [5, 7]]]);
+    assert.match(read.text, /source\.labels가 없어 하나뿐인 범주 열을 썼습니다: 월/);
+    // The rebuild line holds the column, so the chart is drawn again without reading it from the file once more.
+    assert.match(read.data.reportSnippet, /"source":\{"path":"one\.csv","labels":"월"\}/);
+    // Nothing but a file with two columns: both are read.
+    assert.deepEqual(drawn(await provider()({ type: 'bar', source: { path: 'one.csv' } })), [[undefined, [5, 7]]]);
+    assert.match((await provider('en')({ type: 'bar', source: { path: 'one.csv' } })).text, /source\.labels was missing, so the only category column is used: 월/);
+    // Two columns could name the bars; a name that comes twice names no bar.
+    for (const [path, series] of [['stock.csv', '단가'], ['twice.csv', '수출']]) assert.match((await provider()({ type: 'bar', source: { path }, series: [{ column: series }] })).text, /source\.labels에 CSV 열 이름을 주세요/);
+});
+
+test('one value per item is drawn when series is missing and the function is named', async () => {
+    const analysis = { type: 'aggregate', columns: ['주차', '재고일수'], function: 'mean', sort: 'label' };
+    const read = await provider()({ type: 'line', source: { path: 'stock.csv', analysis } });
+    assert.deepEqual(drawn(read)[0][1].map(value => value.toFixed(2)), ['50.33', '49.67', '49.33']);
+    assert.match(read.text, /series를 \[\{column:"value"\}\]로 채웠습니다/);
+    // Without a function the amounts would be added up, which nobody asked for.
+    const { function: _, ...open } = analysis;
+    assert.equal((await provider()({ type: 'line', source: { path: 'stock.csv', analysis: open } })).error, true);
+});
+
+test('a corrected example names columns that the file has and keeps what was right in the call', async () => {
+    const example = async args => { const result = await provider()(args); assert.equal(result.error, true, result.text); return JSON.parse(`{"source":${/source:(\{.*\}),series:/.exec(result.text)[1]},"series":${/,series:(\[.*?\])(?:$|\.)/.exec(result.text)[1]}}`); };
+    const filter = [{ column: '구분', op: 'eq', value: '가' }];
+    // The unit was left out of the column name.
+    assert.deepEqual(await example({ type: 'line', source: { path: 'units.csv', labels: '월', filter, sort: { column: '월' }, limit: 2 }, series: [{ column: '재고일수', name: '재고' }] }),
+        { source: { path: 'units.csv', labels: '월', filter, sort: { column: '월' }, limit: 2 }, series: [{ column: '재고일수(일)', name: '재고' }] });
+    assert.deepEqual((await example({ type: 'line', labels: ['월'], source: { path: 'units.csv', labels: '달', filter }, series: [{ column: '재고일수' }, { column: '구분' }, { column: '매출' }] })).series, [{ column: '재고일수(일)' }]);
+    const text = (await provider()({ type: 'line', labels: ['월'], source: { path: 'units.csv', labels: '달', filter }, series: [{ column: '재고일수' }, { column: '구분' }, { column: '매출' }] })).text;
+    for (const problem of ['source.labels의 열 "달"이(가) 없습니다', 'series[0]의 열 "재고일수"이(가) 없습니다', 'series[1]의 "구분"은(는) 숫자 열이 아닙니다', 'series[2]의 열 "매출"이(가) 없습니다']) assert.ok(text.includes(problem), text);
+    const english = (await provider('en')({ type: 'line', labels: ['월'], source: { path: 'units.csv', labels: '달', filter }, series: [{ column: '재고일수' }, { column: '구분' }] })).text;
+    for (const problem of ['source.labels names "달", which is no column', 'series[0] names "재고일수", which is no column', 'series[1] names "구분", which is no numeric column']) assert.ok(english.includes(problem), english);
+    // A sort that cannot be used is replaced, and the rest stays.
+    assert.deepEqual((await example({ type: 'bar', source: { path: 'units.csv', labels: '월', filter, sort: { column: '없음', order: 'asc' } }, series: [{ column: '단가' }] })).source, { path: 'units.csv', labels: '월', filter, sort: { order: 'asc', column: '월' } });
 });

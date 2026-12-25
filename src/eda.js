@@ -1182,7 +1182,10 @@ export function normalizeChartAnalysis(args) {
 
 export function defaultAnalysisSeries(args) {
     const spec = args.source?.analysis;
-    if (Object.hasOwn(args, 'series') || !['summary', 'pivot'].includes(spec?.type)) return;
+    if (Object.hasOwn(args, 'series')) return;
+    // One value per item, of a function that the caller named: a share would have been asked for.
+    if (spec?.type === 'aggregate') return spec.function !== undefined && Array.isArray(spec.columns) && spec.columns.length === 2 ? [{ column: 'value' }] : undefined;
+    if (!['summary', 'pivot'].includes(spec?.type)) return;
     const fields = matrixFields(spec, args.type);
     if (fields.length === 1) return [{ column: fields[0] }];
 }
@@ -1294,6 +1297,14 @@ function analysisSourceExample(args, locale, resolvedFields) {
     };
 }
 
+/** The numeric column that a corrected example names for this one: itself, or the only one that is written alike, such as stock (days) for stock. */
+function numberColumn(name, numeric) {
+    if (!numeric.length || numeric.includes(name)) return name;
+    const plain = text => String(text ?? '').replace(/[\s_()]/g, '').toLowerCase(), wanted = plain(name);
+    const alike = wanted ? numeric.filter(other => plain(other).includes(wanted) || wanted.includes(plain(other))) : [];
+    return alike.length === 1 ? alike[0] : undefined;
+}
+
 function rawSourceShapeError(dataset, args, locale, role, { points, needsLabels }) {
     const isObj = v => Boolean(v && typeof v === 'object' && !Array.isArray(v));
     const hasTopLabels = Object.hasOwn(args, 'labels');
@@ -1327,6 +1338,12 @@ function rawSourceShapeError(dataset, args, locale, role, { points, needsLabels 
         if (source[key] !== undefined) demoSource[key] = source[key];
     }
     const numericCols = dataset.headers.filter((_, i) => role(i) === 'numeric');
+    // The corrected call is copied as it stands, so it names no column that is missing or holds no numbers.
+    for (const key of ['labels', 'x']) {
+        if (typeof demoSource[key] !== 'string' || dataset.headers.includes(demoSource[key])) continue;
+        problems.push(locale === 'ko' ? `source.${key}의 열 "${demoSource[key]}"이(가) 없습니다` : `source.${key} names "${demoSource[key]}", which is no column`);
+        delete demoSource[key];
+    }
     if (demoSource.labels === undefined && demoSource.x === undefined && needsLabels) {
         const topLabelCol = typeof args.labels === 'string'
             ? args.labels
@@ -1366,9 +1383,14 @@ function rawSourceShapeError(dataset, args, locale, role, { points, needsLabels 
         if (args.type === 'bubble' && cleaned.sizeColumn === undefined) cleaned.sizeColumn = defaultSizeCol;
         return cleaned;
     };
-    const kept = Array.isArray(args.series)
-        ? args.series.filter(s => isObj(s) && typeof s.column === 'string').map(cleanSeries)
-        : [];
+    const kept = (Array.isArray(args.series) ? args.series : []).flatMap((entry, i) => {
+        if (!isObj(entry) || typeof entry.column !== 'string') return [];
+        const column = numberColumn(entry.column, numericCols);
+        if (column !== entry.column) problems.push(dataset.headers.includes(entry.column)
+            ? locale === 'ko' ? `series[${i}]의 "${entry.column}"은(는) 숫자 열이 아닙니다` : `series[${i}] names "${entry.column}", which is no numeric column`
+            : locale === 'ko' ? `series[${i}]의 열 "${entry.column}"이(가) 없습니다` : `series[${i}] names "${entry.column}", which is no column`);
+        return column === undefined ? [] : [cleanSeries({ ...entry, column })];
+    });
     const oneRow = !kept.length && ['pie', 'donut'].includes(args.type) && numericCols.length > 1 && (() => {
         try { return selectRows(dataset, source.filter, locale, 'source.filter').length === 1; } catch { return false; }
     })();
@@ -1531,6 +1553,20 @@ export function splitItemLists(dataset, filter) {
     return lists.length && split.length <= FILTER_LIMIT ? { filter: split, change: { entry: 'filter → eq',
         ko: `filter 값 하나에 항목 이름이 여럿이라 항목마다 eq 조건 하나로 나누었습니다: ${lists.join('; ')}`,
         en: `split a filter value that names several items into one eq condition each: ${lists.join('; ')}` } } : null;
+}
+
+/** The category column when source.labels is missing: the only column that holds no numbers, when it names each of the drawn rows once. */
+export function missingLabels(dataset, { source, type }) {
+    if (![...ITEM_SERIES_TYPES, 'combo', 'pie', 'donut'].includes(type) || ['analysis', 'labels', 'x'].some(key => Object.hasOwn(source, key))) return null;
+    const [index, ...others] = dataset.headers.flatMap((_, i) => ['category', 'period'].includes(inspectColumn(dataset, i, { weeks: true }).role) ? [i] : []);
+    if (index === undefined || others.length) return null;
+    let names;
+    try { names = selectRows(dataset, source.filter).map(({ row }) => row[index].trim()); } catch { return null; }
+    if (!names.length || names.includes('') || new Set(names).size < names.length) return null;
+    const column = dataset.headers[index];
+    return { column, change: { entry: `source.labels ← ${column}`,
+        ko: `source.labels가 없어 하나뿐인 범주 열을 썼습니다: ${column}`,
+        en: `source.labels was missing, so the only category column is used: ${column}` } };
 }
 
 /** The column to draw when series is missing: the one number column that the title names, or the only one there is. */
@@ -1710,14 +1746,20 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         const numeric = dataset.headers.filter((_, i) => role(i) === 'numeric');
         const demoSource = { path: source.path, ...(source.table ? { table: source.table } : {}), ...(source.join ? { join: source.join } : {}) };
         const demoSeries = { column: numeric[points ? 1 : 0] ?? numeric[0] ?? dataset.headers[0] };
-        if (needsLabels) demoSource.labels = categorical[0] ?? dataset.headers[0];
+        // The example is copied as it stands: what was right in the call stays in it.
+        const own = points ? [] : args.series.flatMap(({ column: name, ...rest }) => { const column = numberColumn(name, numeric); return column === undefined ? [] : [{ column, ...rest }]; });
+        if (needsLabels) demoSource.labels = where !== 'source.labels' && dataset.headers.includes(labelColumn) ? labelColumn : categorical[0] ?? dataset.headers[0];
         if (points) demoSource.x = numeric[0] ?? dataset.headers[0];
         if (args.type === 'bubble') demoSeries.sizeColumn = numeric[2] ?? numeric[0] ?? dataset.headers[0];
+        if (source.filter?.length) demoSource.filter = source.filter;
+        if (source.sort && dataset.headers.includes(source.sort.column)) demoSource.sort = source.sort;
+        if (source.limit !== undefined) demoSource.limit = source.limit;
         if (where === 'source.sort.column') {
             const orderColumn = dataset.headers.find((_, i) => role(i) === 'period') ?? numeric[0];
-            if (orderColumn) demoSource.sort = { column: orderColumn };
+            delete demoSource.sort;
+            if (orderColumn) demoSource.sort = { ...source.sort, column: orderColumn };
         }
-        return { categories: categorical.join(', '), input: `source:${JSON.stringify(demoSource)},series:${JSON.stringify([demoSeries])}` };
+        return { categories: categorical.join(', '), input: `source:${JSON.stringify(demoSource)},series:${JSON.stringify(own.length ? own : [demoSeries])}` };
     };
     const sourceColumn = (name, where, numeric = false) => {
         if (!dataset.headers.includes(name)) {

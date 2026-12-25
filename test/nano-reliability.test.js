@@ -58,7 +58,8 @@ test('CH8 sorts filtered rows stably with gaps last and applies limit', async ()
 
 test('CH9 missing column examples produce valid calls for each chart type and locale', async () => {
     for (const locale of ['ko', 'en']) {
-        const p = provider({ 'data.csv': 'month,x,y,value,size\na,1,2,3,4' }, locale);
+        // Two columns can name the bars, so the missing one is asked for.
+        const p = provider({ 'data.csv': 'month,item,x,y,value,size\na,A,1,2,3,4' }, locale);
         for (const args of [{ type: 'bar', source: { path: 'data.csv' }, series: [{ column: 'value' }] }, { type: 'scatter', source: { path: 'data.csv' }, series: [{ column: 'y' }] }, ...['bar', 'scatter', 'bubble'].map(type => ({ type, source: { path: 'data.csv', ...(type === 'bar' ? { labels: 'month' } : { x: 'x' }) }, series: [{}] })), { type: 'bubble', source: { path: 'data.csv', x: 'x' }, series: [{ column: 'y' }] }]) {
             const error = await p.callTool('build_chart', args);
             const example = error.content[0].text.split(locale === 'ko' ? '예: ' : 'Example: ')[1];
@@ -99,7 +100,7 @@ test('CH1 rejects ambiguous, incomplete, nonnumeric, empty and oversized CSV cal
         for (const args of [
             { ...base, labels: ['invented'] }, { ...base, series: [{ column: 'value', values: [7] }] },
             { ...base, series: [{ column: 'value', x: [1] }] }, { ...base, series: [{ column: 'value', size: [1] }] },
-            { ...base, series: [{}] }, { ...base, source: { path: 'data.csv' } },
+            { ...base, series: [{}] },
             { ...base, source: { ...base.source, filter: [{ column: 'month', op: 'eq', value: 'none' }] } },
             { ...base, series: [{ column: 'month' }] }, { ...base, source: { ...base.source, extra: 1 } },
             { ...base, series: [{ column: 'absent' }] },
