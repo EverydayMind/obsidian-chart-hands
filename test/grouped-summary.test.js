@@ -48,12 +48,12 @@ test('D1b: analysis results drop float noise at the exit; integers are untouched
     assert.deepEqual([stats.count, stats.sum, stats.min, stats.max, stats.median], [5, 13, 1, 5, 1]);
 });
 
-test('D1c: eda_analyze and build_chart means between 1 and 10 show two decimals; sums keep their rule', async () => {
+test('D1c: eda_analyze and build_chart means between 1 and 10 show two decimals; sums keep the decimals of their data', async () => {
     const csv = 'g,v\n기업,4.158\n전문가,3.956';
     const mean = await analyzeCsv(csv, { type: 'aggregate', columns: ['g', 'v'], function: 'mean' });
     assert.deepEqual(mean.structuredContent.display.value, ['4.16', '3.96']);
     const sum = await analyzeCsv(csv, { type: 'aggregate', columns: ['g', 'v'], function: 'sum' });
-    assert.deepEqual(sum.structuredContent.display.value, ['4.2', '4.0']);
+    assert.deepEqual(sum.structuredContent.display.value, ['4.16', '3.96']);
     const chart = await provider(csv).callTool('build_chart', mean.structuredContent.chartArgs);
     assert.ok(chart.structuredContent.factLines.some(line => line.includes('4.16')), chart.structuredContent.factLines.join(' / '));
 });

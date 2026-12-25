@@ -11,6 +11,7 @@ import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, t
 import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartDisplay, chartFacts, courseLines, factLines, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
 import { pivotCourseLines, rowsCourseLines } from './course-lines.js';
+import { tidy } from './exact.js';
 import { titlePeriodGap, titlePeriodQuestion } from './title-period.js';
 import { formatConditions } from './source-line.js';
 import { placeSecondAxis } from './second-axis.js';
@@ -1808,8 +1809,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 if (result.columns.length === 1 && groups.length > 1) {
                     // One measure: rank the groups by it (largest first, competition ranks, blanks last).
                     const column = result.columns[0];
-                    // Ties at 12 significant digits, the rule grouped ranks use (rankColumns).
-                    const value = g => g.values[0] === null ? null : Number(g.values[0].toPrecision(12));
+                    // Ties are values equal but for the trace of a division, the rule grouped ranks use (rankColumns).
+                    const value = g => g.values[0] === null ? null : tidy(g.values[0]);
                     const order = groups.map((g, i) => i).filter(i => value(groups[i]) !== null)
                         .sort((a, b) => value(groups[b]) - value(groups[a]) || a - b);
                     const rankOf = new Map();

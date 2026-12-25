@@ -6,6 +6,7 @@ import { commonLabelPrefix } from './label-prefix.js';
 import { analyzeStates } from './eda-states.js';
 import { checkWritten } from './written-check.js';
 import { formatAnalysis, formatConditions } from './source-line.js';
+import { between, meanOf, minus, sumOf, tidy } from './exact.js';
 import { columnMoneyUnit, columnStatedUnit } from './unit-check.js';
 // Small, bounded CSV analysis engine. Analysis results contain no renderer-specific values.
 const MAX_ROWS = 100000;
@@ -166,16 +167,16 @@ function checkedFacts(rows, index, name, locale) {
 }
 const quantile = (sorted, p) => {
     const x = (sorted.length - 1) * p, lo = Math.floor(x), hi = Math.ceil(x);
-    return sorted[lo] + (sorted[hi] - sorted[lo]) * (x - lo);
+    return lo === hi ? sorted[lo] : between(sorted[lo], sorted[hi], x - lo);
 };
 function summary(values) {
     if (!values.length) return { count: 0 };
     const sorted = [...values].sort((a, b) => a - b);
-    // Incremental mean and sample variance; avoid overflow or non-finite JSON.
+    // Incremental sample variance; avoid overflow or non-finite JSON.
     let mean = 0, m2 = 0;
     values.forEach((v, i) => { const delta = v - mean; mean += delta / (i + 1); m2 += delta * (v - mean); });
     const finite = n => Number.isFinite(n) ? n : null;
-    return { count: values.length, min: sorted[0], q1: finite(quantile(sorted, .25)), median: finite(quantile(sorted, .5)), q3: finite(quantile(sorted, .75)), max: sorted.at(-1), mean: finite(mean), stddevSample: values.length > 1 ? finite(Math.sqrt(m2 / (values.length - 1))) : null };
+    return { count: values.length, min: sorted[0], q1: finite(quantile(sorted, .25)), median: finite(quantile(sorted, .5)), q3: finite(quantile(sorted, .75)), max: sorted.at(-1), mean: finite(meanOf(values)), stddevSample: values.length > 1 ? finite(Math.sqrt(m2 / (values.length - 1))) : null };
 }
 export function indexOf(dataset, name, locale = 'en') {
     const index = dataset.headers.indexOf(name);
@@ -278,7 +279,7 @@ function aggregate(dataset, spec, locale, forChart, meanForPercent) {
     const reduce = group => reduceValues(fn, group.values, group.rows);
     let list = [...groups].map(([key, group]) => ({ group: label(key), rows: group.rows, value: reduce(group) }));
     const additive = fn === 'sum' || fn === 'count';
-    const total = additive ? list.reduce((a, g) => a + g.value, 0) : null;
+    const total = additive ? sumOf(list.map(g => g.value)) : null;
     const allValues = additive ? [] : [...groups.values()].flatMap(group => group.values);
     const overall = allValues.length ? reduce({ values: allValues }) : null;
     if (sort === 'desc') list.sort((a, b) => b.value - a.value || compareText(a.group, b.group));
@@ -290,8 +291,9 @@ function aggregate(dataset, spec, locale, forChart, meanForPercent) {
         if (additive) result.share = total ? finite(g.value / total) : null;
         if (sort === 'label' || sort === 'original') {
             const prev = list[i - 1];
-            result.change = prev ? finite(g.value - prev.value) : null;
-            result.changeRate = prev && prev.value !== 0 ? finite((g.value - prev.value) / Math.abs(prev.value)) : null;
+            const step = prev ? minus(g.value, prev.value) : NaN;
+            result.change = finite(step);
+            result.changeRate = prev && prev.value !== 0 ? finite(step / Math.abs(prev.value)) : null;
         }
         return result;
     });
@@ -308,12 +310,8 @@ function aggregate(dataset, spec, locale, forChart, meanForPercent) {
 
 function reduceValues(fn, values, rows = values.length) {
     if (fn === 'count') return rows;
-    if (fn === 'sum') return values.reduce((a, b) => a + b, 0);
-    if (fn === 'mean') {
-        let mean = 0;
-        values.forEach((value, i) => { mean += (value - mean) / (i + 1); });
-        return mean;
-    }
+    if (fn === 'sum') return sumOf(values);
+    if (fn === 'mean') return meanOf(values);
     if (fn === 'min') return values.reduce((a, b) => Math.min(a, b), Infinity);
     if (fn === 'max') return values.reduce((a, b) => Math.max(a, b), -Infinity);
     return quantile([...values].sort((a, b) => a - b), .5);
@@ -345,10 +343,10 @@ function pivotSeriesLimitError(columns, seriesCount, seriesLimit, xCount, path, 
         : `The pivot has ${seriesCount} series (second column ${second}), over the limit of ${seriesLimit}. Swapping the first two columns gives ${xCount} series: ${path}.columns ${swapped}. Or use ${path}.filter to select fewer rows.`;
 }
 
-// Ranks columns by value, largest first. Values equal to 12 significant digits share a competition rank
+// Ranks columns by value, largest first. Values equal but for the trace of a division share a competition rank
 // (1, 2, 2, 4) and keep the columns order; a column without a value has no rank and goes last.
 // ranks follow the columns order; ranking lists "column display" in rank order.
-const rankKey = value => Number(value.toPrecision(12));
+const rankKey = tidy;
 export function rankOrder(ranks) {
     return ranks.map((_, i) => i).sort((a, b) => (ranks[a] ?? Infinity) - (ranks[b] ?? Infinity) || a - b);
 }
@@ -426,9 +424,9 @@ function groupedSummary(dataset, spec, locale, path, chartType) {
     const all = [...groups, overall];
     const displayUnit = fn === 'count' ? '' : unit;
     // One decimal count for the whole result: the most any group (or overall) needs to tell its own values apart.
-    const display = { rawValues: [], averaged: ['mean', 'median'].includes(fn), unit: displayUnit };
-    const decimals = Math.max(...all.map(g => displayGroup(g.values, display).decimals));
-    for (const g of all) Object.assign(g, rankColumns(spec.columns, g.values, displayGroup(g.values, { ...display, minDecimals: decimals, maxDecimals: decimals }).strings));
+    const averaged = ['mean', 'median'].includes(fn), display = values => ({ rawValues: averaged ? [] : values, averaged, unit: displayUnit });
+    const decimals = Math.max(...all.map(g => displayGroup(g.values, display(g.values)).decimals));
+    for (const g of all) Object.assign(g, rankColumns(spec.columns, g.values, displayGroup(g.values, { ...display(g.values), minDecimals: decimals, maxDecimals: decimals }).strings));
     // Chart names are shortened by label(); build_chart checks them for duplicates (resolveMatrixSource).
     const labelPrefix = commonLabelPrefix(spec.columns);
     const chart = spec.columns.length === 1 && chartType !== 'heatmap'
@@ -486,7 +484,7 @@ function pivot(dataset, spec, locale, chartType = 'heatmap', path = 'analysis') 
     let excluded = {};
     if (fn === 'count') {
         for (const entry of series) {
-            const total = entry.values.reduce((sum, value) => sum + value, 0);
+            const total = sumOf(entry.values);
             const shares = entry.values.map(value => value / total);
             const { ranks, ranking } = rankColumns(labels, entry.values, entry.values.map((value, i) => `${value} (${pivotSharePercent(shares[i])}%)`));
             Object.assign(entry, { total, shares, ranks, ranking });
@@ -642,19 +640,20 @@ function compareShares(groups, fn, unit, mixedTotal) {
     if (['%', '%p', 'pp'].includes(unit)) return { reason: ['이미 백분율이나 퍼센트포인트 단위인 값의 비중은 계산하지 않습니다.', 'Shares are unavailable for percent or percentage-point units.'] };
     if (mixedTotal) return { reason: mixedTotalShareNote };
     const negative = ['음수 값이 있어 비중을 계산할 수 없습니다.', 'Shares are unavailable because the selected values include negatives.'];
-    let base = 0, target = 0;
+    const base = [], target = [];
     for (const { a, b } of groups.values()) {
         for (const value of a) {
             if (value < 0) return { reason: negative };
-            base += value;
+            base.push(value);
         }
         for (const value of b) {
             if (value < 0) return { reason: negative };
-            target += value;
+            target.push(value);
         }
     }
     if (groups.size < 2) return { reason: ['비중을 계산하려면 그룹이 두 개 이상 필요합니다.', 'Shares require at least two groups.'] };
-    return { totals: { base: Number.isFinite(base) ? base : null, target: Number.isFinite(target) ? target : null } };
+    const [a, b] = [base, target].map(values => { const sum = sumOf(values); return Number.isFinite(sum) ? sum : null; });
+    return { totals: { base: a, target: b } };
 }
 
 function compare(dataset, spec, locale, meanForPercent, chartDetails) {
@@ -733,9 +732,9 @@ function compare(dataset, spec, locale, meanForPercent, chartDetails) {
         if (!g.b.length) onlyA.push(label(name)); else if (!g.a.length) onlyB.push(label(name)); else common.push({ name: label(name), ...g });
     }
     const finite = n => Number.isFinite(n) ? n : null;
-    const reduce = values => fn === 'sum' ? finite(values.reduce((a, b) => a + b, 0)) : summary(values).mean ?? null;
+    const reduce = values => fn === 'sum' ? finite(sumOf(values)) : summary(values).mean ?? null;
     const result = (a, b) => {
-        const difference = a === null || b === null ? null : finite(periodMode ? b - a : a - b);
+        const difference = a === null || b === null ? null : finite(periodMode ? minus(b, a) : minus(a, b));
         const denominator = periodMode ? a : b;
         return { ...(periodMode ? { base: a, target: b } : { value: a, reference: b }), difference, [relative]: difference === null || !denominator ? null : finite(periodMode ? difference / Math.abs(denominator) : a / denominator) };
     };
@@ -1092,7 +1091,7 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', mean
     } : {};
     const clean = value => {
         if (typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)) {
-            const rounded = Number(value.toPrecision(15));
+            const rounded = tidy(value);
             return Number.isFinite(rounded) ? rounded : value;
         }
         if (Array.isArray(value)) return value.map(clean);
@@ -1960,7 +1959,7 @@ function resolveMatrixSource(dataset, args, locale) {
         const values = (stats.perColumn?.map(item => item.statistics) ?? [stats.statistics]).map(row => row[fn] ?? null);
         let shares;
         if (column === 'share') {
-            const total = values.reduce((sum, value) => sum + value, 0);
+            const total = sumOf(values);
             if (values.some(value => value < 0) || !Number.isFinite(total) || total <= 0) fail(
                 'series[0].column share는 음수가 없고 합계가 양수인 summary 값에만 쓸 수 있습니다. column을 value로 바꾸세요.',
                 'series[0].column share needs nonnegative summary values with a positive total. Use column value instead.');
@@ -2168,11 +2167,11 @@ function analyzeSelected(dataset, spec, locale, { selected, fullDataset = datase
         const perColumn = indexes.map((index, i) => {
             const values = facts[i].parsed.filter(value => value !== null);
             const statistics = summary(values);
-            if (values.length) { const sum = values.reduce((a, b) => a + b, 0); statistics.sum = Number.isFinite(sum) ? sum : null; }
+            if (values.length) { const sum = sumOf(values); statistics.sum = Number.isFinite(sum) ? sum : null; }
             Object.assign(statistics, summaryExtremes(facts[i].parsed, rowItems, fullDataset.headers, summaryLabelCandidates(fullDataset, cols[i])));
             return { column: cols[i], excludedRows: dataset.rows.length - values.length, statistics };
         });
-        const total = perColumn.reduce((sum, entry) => sum + (entry.statistics.sum === null ? Infinity : entry.statistics.sum ?? 0), 0);
+        const total = sumOf(perColumn.map(entry => entry.statistics.sum === null ? Infinity : entry.statistics.sum ?? 0));
         const mismatch = new Set(facts.map(f => f.units[0] || '')).size > 1;
         const sumTotal = !mismatch && Number.isFinite(total) ? total : null;
         const shares = mismatch ? null : perColumn.map(({ column, statistics }) => {
@@ -2187,7 +2186,8 @@ function analyzeSelected(dataset, spec, locale, { selected, fullDataset = datase
         // Same unit: rank the columns by the reducer that build_chart would chart (function or the unit default).
         const ranked = !mismatch && AGGREGATE_FUNCTIONS.includes(fn) ? (() => {
             const displayUnit = fn === 'count' ? '' : (facts[0].units[0] ?? '');
-            const strings = displayGroup(values, { rawValues: [], averaged: ['mean', 'median'].includes(fn), unit: displayUnit }).strings;
+            const averaged = ['mean', 'median'].includes(fn);
+            const strings = displayGroup(values, { rawValues: averaged ? [] : values, averaged, unit: displayUnit }).strings;
             const { ranks, ranking, top } = rankColumns(cols, values, strings);
             return { rankedBy: fn, ranking, ranks, top };
         })() : {};
@@ -2206,7 +2206,7 @@ function analyzeSelected(dataset, spec, locale, { selected, fullDataset = datase
         const rowItems = selected ?? dataset.rows.map((row, i) => ({ row, rowNumber: i + 1, ...(dataset.lines ? { line: dataset.lines[i] } : {}) }));
         const values = pairs.map(p => p[0]);
         const statistics = summary(values);
-        if (values.length) { const sum = values.reduce((a, b) => a + b, 0); statistics.sum = Number.isFinite(sum) ? sum : null; }
+        if (values.length) { const sum = sumOf(values); statistics.sum = Number.isFinite(sum) ? sum : null; }
         Object.assign(statistics, summaryExtremes(facts[0].parsed, rowItems, fullDataset.headers, summaryLabelCandidates(fullDataset, cols[0])));
         const notes = summaryNotes(dataset, locale, dataset.rows.filter((_, i) => facts[0].parsed[i] !== null));
         return { type: 'summary', columns: cols, totalRows: dataset.rows.length, excludedRows: excluded, statistics, ...(facts[0].units[0] ? { unit: facts[0].units[0] } : {}), ...(notes.length ? { notes } : {}) };

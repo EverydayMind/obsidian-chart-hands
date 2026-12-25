@@ -927,4 +927,4 @@ npm run lint
 
 ## License
 
-MIT. Copyright (c) 2021 Dmitriy Shulha, (c) 2026 everydaymind. Plotly.js and D3 are bundled under their own MIT and ISC licenses.
+MIT. Copyright (c) 2021 Dmitriy Shulha, (c) 2026 everydaymind. Plotly.js (MIT), D3 (ISC) and decimal.js (MIT, (c) 2025 Michael Mclaughlin) are bundled under their own licenses.

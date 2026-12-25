@@ -3,6 +3,7 @@ import { periodWords } from './period-words.js';
 import { labelStatesValue } from './eda.js';
 import { periodHeader, isIdentifierHeader } from './column-roles.js';
 import { courseLine, seriesCourse } from './series-course.js';
+import { between, fixed, meanOf, minus, sumOf, tidy } from './exact.js';
 
 // Numeric display shared by chart facts and visible value labels.
 const CURRENCY = new Set(['₩', '$', '€', '£', '¥']);
@@ -22,13 +23,9 @@ export function joinUnit(number, unit = '') {
 }
 
 export function formatNumber(value, decimals) {
-    const [coefficient, exponent = '0'] = String(Math.abs(value)).split('e');
-    const shifted = Number(`${coefficient}e${Number(exponent) + decimals}`);
-    const rounded = shifted >= 1e21 ? Math.abs(value) : Number(`${Math.round(shifted)}e-${decimals}`);
-    const formatted = rounded.toLocaleString('en-US', {
-        minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: true
-    });
-    return value < 0 && rounded !== 0 ? `−${formatted}` : formatted;
+    const [whole, fraction] = fixed(Math.abs(value), decimals).split('.');
+    const formatted = `${whole.replace(/\B(?=(?:\d{3})+$)/g, ',')}${fraction ? `.${fraction}` : ''}`;
+    return value < 0 && /[1-9]/.test(formatted) ? `−${formatted}` : formatted;
 }
 
 function baseDecimals(values, rawValues = [], averaged = false) {
@@ -36,14 +33,14 @@ function baseDecimals(values, rawValues = [], averaged = false) {
     const rule = values.every(Number.isInteger) || maxAbs >= 100 ? 0 : maxAbs >= 1 ? (averaged && maxAbs < 10 ? 2 : 1) : 3;
     const precision = rawValues.reduce((max, value) => {
         if (!Number.isFinite(value)) return max;
-        const [coefficient, exponent = '0'] = Number(value.toPrecision(12)).toString().split('e');
+        const [coefficient, exponent = '0'] = String(tidy(value)).split('e');
         return Math.max(max, (coefficient.split('.')[1]?.length ?? 0) - Number(exponent));
     }, 0);
     return Math.max(rule, Math.min(2, precision));
 }
 
 export function displayGroup(values, { unit = '', quantity = 'value', target, rawValues = quantity === 'value' ? values : [], averaged = false, minDecimals = 0, maxDecimals = Infinity } = {}) {
-    const canonical = value => rawValues.length || !Number.isFinite(value) ? value : Number(value.toPrecision(12));
+    const canonical = value => rawValues.length ? value : tidy(value);
     const all = [...values, ...(Number.isFinite(target) ? [target] : [])].filter(Number.isFinite).map(canonical);
     const base = Math.max(baseDecimals(all, rawValues, averaged), minDecimals);
     let decimals = base;
@@ -149,7 +146,7 @@ function withUnit(string, value, unit = '', quantity) {
 }
 
 function groupedDisplay(values, target, rawValues = [], averaged = false) {
-    const canonical = value => rawValues.length || !Number.isFinite(value) ? value : Number(value.toPrecision(12));
+    const canonical = value => rawValues.length ? value : tidy(value);
     const unique = [...new Set([...values, target].filter(valid).map(canonical))];
     // For a large axis, find equal displays by lookup to avoid formatting every pair.
     if (unique.length <= 24) {
@@ -189,14 +186,14 @@ function statistics(values, unit) {
     if (!values.length) return {};
     const sorted = [...values].sort((a, b) => a - b);
     const middle = Math.floor(sorted.length / 2);
-    const fields = { min: sorted[0], median: sorted.length % 2 ? sorted[middle] : sorted[middle - 1] / 2 + sorted[middle] / 2, max: sorted.at(-1), mean: values.reduce((sum, value) => sum + value / values.length, 0) };
+    const fields = { min: sorted[0], median: sorted.length % 2 ? sorted[middle] : between(sorted[middle - 1], sorted[middle], .5), max: sorted.at(-1), mean: meanOf(values) };
     const strings = displayValues(Object.values(fields), unit);
     return { ...fields, display: Object.fromEntries(Object.keys(fields).map((key, i) => [key, strings[i]])) };
 }
 
 function delta(value, unit, decimals) {
     if (!valid(value)) return { value: null, display: null };
-    const rounded = Number(value.toPrecision(12));
+    const rounded = tidy(value);
     let number = formatNumber(rounded, decimals);
     while (rounded && +number === 0 && decimals < 20) number = formatNumber(rounded, ++decimals);
     if (rounded && +number === 0) number = String(rounded).replace(/^-/, '−');
@@ -217,7 +214,7 @@ function perLabel(entry, labels, scope, presentation, options) {
     const nulls = scope.shown - items.length;
     const result = { scope, count: items.length, nulls, display: { count: countText(items.length), nulls: countText(nulls) }, ...extrema(items) };
     if (options.additive && quantity === 'value' && ADDITIVE_UNITS.has(unit) && items.length) {
-        const sum = items.reduce((total, item) => total + item.value, 0);
+        const sum = sumOf(items.map(item => item.value));
         if (valid(sum)) { result.sumOfShown = sum; result.display.sumOfShown = displayValues([sum], unit)[0]; }
     }
     if (options.ordered && items.length) {
@@ -226,14 +223,14 @@ function perLabel(entry, labels, scope, presentation, options) {
         if (items.length > 1) {
             const indices = entry.values.flatMap((value, i) => valid(value) ? [i] : []);
             const toLast = ({ value }) => {
-                const difference = result.last.value - value;
+                const difference = minus(result.last.value, value);
                 const percent = quantity === 'value' && !options.rates && value > 0 && result.last.value >= 0 ? difference / value * 100 : null;
                 return { ...delta(difference, step, decimals), ...(valid(percent) ? { rate: percent / 100, rateDisplay: displayValues([percent], '%', 'rate')[0] } : {}) };
             };
             const previous = items.at(-2);
             const skippedNulls = scope.shown - indices.at(-2) - 2;
             result.change = { from: previous.label, to: result.last.label, ...toLast(previous), skippedNulls, skippedNullsDisplay: countText(skippedNulls) };
-            result.totalChange = { from: result.first.label, to: result.last.label, ...delta(result.last.value - result.first.value, step, decimals) };
+            result.totalChange = { from: result.first.label, to: result.last.label, ...delta(minus(result.last.value, result.first.value), step, decimals) };
             // With the peak and the change of the whole range alone, a caller gave the second as the fall since the first.
             // From the item just before the last one, `change` says it already.
             result.sinceExtreme = Object.fromEntries(['max', 'min'].filter(key => result[key].value !== result.last.value && result[key] !== previous).map(key => [key, toLast(result[key])]));
@@ -241,7 +238,7 @@ function perLabel(entry, labels, scope, presentation, options) {
         const course = seriesCourse(entry.values);
         if (course) {
             const at = i => ({ label: labels[i], display: strings[i] });
-            const run = found => found && { ...found, from: at(found.from), to: at(found.to), change: delta(entry.values[found.to] - entry.values[found.from], step, decimals).display };
+            const run = found => found && { ...found, from: at(found.from), to: at(found.to), change: delta(minus(entry.values[found.to], entry.values[found.from]), step, decimals).display };
             result.course = { up: course.up.map(i => labels[i]), down: course.down.map(i => labels[i]), unchanged: course.unchanged, rise: run(course.rise), fall: run(course.fall) };
         }
     }
@@ -250,7 +247,7 @@ function perLabel(entry, labels, scope, presentation, options) {
         const below = items.filter(item => isUnder(item.value, value)).length;
         const atOrAbove = items.length - below;
         result.target = { value, ...(label !== undefined ? { label } : {}), display: targetString, atOrAbove, below, atOrAboveDisplay: countText(atOrAbove), belowDisplay: countText(below) };
-        if (result.last) result.target.lastGap = delta(result.last.value - value, step, decimals);
+        if (result.last) result.target.lastGap = delta(minus(result.last.value, value), step, decimals);
     }
     return result;
 }
@@ -322,7 +319,7 @@ export function chartFacts(args, meta = {}) {
         facts.value = value;
         facts.display = { value: displays[0].strings[0] };
         if (reference !== undefined) {
-            const difference = valid(value) && valid(reference) && valid(value - reference) ? value - reference : null;
+            const difference = valid(value) && valid(reference) && valid(value - reference) ? minus(value, reference) : null;
             const ratio = valid(value) && reference && valid(value / reference) ? value / reference : null;
             Object.assign(facts, { reference, difference, ratio });
             Object.assign(facts.display, { reference: displays[0].targetString ?? displays[0].strings[1], difference: delta(difference, unit, displays[0].decimals).display, ratio: displayValues([ratio === null ? null : ratio * 100], '%')[0] });
@@ -376,19 +373,20 @@ export function chartFacts(args, meta = {}) {
         facts.highlight = Object.keys(args.highlight)[0];
     }
     if (analysis?.type === 'compare') {
-        Object.assign(facts, compareFacts(analysis, facts.series?.[0]));
+        Object.assign(facts, compareFacts(analysis, facts.series?.[0], meta.exact));
         if (facts.series && args.callerSeriesNames?.[0]) facts.series[0].callerName = true;
     }
     return facts;
 }
 
-function compareFacts(analysis, series) {
+function compareFacts(analysis, series, exact) {
     const { overall, mode, period, groupCount } = analysis;
     // The difference of two percentages is in points; the two sides are still percentages.
     const unit = analysis.unit || (['base', 'target', 'value', 'reference', 'difference'].includes(series?.field) ? series.unit.replace(/^%p$/, '%') : '');
     const valueKeys = mode === 'period' ? ['base', 'target'] : ['value', 'reference'];
     const values = valueKeys.map(key => overall[key]);
-    const displays = groupedDisplay(values, undefined, [], ['mean', 'median'].includes(analysis.function));
+    const averaged = ['mean', 'median'].includes(analysis.function);
+    const displays = groupedDisplay(values, undefined, exact ? values : [], averaged);
     const relative = mode === 'period' ? 'rate' : 'ratio';
     const percent = overall[relative] * 100;
     const relativeDisplay = valid(overall[relative]) && valid(percent)
@@ -416,8 +414,11 @@ export function analysisPresentation(result, locale) {
     const values = field => result.groups.map(group => valid(group[field]) ? group[field] * (relative.includes(field) || field === 'share_change' ? 100 : 1) : null);
     const labels = result.groups.map(group => group.group);
     const paired = fields.filter(field => !relative.includes(field) && !signed.includes(field));
-    const commonValues = paired.flatMap(values);
-    const common = groupedDisplay(commonValues, undefined, [], ['mean', 'median'].includes(result.function));
+    const commonValues = paired.flatMap(values).map(value => valid(value) ? tidy(value) : value);
+    const averaged = ['mean', 'median'].includes(result.function);
+    // A mean has more digits than its data. A sum has theirs, and a caller writes the amount as it is told here;
+    // the labels of a chart stay rounded.
+    const common = groupedDisplay(commonValues, undefined, averaged ? [] : commonValues, averaged);
     const commonDisplay = common.strings.map((string, i) => withUnit(string, commonValues[i], result.unit));
     const display = Object.fromEntries(fields.map(field => {
         if (paired.includes(field)) {
@@ -432,7 +433,7 @@ export function analysisPresentation(result, locale) {
     const field = result.type === 'aggregate' || result.mode === 'reference' ? 'value' : 'target';
     const entry = { values: values(field) };
     const presentation = { unit: result.unit, quantity: 'value', strings: display[field], decimals: common.decimals };
-    const facts = chartFacts({ type: 'bar', unit: result.unit, labels, series: [entry] }, { analysis: result, displays: [presentation] });
+    const facts = chartFacts({ type: 'bar', unit: result.unit, labels, series: [entry] }, { analysis: result, displays: [presentation], exact: !averaged });
     if (result.type === 'aggregate' && result.excludedRows) facts.excludedRows = result.excludedRows;
     const lines = [...factLines(facts, locale), ...courseLines(facts, locale)];
     if (result.mode !== 'period') return { display, factLines: lines };

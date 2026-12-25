@@ -1,6 +1,7 @@
 import { columnFacts, parseCell, selectRows } from './eda.js';
 import { isIdentifierHeader, periodHeader } from './column-roles.js';
 import { periodBounds, periodKey } from './period.js';
+import { fixed, tidy } from './exact.js';
 
 // analysis.type check: values written elsewhere (a document, a slide, a web page) against the rows of the dataset.
 
@@ -38,13 +39,8 @@ function writtenNumber(text) {
     return { value, text: digits, unit: parseCell(digits + next)?.unit ?? '' };
 }
 const decimals = text => /\.(\d+)/u.exec(text)?.[1].length ?? 0;
-const same = (a, b) => Number(a.toPrecision(12)) === Number(b.toPrecision(12));
-
-/** Half away from zero on the decimal digits: 1.005 is written 1.01, and toFixed makes it 1.00. */
-function roundTo(value, places) {
-    const [digits, exponent = '0'] = String(Math.abs(value)).split('e'), whole = Math.round(Number(`${digits}e${Number(exponent) + places}`));
-    return Number.isSafeInteger(whole) ? Math.sign(value) * Number(`${whole}e${-places}`) : value;
-}
+const same = (a, b) => tidy(a) === tidy(b);
+const roundTo = (value, places) => Number(fixed(value, places));
 
 function compareCell(written, data, numeric, column) {
     if (!numeric) return { result: keyOf(written) === keyOf(data) ? 'same' : 'different' };
