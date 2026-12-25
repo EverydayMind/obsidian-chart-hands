@@ -4,18 +4,20 @@ import DecimalJs from 'decimal.js';
 // that behind twelve digits changed the last digits of every amount over a trillion.
 
 const Decimal = DecimalJs.clone({ precision: 40, rounding: DecimalJs.ROUND_HALF_UP });
+// A sum keeps every digit of any numbers: 1 + 1e100 − 1e100 is 1.
+const Sum = DecimalJs.clone({ precision: 700 });
 
 /** Whole numbers add up exactly by themselves while the sum is safe, which is so for nearly every large table. */
 function total(values) {
     let sum = 0;
     for (const value of values) {
         sum += value;
-        if (!Number.isSafeInteger(value) || !Number.isSafeInteger(sum)) return values.reduce((a, b) => a.plus(b), new Decimal(0));
+        if (!Number.isSafeInteger(value) || !Number.isSafeInteger(sum)) return values.reduce((a, b) => a.plus(b), new Sum(0));
     }
     return new Decimal(sum);
 }
 export const sumOf = values => total(values).toNumber();
-export const meanOf = values => total(values).div(values.length).toNumber();
+export const meanOf = values => new Decimal(total(values)).div(values.length).toNumber();
 export const minus = (a, b) => new Decimal(a).minus(b).toNumber();
 /** The value that lies this part of the way from a to b. */
 export const between = (a, b, part) => new Decimal(b).minus(a).times(part).plus(a).toNumber();

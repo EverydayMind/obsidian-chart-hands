@@ -429,7 +429,7 @@ function groupedSummary(dataset, spec, locale, path, chartType) {
     const decimals = Math.max(...all.map(g => displayGroup(g.values, display(g.values)).decimals));
     const strings = all.map(g => displayGroup(g.values, { ...display(g.values), minDecimals: decimals, maxDecimals: decimals }).strings);
     all.forEach((g, i) => Object.assign(g, rankColumns(spec.columns, g.values, strings[i])));
-    const spread = groupSpread(spec.columns, groups, strings, decimals, displayUnit);
+    const spread = groupSpread(spec.columns, groups, decimals, displayUnit, fn === 'count' ? 0 : null);
     // Chart names are shortened by label(); build_chart checks them for duplicates (resolveMatrixSource).
     const labelPrefix = commonLabelPrefix(spec.columns);
     const chart = spec.columns.length === 1 && chartType !== 'heatmap'
@@ -1516,8 +1516,8 @@ export function splitItemLists(dataset, filter) {
         if (index < 0 || !['eq', 'contains'].includes(op) || typeof value !== 'string' || !/[|,]/.test(value) || filter.some(other => other !== condition && other.column === column)) return [condition];
         const cells = new Set(dataset.rows.map(row => row[index].trim())), items = [...new Set(value.split(/[|,]/).map(item => item.trim()).filter(Boolean))];
         if (items.length < 2 || !items.every(item => cells.has(item)) || picksRows(dataset, condition, index)) return [condition];
-        // contains "A|B" picks AX as well; only where there is no such cell the names say the same.
-        if (op === 'contains' && value.includes('|') && [...cells].some(cell => !items.includes(cell) && items.some(item => cell.includes(item)))) return [condition];
+        // contains "A|B" picks AX as well; only where there is no such cell the names say the same. A list with a comma is not read that way.
+        if (op === 'contains' && !value.includes(',') && [...cells].some(cell => !items.includes(cell) && items.some(item => cell.includes(item)))) return [condition];
         lists.push(`${column} ${JSON.stringify(value)}`);
         return items.map(item => ({ column, op: 'eq', value: item }));
     });

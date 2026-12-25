@@ -168,6 +168,9 @@ test('nothing is added where both readings are the same, or the bar is a charact
     assert.equal(items.data.matchedRows, 3);
     assert.match(items.text, /'가' 2행, '다' 1행, .*그 글자가 든 값도 들어 있습니다: '가나'\. 이름이 똑같은 행만 고르려면 값마다 eq 조건/);
     assert.match((await analyze('품목,값\n가,1\n가나,2\n다,3', { ...rows, filter: names }, 'en')).text, /are in it as well: '가나'\. To select only the rows with exactly these names/);
+    // A list with a comma is no list of texts, so its names stay exact.
+    const mixed = await analyze('품목,값\n가,1\n가나,2\n다,3\n라,4', { ...rows, filter: [is('품목', '가|다,라', 'contains')] });
+    assert.equal(mixed.data.matchedRows, 3);
     const exact = await analyze('품목,값\n가,1\n나,2\n다,3', { ...rows, filter: names });
     assert.deepEqual([exact.data.matchedRows, /들어 있습니다/.test(exact.text)], [2, false]);
 });

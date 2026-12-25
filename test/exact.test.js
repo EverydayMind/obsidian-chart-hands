@@ -23,6 +23,7 @@ test('sums, means and differences are exact in decimal digits', async () => {
     const { between, fixed, meanOf, minus, sumOf, tidy } = await import('../src/exact.js');
     assert.equal(sumOf([0.1, 0.2]), 0.3);
     assert.equal(sumOf([1000000.1, -1000000]), 0.1);
+    assert.deepEqual([sumOf([1, 1e100, -1e100]), meanOf([1, 1e100, -1e100, 1])], [1, 0.5]);
     assert.equal(sumOf(Array.from({ length: 5000 }, (_, i) => Number((i * 0.1 + 0.07).toFixed(2)))), 1250100);
     assert.equal(sumOf([1234567890123456, 765432109876543]), 1999999999999999);
     assert.equal(sumOf([Number.MAX_SAFE_INTEGER, 1, -1]), Number.MAX_SAFE_INTEGER);

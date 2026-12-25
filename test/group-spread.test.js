@@ -36,6 +36,19 @@ test('three groups, equal differences, rates and missing values', async () => {
     assert.match(line, /1위 A 20\.0%p\(나 30\.0%, 가 10\.0%\), 1위 B 20\.0%p\(나 40\.0%, 가 20\.0%\)$/);
 });
 
+test('the difference as written is that of the two values as written', async () => {
+    const line = async (csv, analysis) => (await spread(csv, { columns: ['X', 'Y'], function: 'median', ...analysis })).line;
+    assert.match(await line('구분,X,Y\nA,100.4,200\nB,99.6,200\n'), /: 1위 X 0\.8\(A 100\.4, B 99\.6\)$/);
+    // 4.045 − 3.344 is 0.701: with two decimals 4.05 − 3.34 would be 0.71.
+    assert.match(await line('구분,X,Y\nA,4.045,1.01\nB,3.344,1.01\n'), /1위 X 0\.701\(A 4\.045, B 3\.344\)$/);
+    assert.match(await line('구분,X,Y\nA,1000.5,1\nB,2000.25,3\n', { function: 'sum' }), /1위 X 999\.75\(B 2,000\.25, A 1,000\.50\), 2위 Y 2\.00\(B 3\.00, A 1\.00\)$/);
+});
+
+test('a count of zero is a value, and a difference that no number holds is left out', async () => {
+    assert.match((await spread('구분,X,Y\nA,,1\nB,4,1\nB,5,1\n', { columns: ['X', 'Y'], function: 'count' })).line, /1위 X 2\(B 2, A 0\), 2위 Y 1\(B 2, A 1\)$/);
+    assert.match((await spread('구분,X,Y\nA,-1e308,1\nB,1e308,2\n', { columns: ['X', 'Y'], function: 'sum' })).line, /: 1위 Y /);
+});
+
 test('one column, one group or equal groups have no such line', async () => {
     assert.deepEqual(await spread(SURVEY, { columns: ['가격'] }), { line: undefined, data: undefined });
     assert.equal((await spread(SURVEY, { columns: ['가격', '인력'], filter: [{ column: '구분', op: 'eq', value: '기업' }] })).line, undefined);
