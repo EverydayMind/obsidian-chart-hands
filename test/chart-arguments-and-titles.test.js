@@ -142,7 +142,7 @@ test('trend and target titles use words, shared precision, and the caller’s ta
             assert.equal(titleDraft, ko ? `2026년 10월 7.90달러, ${name} 대비 −0.10달러` : `Oct 2026 $7.90, $−0.10 vs ${name}`);
             assert.equal(definition(built).layout.title.text, titleDraft);
             assert.equal(facts.series[0].target.label, label);
-            assert.match(factLines[0], ko ? /^2026-10.*목표 8.00달러.*−0.10달러 · / : /^2026-10.*\$−0.10 vs target \$8.00 · /);
+            assert.ok(factLines[0].startsWith(ko ? `2026-10 7.90달러, ${name} 대비 −0.10달러 · ` : `2026-10 $7.90, $−0.10 vs ${name} · `), factLines[0]);
         }
         const ddr = ok(await call({ value: 5, label: 'DDR5 reference' }));
         assert.match(ddr.titleDraft, /DDR5 reference\(/);

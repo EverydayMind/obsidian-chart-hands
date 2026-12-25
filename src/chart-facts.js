@@ -603,7 +603,7 @@ export function legacyTargetTitle(facts, locale, several) {
 export function factLines(facts, locale = 'ko', several = undefined) {
     const { ko, series, seriesName, number, scoped, periods } = wording(facts, locale, several);
     const lines = [];
-    const target = targetLine(series, ko, number);
+    const target = targetLine(series, ko, number, { named: true });
     if (target) lines.push(scoped(`${seriesName}${target}`));
     const below = belowLine(facts, ko, number);
     if (below) lines.push(below);
