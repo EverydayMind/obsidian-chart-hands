@@ -144,7 +144,9 @@ test('every authored Korean source literal is exercised by the Korean output fix
         await call('eda_analyze', { path: 'weeks.csv', analysis: { type: 'rows', columns: ['value'], filter: filter.map(([column, value]) => ({ column, op: 'eq', value })) } });
     }
     files['names.csv'] = `name,value\n${Array.from({ length: 10 }, (_, i) => `n${i},${i}`).join('\n')}`;
-    await call('eda_analyze', { path: 'names.csv', analysis: { type: 'rows', columns: ['value'], filter: [{ column: 'name', op: 'eq', value: 'x' }] } });
+    for (const [op, value] of [['eq', 'x'], ['contains', 'x'], ['prefix', 'x']]) await call('eda_analyze', { path: 'names.csv', analysis: { type: 'rows', columns: ['value'], filter: [{ column: 'name', op, value }, { column: 'value', op: 'gte', value: '0' }] } });
+    // The row of the week before holds no memo.
+    await call('eda_analyze', { path: 'weeks.csv', analysis: { type: 'rows', columns: ['memo'], filter: [{ column: 'week', op: 'eq', value: '2026-W12' }, { column: 'item', op: 'eq', value: 'item1' }] } });
     files['same-rows.csv'] = 'group,value\nA,1\nA,1';
     await call('eda_analyze', { path: 'same-rows.csv', analysis: { type: 'check', columns: ['group', 'value'], written: [['A', '1']] } });
     await call('build_chart', { type: 'bar', source: { path: 'plan.csv', limit: 5, filter: 'x', analysis: { type: 'pivot', columns: ['group', 'plan', 'value'] } }, series: [{ column: 'value' }] });

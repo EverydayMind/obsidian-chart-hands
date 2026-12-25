@@ -11,12 +11,35 @@ const short = value => {
     const text = value.replace(/\s+/gu, ' ').trim(), cut = [...text].slice(0, LONG).join('');
     return cut === text ? text : `${cut}…`;
 };
-const bare = value => value.replace(/\s/gu, '').toLowerCase();
+/** For finding a similar text: no blanks, no capitals, and 'W1' for 'W01'. */
+const bare = value => value.replace(/\s/gu, '').toLowerCase().replace(/(^|[^\d.])0+(?=\d)/gu, '$1');
+const digit = character => character !== undefined && character >= '0' && character <= '9';
+/** Whether a text stands in another one, but not as a piece of a longer number: 'W1' is not in 'W10'. */
+function standsIn(part, whole) {
+    for (let at = whole.indexOf(part); at >= 0; at = whole.indexOf(part, at + 1)) {
+        const end = at + part.length;
+        if (!(digit(part[0]) && digit(whole[at - 1])) && !(digit(part[part.length - 1]) && digit(whole[end]))) return true;
+    }
+    return false;
+}
 
 /** The columns among these that hold periods with a year, each with the start of the period a cell names. */
 const periodsOf = (dataset, columns) => columns.map(i => ({ i, period: inspectColumn(dataset, i).period }))
     .filter(({ period }) => period?.hasYear)
     .map(({ i, period }) => ({ i, start: cell => periodBounds(period.keyMap.get(cell.trim()) ?? '')?.start }));
+
+/** The one row of the latest period before this start; nothing when that period has several rows. */
+function rowBefore(rows, { i, start }, chosen) {
+    let last = -Infinity, found = [];
+    for (const { row } of rows) {
+        const at = start(row[i]);
+        if (at === undefined || at >= chosen || at < last) continue;
+        if (at > last) found = [];
+        last = at;
+        found.push(row);
+    }
+    return found.length === 1 ? found[0] : undefined;
+}
 
 /**
  * A filter that leaves one row of a series picks one period of it. The row of the period before is given with it:
@@ -24,43 +47,51 @@ const periodsOf = (dataset, columns) => columns.map(i => ({ i, period: inspectCo
  */
 export function rowBeforeLine(dataset, result, filter = [], locale) {
     if (result.type !== 'rows' || result.matchedRows !== 1 || result.rows.length !== 1) return '';
-    const columnOf = ({ column }) => indexOf(dataset, column, locale);
-    const [series, ...others] = periodsOf(dataset, [...new Set(filter.map(columnOf))]);
-    const start = series?.start(dataset.rows[result.rows[0].rowNumber - 1][series.i]);
-    if (start === undefined) return '';
-    const periods = new Set([series, ...others].map(({ i }) => i));
-    let last = -Infinity, rows = [];
-    for (const { row } of selectRows(dataset, filter.filter(condition => !periods.has(columnOf(condition))), locale)) {
-        const at = series.start(row[series.i]);
-        if (at === undefined || at >= start || at < last) continue;
-        if (at > last) rows = [];
-        last = at;
-        rows.push(row);
-    }
-    if (rows.length !== 1) return '';
-    const [row] = rows, shown = result.columns.map(name => indexOf(dataset, name, locale)).filter(i => !periods.has(i) && row[i].trim());
-    if (!shown.length) return '';
-    const named = i => `${dataset.headers[i]} ${short(row[i])}`, values = shown.map(named).join(', ');
-    return locale === 'ko' ? `바로 앞 기간(${named(series.i)})의 행: ${values}` : `The row of the period before (${named(series.i)}): ${values}`;
+    const columnOf = ({ column }) => indexOf(dataset, column, locale), asked = [...new Set(filter.map(columnOf))];
+    const series = periodsOf(dataset, asked), chosen = dataset.rows[result.rows[0].rowNumber - 1];
+    // A month or quarter next to a column of years: the period before is not simply the year before.
+    if (!series.length || asked.some(i => inspectColumn(dataset, i).period?.hasYear === false)) return '';
+    const periods = new Set(series.map(({ i }) => i));
+    const rows = selectRows(dataset, filter.filter(condition => !periods.has(columnOf(condition))), locale);
+    // Two columns of periods (the week and the day it was entered) may name different rows: then none is the one before.
+    const found = new Set(series.map(one => { const at = one.start(chosen[one.i]); return at === undefined ? undefined : rowBefore(rows, one, at); }));
+    const [row] = found;
+    if (found.size !== 1 || !row) return '';
+    const wanted = result.columns.map(name => indexOf(dataset, name, locale)).filter(i => !periods.has(i)), shown = wanted.filter(i => row[i].trim());
+    if (!wanted.length) return '';
+    const named = i => `${dataset.headers[i]} ${short(row[i])}`;
+    const values = shown.map(named).join(', ') || (locale === 'ko' ? '요청한 열이 모두 빈 칸' : 'the requested columns are blank');
+    return locale === 'ko' ? `바로 앞 기간(${named(series[0].i)})의 행: ${values}` : `The row of the period before (${named(series[0].i)}): ${values}`;
 }
 
-/** What a column holds in place of a value that no row has: the values with that text in them, or else its range or its values. */
-function insteadLine(dataset, index, value, locale) {
-    const ko = locale === 'ko', counts = new Map();
+/** How often a column holds each of its values. */
+function valueCounts(dataset, index) {
+    const counts = new Map();
     for (const row of dataset.rows) {
         const held = row[index].trim();
         if (held) counts.set(held, (counts.get(held) ?? 0) + 1);
     }
-    const values = [...counts.keys()], asked = bare(value);
-    const none = ko ? `${dataset.headers[index]} 열에 '${short(value)}' 값이 없습니다.` : `Column ${dataset.headers[index]} has no '${short(value)}'.`;
+    return counts;
+}
+
+const NONE = {
+    ko: { eq: (column, value) => `${column} 열에 '${value}' 값이 없습니다.`, contains: (column, value) => `${column} 열에는 '${value}' 글자가 든 값이 없습니다.`, prefix: (column, value) => `${column} 열에는 앞부분이 '${value}'인 값이 없습니다.` },
+    en: { eq: (column, value) => `Column ${column} has no '${value}'.`, contains: (column, value) => `Column ${column} has no value containing '${value}'.`, prefix: (column, value) => `Column ${column} has no value starting with '${value}'.` }
+};
+
+/** What a column holds in place of a value that no row has: the values with that text in them, or else its range or its values. */
+function insteadLine(dataset, index, counts, { op, value }, locale) {
+    const ko = locale === 'ko', values = [...counts.keys()], asked = bare(value), { role } = inspectColumn(dataset, index);
+    const none = NONE[ko ? 'ko' : 'en'][op](dataset.headers[index], short(value));
     const list = (items, text) => items.slice(0, LISTED).map(text).join(', ') + (items.length > LISTED ? ko ? ` 외 ${items.length - LISTED}가지` : ` and ${items.length - LISTED} more` : '');
-    const near = asked ? values.filter(held => bare(held).includes(asked) || (bare(held).length > 1 && asked.includes(bare(held)))) : [];
+    // '99' is not similar to 99100: numbers are answered with their range.
+    const near = role === 'numeric' ? [] : values.filter(held => { const text = bare(held); return standsIn(asked, text) || (text.length > 1 && standsIn(text, asked)); });
     if (near.length) {
         const found = list(near, held => ko ? `${short(held)}(${counts.get(held)}행)` : `${short(held)} (${counts.get(held)} row${counts.get(held) > 1 ? 's' : ''})`);
         return ko ? `${none} 비슷한 값: ${found}.` : `${none} Similar values: ${found}.`;
     }
     if (!values.length) return ko ? `${none} 이 열은 모두 비어 있습니다.` : `${none} The column is empty.`;
-    const { role } = inspectColumn(dataset, index), [period] = periodsOf(dataset, [index]);
+    const [period] = periodsOf(dataset, [index]);
     const at = period ? period.start : role === 'numeric' ? held => parseCell(held).value : undefined;
     if (at && values.length > LISTED) {
         const first = values.reduce((a, b) => at(b) < at(a) ? b : a), last = values.reduce((a, b) => at(b) > at(a) ? b : a);
@@ -72,11 +103,14 @@ function insteadLine(dataset, index, value, locale) {
 /** Why a filter leaves no row: how many rows each condition picks by itself, and what the column holds instead. */
 export function emptySelectionLines(dataset, result, filter = [], locale) {
     if (!filter.length || result.filteredRows !== 0 || !dataset.rows.length) return [];
-    const alone = filter.map(condition => ({ condition, rows: selectRows(dataset, [condition], locale).length }));
-    const counts = alone.map(({ condition, rows }) => `${formatConditions([condition], locale)} → ${rows}`).join(', ');
+    const alone = filter.map(condition => ({ condition, rows: selectRows(dataset, [condition], locale).length })), held = new Map();
+    const heldBy = index => held.get(index) ?? held.set(index, valueCounts(dataset, index)).get(index);
+    // A caption may write a period that is only the beginning of a value like the value itself; here the two differ.
+    const named = ({ column, op, value }) => op === 'prefix' ? locale === 'ko' ? `${column} 앞부분 ${short(value)}` : `${column} starting with ${short(value)}` : formatConditions([{ column, op, value: short(value) }], locale);
+    const counts = alone.map(({ condition, rows }) => `${named(condition)} → ${rows}`).join(', ');
     return [
         ...(alone.length > 1 ? [locale === 'ko' ? `조건마다 따로 맞는 행 수: ${counts}.` : `Rows that match each condition by itself: ${counts}.`] : []),
-        ...alone.filter(({ condition, rows }) => !rows && condition.op === 'eq').slice(0, 3)
-            .map(({ condition }) => insteadLine(dataset, indexOf(dataset, condition.column, locale), condition.value, locale))
+        ...alone.filter(({ condition, rows }) => !rows && condition.op in NONE.en && condition.value.trim()).slice(0, 3)
+            .map(({ condition }) => { const index = indexOf(dataset, condition.column, locale); return insteadLine(dataset, index, heldBy(index), condition, locale); })
     ];
 }

@@ -92,3 +92,44 @@ test('conditions that match only apart are counted, and a check names nothing th
     assert.match(check.text, /자료에 없는 품목 1개: 가\.$/m);
     assert.doesNotMatch((await stock({ type: 'rows', columns: ['재고일수'], filter: [is('품목', '가')] })).text, /값이 없습니다|따로 맞는/);
 });
+
+test('two columns of periods give the row before only when they name the same one', async () => {
+    const entered = rows => run(`주차,입력일,값\n${rows.join('\n')}`), ask = (call, ...filter) => call({ type: 'rows', columns: ['값'], filter });
+    const both = [is('주차', '2026-W03'), is('입력일', '2026-04-10')];
+    const crossed = entered(['2026-W01,2026-03-10,10', '2026-W02,2026-01-10,20', '2026-W03,2026-04-10,30']);
+    for (const filter of [both, [...both].reverse()]) assert.doesNotMatch((await ask(crossed, ...filter)).text, before);
+    assert.equal((await ask(entered(['2026-W01,2026-01-10,10', '2026-W02,2026-03-10,20', '2026-W03,2026-04-10,30']), ...both)).lines[1], '바로 앞 기간(주차 2026-W02)의 행: 값 20');
+    // March of the year before is not the month before.
+    const split = run('연도,월,값\n2025,3월,1\n2026,2월,2\n2026,3월,3');
+    assert.doesNotMatch((await split({ type: 'rows', columns: ['값'], filter: [is('연도', '2026'), is('월', '3월')] })).text, before);
+});
+
+test('a row before without a value says so', async () => {
+    const gap = '주차,값,메모\n2026-W01,,\n2026-W02,2,\n';
+    assert.equal((await run(gap)({ type: 'rows', columns: ['값'], filter: [is('주차', '2026-W02')] })).lines[1], '바로 앞 기간(주차 2026-W01)의 행: 요청한 열이 모두 빈 칸');
+    assert.equal((await run(gap, 'en')({ type: 'rows', columns: ['값'], filter: [is('주차', '2026-W02')] })).lines[1], 'The row of the period before (주차 2026-W01): the requested columns are blank');
+});
+
+test('a similar value is not a piece of a longer number', async () => {
+    const weeks = run(`주차,값\n${Array.from({ length: 12 }, (_, i) => `2026-W${String(i + 1).padStart(2, '0')},${i}`).join('\n')}`);
+    const line = async value => (await weeks({ type: 'rows', columns: ['값'], filter: [is('주차', value)] })).lines[1];
+    assert.equal(await line('W1'), "주차 열에 'W1' 값이 없습니다. 비슷한 값: 2026-W01(1행).");
+    assert.equal(await line('W10'), "주차 열에 'W10' 값이 없습니다. 비슷한 값: 2026-W10(1행).");
+    assert.equal(await line('W4 (1월)'), "주차 열에 'W4 (1월)' 값이 없습니다. 있는 값: 2026-W01~2026-W12(12가지).");
+    assert.equal((await run('값,메모\n100,a\n99100,b\n101,c')({ type: 'rows', columns: ['메모'], filter: [is('값', '99')] })).lines[1], "값 열에 '99' 값이 없습니다. 있는 값: 100, 99100, 101.");
+});
+
+test('text that no value holds or begins with is answered in the same way', async () => {
+    const names = '이름,날짜,값\n총무과,2026-10-05,1\n인사과,2026-10-12,2', ko = run(names), en = run(names, 'en');
+    const ask = (call, ...filter) => call({ type: 'rows', columns: ['값'], filter });
+    assert.equal((await ask(ko, is('이름', '팀', 'contains'))).lines[1], "이름 열에는 '팀' 글자가 든 값이 없습니다. 있는 값: 총무과, 인사과.");
+    assert.equal((await ask(en, is('이름', '팀', 'contains'))).lines[1], "Column 이름 has no value containing '팀'. It holds: 총무과, 인사과.");
+    assert.equal((await ask(ko, is('이름', '무과', 'prefix'))).lines[1], "이름 열에는 앞부분이 '무과'인 값이 없습니다. 비슷한 값: 총무과(1행).");
+    assert.equal((await ask(en, is('날짜', '2025', 'prefix'))).lines[1], "Column 날짜 has no value starting with '2025'. It holds: 2026-10-05, 2026-10-12.");
+    // The same words with two meanings, and an operand of any length.
+    assert.equal((await ask(ko, is('날짜', '2026-10', 'prefix'), is('날짜', '2026-10'))).lines[1], '조건마다 따로 맞는 행 수: 날짜 앞부분 2026-10 → 2, 날짜 2026-10 → 0.');
+    assert.equal((await ask(en, is('날짜', '2026-10', 'prefix'), is('날짜', '2026-10'))).lines[1], 'Rows that match each condition by itself: 날짜 starting with 2026-10 → 2, 날짜 2026-10 → 0.');
+    const long = await ask(ko, is('이름', '가'.repeat(6000), 'contains'), is('값', '1'));
+    assert.ok(long.text.split('\n').slice(1).join('\n').length < 400, long.text.slice(0, 200));
+    assert.deepEqual((await ask(ko, is('이름', ' '))).lines.slice(1), []);
+});
