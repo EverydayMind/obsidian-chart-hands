@@ -135,6 +135,8 @@ test('every authored Korean source literal is exercised by the Korean output fix
         Array.from({ length: 12 }, (_, i) => [`K${i}`, '1~2', ''])]) {
         await call('eda_analyze', { path: 'written.csv', analysis: { type: 'check', columns: ['key', 'value', 'note'], ...(written ? { written: written.map(row => row.length < 3 ? [...row, ''] : row) } : {}) } });
     }
+    files['units.csv'] = '월,금액\n2026-01,"1,500 USD"\n2026-02,"2,000 USD"\n2026-03,"3,000 USD"\n2026-04,"4,000 USD"';
+    for (const written of [[['2026-01', '1,500 EUR'], ['2026-03', '—'], ['2026-12', '1']]]) await call('eda_analyze', { path: 'units.csv', analysis: { type: 'check', columns: ['월', '금액'], written } });
     for (const columns of [['group', 'value'], ['value', 'group']]) await call('eda_analyze', { path: 'rates.csv', analysis: { type: 'check', columns: columns.slice(), written: [['A', '1']] } });
     await call('eda_analyze', { path: 'written.csv', analysis: { type: 'rows', columns: ['key', 'value'], limit: 3, offset: 59 } });
     files['same-rows.csv'] = 'group,value\nA,1\nA,1';

@@ -43,12 +43,66 @@ test('keys on one side only and values that are not one number are named', async
     const call = run(EXPORTS);
     const { text, data } = await call({ columns: ['연월', '수출액_억달러', '비고'], written: [['2026-08', '160.1~161.0', '라'], ['2026-12', '170', '']] });
     assert.equal(data.type, 'check');
-    assert.deepEqual(data.notInData, { count: 1, first: ['2026-12'] });
-    assert.deepEqual(data.notWritten, { count: 3, first: ['2026-06', '2026-07', '2026-09'] });
+    assert.deepEqual(data.notInData, { count: 1, first: ['2026-12'], dataHas: ['2026-06', '2026-07', '2026-08'] });
+    assert.equal(data.notWritten, undefined); assert.equal(data.moreInData, 3);
     assert.deepEqual(data.different, [{ key: '2026-08', column: '비고', written: '라', data: '다' }]);
     assert.match(text, /숫자로 읽지 못해 대조하지 않은 값 1개:\n- 2026-08 · 수출액_억달러: 적힌 값 160\.1~161\.0, 자료 160\.1/);
-    assert.match(text, /자료에 없는 연월 1개: 2026-12/);
-    assert.match(text, /자료에만 있는 연월 3개: 2026-06, 2026-07, 2026-09/);
+    assert.match(text, /자료에 없는 연월 1개: 2026-12\. 자료에는 2026-06, 2026-07, 2026-08처럼 적혀 있습니다\./);
+    assert.match(text, /적히지 않은 연월 3개가 자료에 더 있습니다\./);
+});
+
+test('what the document leaves out is named only where the document should hold it', async () => {
+    const months = run(EXPORTS), columns = ['연월', '수출액_억달러'];
+    // A month between the written ones is a gap; the months before and after them are not.
+    const gap = (await months({ type: 'check', columns, written: [['2026-07', '156.0'], ['2026-09', '1486.0']] }));
+    assert.deepEqual(gap.data.notWritten, { count: 1, first: ['2026-08'] }); assert.equal(gap.data.moreInData, 1);
+    assert.match(gap.text, /자료에만 있는 연월 1개: 2026-08\n적히지 않은 연월 1개가 자료에 더 있습니다\./);
+    const items = run('품목,값\n갈륨,1\n네온,2\n텅스텐,3\n크립톤,4\n');
+    assert.deepEqual((await items({ type: 'check', columns: ['품목', '값'], written: [['갈륨', '1'], ['네온', '2'], ['텅스텐', '3']] })).data.notWritten, { count: 1, first: ['크립톤'] });
+    const one = (await items({ type: 'check', columns: ['품목', '값'], written: [['갈륨', '1']] })).data;
+    assert.equal(one.notWritten, undefined); assert.equal(one.moreInData, 3);
+});
+
+test('units, rounding and signs in words are read as a person reads them', async () => {
+    const call = run('주,금액,증감,감소율\n2026-W44,"1,500 USD",1.005,1.5\n2026-W45,"2,000 USD",-12.1,2.5\n');
+    const check = async (columns, written) => (await call({ type: 'check', columns: ['주', ...columns], written: [['2026-W44', ...written[0]], ['2026-W45', ...written[1]]] }));
+    const units = await check(['금액'], [['1,500 EUR'], ['2,000']]);
+    assert.equal(units.data.same, 1); assert.equal(units.data.differences, 0);
+    assert.deepEqual(units.data.units, [{ key: '2026-W44', column: '금액', written: '1,500 EUR', data: '1,500 USD' }]);
+    assert.match(units.text, /숫자는 같지만 단위가 다르게 적힌 값 1개:\n- 2026-W44 · 금액: 적힌 값 1,500 EUR, 자료 1,500 USD/);
+    const rounded = await check(['증감'], [['1.01'], ['12.1% 감소']]);
+    assert.equal(rounded.data.same, 2); assert.equal(rounded.data.rounded, 1);
+    // "감소" beside a rise is wrong, and under a rate of decrease it only repeats the name of the column.
+    assert.deepEqual((await check(['증감'], [['1.0% 감소'], ['12.1% 증가']])).data.different.map(({ written }) => written), ['1.0% 감소', '12.1% 증가']);
+    assert.equal((await check(['감소율'], [['1.5% 감소'], ['2.5%']])).data.same, 2);
+});
+
+test('a name written with other spaces or capitals is the same row', async () => {
+    const call = run('품목,값,단계\nEUV 포토레지스트,1,주의\n고순도 불화수소,2,주의\n갈륨,3,경계\n네온,4,주의\n');
+    const { data } = await call({ type: 'check', columns: ['품목', '값', '단계'], written: [['euv포토레지스트', '1', '주 의'], ['고순도불화수소', '2', '경계']] });
+    assert.equal(data.notInData, undefined);
+    assert.deepEqual(data.different, [{ key: '고순도불화수소', column: '단계', written: '경계', data: '주의' }]);
+});
+
+test('the check call takes the column that names each row, and the stage beside the numbers', async () => {
+    const call = run(`주차,품목,번호,재고일수,단계,비고\n${['W44', 'W45'].flatMap(week => ['갈륨', '네온', '텅스텐', '크립톤'].map((item, i) => `2026-${week},${item},${i + 1},${40 + i},${i % 2 ? '주의' : '경계'},메모 ${week}${i}`)).join('\n')}\n`);
+    const week = { column: '주차', op: 'eq', value: '2026-W45' };
+    const { text } = await call({ type: 'rows', columns: ['주차', '번호', '품목', '재고일수', '단계', '비고'], filter: [week] });
+    const offered = JSON.parse(/analysis: (\{.*\})$/.exec(text)[1]);
+    assert.deepEqual(offered.columns, ['품목', '재고일수', '단계']); assert.deepEqual(offered.filter, [week]);
+    assert.deepEqual(offered.written[0], ['갈륨', '…', '…']);
+    offered.written[0] = ['갈륨', '40', '주의'];
+    assert.deepEqual((await call(offered)).data.different, [{ key: '갈륨', column: '단계', written: '주의', data: '경계' }]);
+});
+
+test('a dash is no value, and the page and order of the rows call before it do not matter', async () => {
+    const call = run(EXPORTS);
+    const { text, data, isError } = await call({ type: 'check', columns: ['연월', '수출액_억달러', '증감률_퍼센트', '비고'], written: [['2026-08', '161.0', '—', '-'], ['2026-09', '1486.0', '–', '—']], limit: 20, offset: 0, sort_by: '연월', sort: 'desc' });
+    assert.equal(isError, false); assert.equal(data.compared, 2); assert.equal(data.differences, 1);
+    // The remark of September is blank in the data as well.
+    assert.equal(data.dashCells, 3); assert.equal(data.unreadable, undefined);
+    assert.match(text, /줄표로 적힌 칸 3개는 대조하지 않았습니다\./);
+    assert.ok((await call({ type: 'check', columns: ['연월', '수출액_억달러'], written: [['2026-08', '—']] })).isError);
 });
 
 test('a key with several rows is refused with the condition that leaves one', async () => {
@@ -86,10 +140,17 @@ test('the check call keeps the conditions its key needs and stays away where row
     assert.deepEqual(await offered({ columns: ['연월', '수출액'], filter: [hbm] }), { type: 'check', columns: ['연월', '수출액'], written: [['2026-08', '…'], ['2026-09', '…']], filter: [hbm] });
     assert.equal(await offered({ columns: ['품목', '수출액'] }), null);
     assert.equal(await offered({ columns: ['품목', '연월'], filter: [september] }), null);
-    assert.equal(await offered({ columns: ['품목', '수출액'], filter: [september], limit: 1 }), null);
-    const long = run(`연월,수출액\n${Array.from({ length: 16 }, (_, i) => `${2010 + i}-01,${i}`).join('\n')}\n`);
-    assert.doesNotMatch((await long({ type: 'rows', columns: ['연월', '수출액'] })).text, /analysis:/);
-    assert.match((await long({ type: 'rows', columns: ['연월', '수출액'], limit: 15, offset: 1 })).text, /analysis:/);
+    // One row picked by its key: the key is taken from the condition.
+    assert.deepEqual(await offered({ columns: ['수출액'], filter: [hbm, september] }), { type: 'check', columns: ['품목', '수출액'], written: [['HBM', '…']], filter: [september] });
+    assert.equal(await offered({ columns: ['수출액'] }), null);
+});
+
+test('the check call of a long or paged result shows its last row', async () => {
+    const call = run(`연월,수출액\n${Array.from({ length: 16 }, (_, i) => `${2010 + i}-01,${i}`).join('\n')}\n`);
+    const written = async analysis => JSON.parse(/analysis: (\{.*\})$/.exec((await call({ type: 'rows', columns: ['연월', '수출액'], ...analysis })).text)[1]).written;
+    assert.deepEqual(await written({}), [['2025-01', '…']]);
+    assert.deepEqual(await written({ limit: 3 }), [['2010-01', '…'], ['2011-01', '…'], ['2012-01', '…']]);
+    assert.equal((await written({ limit: 15, offset: 1 })).length, 15);
 });
 
 test('long lists are cut with their number, and English results hold no Korean of their own', async () => {
@@ -99,7 +160,7 @@ test('long lists are cut with their number, and English results hold no Korean o
     assert.equal(data.differences, 60); assert.equal(data.different.length, 40);
     assert.match(text, /Compared 60 written values: 0 the same, 60 different\./); assert.match(text, /- and 20 more/);
     const sample = await call({ type: 'rows', columns: ['item', 'value'], limit: 3, offset: 57 });
-    assert.match(sample.text, /do not compare by eye/);
+    assert.match(sample.text, /comparing by eye misses values/);
     for (const value of [text, sample.text]) assert.doesNotMatch(value, /\p{Script=Hangul}/u);
 });
 

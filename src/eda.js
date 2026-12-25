@@ -925,6 +925,11 @@ export function analyze(dataset, spec, locale = 'ko', { meanForPercent = false, 
         normalized = { type: 'summary', ...rest };
     }
     const typed = normalized;
+    // A check compares every written row by its key: the order and the page of the rows call before it change nothing.
+    if (normalized?.type === 'check') {
+        const { limit, offset, sort, sort_by, ...rest } = normalized;
+        normalized = rest;
+    }
     const keepsOrder = path === 'analysis' && normalized?.type === 'pivot' && ['label', 'original'].includes(normalized.sort);
     if (keepsOrder) {
         const { sort, ...rest } = normalized;
