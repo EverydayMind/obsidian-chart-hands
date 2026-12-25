@@ -26,16 +26,16 @@ const STOCK = `주차,재고\n${weeks([52.6, 52.6, 53.3, 53, 51.9, 50.8, 49.3])}
 
 test('rows of a series come with their steps and longest runs', async () => {
     const analysis = { type: 'rows', columns: ['주차', '재고'] };
-    const line = '재고 흐름: 최고 53.3(2026-W12), 최저 49.3(2026-W16) · 앞 기간보다 오른 때 1번(2026-W12), 내린 때 4번(2026-W13, 2026-W14, 2026-W15, 2026-W16), 같은 때 1번 · 가장 긴 연속 감소 4번(2026-W12 53.3 → 2026-W16 49.3, −4.0), 마지막 기간까지 이어짐';
+    const line = '재고 흐름: 처음부터 마지막까지 2026-W10 52.6 → 2026-W16 49.3, −3.3 (−6.3%) · 최고 53.3(2026-W12), 최저 49.3(2026-W16) · 앞 기간보다 오른 때 1번(2026-W12), 내린 때 4번(2026-W13, 2026-W14, 2026-W15, 2026-W16), 같은 때 1번 · 가장 긴 연속 감소 4번(2026-W12 53.3 → 2026-W16 49.3, −4.0), 마지막 기간까지 이어짐';
     assert.deepEqual((await analyze(STOCK, analysis)).courses, [line]);
     // The page that is shown and its order do not change what the whole series does.
     assert.deepEqual((await analyze(STOCK, { ...analysis, limit: 2, sort_by: '재고', sort: 'desc' })).courses, [line]);
-    assert.deepEqual((await analyze(STOCK, analysis, 'en')).courses, ['Course of 재고: highest 53.3 (2026-W12), lowest 49.3 (2026-W16) · against the period before up once (2026-W12), down 4 times (2026-W13, 2026-W14, 2026-W15, 2026-W16), unchanged once · longest run of falls: 4 (2026-W12 53.3 → 2026-W16 49.3, −4.0), up to the last period']);
+    assert.deepEqual((await analyze(STOCK, analysis, 'en')).courses, ['Course of 재고: first to last 2026-W10 52.6 → 2026-W16 49.3, −3.3 (−6.3%) · highest 53.3 (2026-W12), lowest 49.3 (2026-W16) · against the period before up once (2026-W12), down 4 times (2026-W13, 2026-W14, 2026-W15, 2026-W16), unchanged once · longest run of falls: 4 (2026-W12 53.3 → 2026-W16 49.3, −4.0), up to the last period']);
 });
 
 test('a missing value ends a run, and runs of the same length are counted', async () => {
     const gap = await analyze(`주차,값\n${weeks([1, 2, 3, '', 4, 5, 6, 2])}`, { type: 'rows', columns: ['주차', '값'] });
-    assert.deepEqual(gap.courses, ['값 흐름: 최고 6(2026-W16), 최저 1(2026-W10) · 앞 기간보다 오른 때 4번(2026-W11, 2026-W12, 2026-W15, 2026-W16), 내린 때 1번(2026-W17), 바로 앞 기간의 값이 없어 견주지 않은 때 1번(2026-W14) · 가장 긴 연속 증가 2번(2026-W14 4 → 2026-W16 6, +2), 같은 길이가 1번 더 있음']);
+    assert.deepEqual(gap.courses, ['값 흐름: 처음부터 마지막까지 2026-W10 1 → 2026-W17 2, +1 (+100%) · 최고 6(2026-W16), 최저 1(2026-W10) · 앞 기간보다 오른 때 4번(2026-W11, 2026-W12, 2026-W15, 2026-W16), 내린 때 1번(2026-W17), 바로 앞 기간의 값이 없어 견주지 않은 때 1번(2026-W14) · 가장 긴 연속 증가 2번(2026-W14 4 → 2026-W16 6, +2), 같은 길이가 1번 더 있음']);
     // 0.30000000000000004 is 0.3, and a rise without a fall says so.
     const rising = await analyze(`주차,값\n${weeks([0.1, 0.2, 0.3, 0.30000000000000004, 0.4])}`, { type: 'rows', columns: ['주차', '값'] }, 'en');
     assert.match(rising.courses[0], /up 3 times \(.*\), down never, unchanged once · longest run of rises: 2 /);
@@ -61,7 +61,7 @@ test('each number column has its course, for the rows that the filter leaves', a
     const wide = `연월,수출,비중,비고\n${[5, 6, 7, 6, 5, 4].map((value, i) => `2026-0${i + 1},${value},${60 - i}%,x`).join('\n')}`;
     const { courses } = await analyze(wide, { type: 'rows', columns: ['연월', '수출', '비중', '비고'], filter: [is('연월', '2026-02', 'gte')] });
     assert.equal(courses.length, 2);
-    assert.match(courses[0], /^수출 흐름: 최고 7\(2026-03\), 최저 4\(2026-06\) · 앞 기간보다 오른 때 1번\(2026-03\), 내린 때 3번/);
+    assert.match(courses[0], /^수출 흐름: 처음부터 마지막까지 2026-02 6 → 2026-06 4, −2 \(−33\.3%\) · 최고 7\(2026-03\), 최저 4\(2026-06\) · 앞 기간보다 오른 때 1번\(2026-03\), 내린 때 3번/);
     assert.match(courses[1], /^비중 흐름: 최고 59%\(2026-02\), 최저 55%\(2026-06\) · .*가장 긴 연속 감소 4번\(2026-02 59% → 2026-06 55%, −4%p\)/);
 });
 
@@ -82,13 +82,13 @@ test('rows that are no series have no course', async () => {
 });
 
 test('values asked for without their periods are put in order by a column that has one period in each row', async () => {
-    const rows = { type: 'rows', columns: ['재고'] }, line = '재고 흐름(주차 순): 최고 53.3(2026-W12), 최저 49.3(2026-W16) · 앞 기간보다 오른 때 1번(2026-W12)';
+    const rows = { type: 'rows', columns: ['재고'] }, line = '재고 흐름(주차 순): 처음부터 마지막까지 2026-W10 52.6 → 2026-W16 49.3, −3.3 (−6.3%) · 최고 53.3(2026-W12), 최저 49.3(2026-W16) · 앞 기간보다 오른 때 1번(2026-W12)';
     assert.ok((await analyze(STOCK, rows)).courses[0].startsWith(line));
     assert.ok((await analyze(STOCK, { ...rows, sort_by: '재고', sort: 'desc', limit: 1 })).courses[0].startsWith(line));
     // A week is told as a week also when the day it began on comes first.
     const both = STOCK.split('\n').filter(Boolean).map((row, i) => `${i ? `2026-03-${String(1 + i * 4).padStart(2, '0')}` : '시작일'},${row}`).join('\n');
     assert.ok((await analyze(both, rows)).courses[0].startsWith(line));
-    assert.match((await analyze(both, rows, 'en')).courses[0], /^Course of 재고 by 주차: highest/);
+    assert.match((await analyze(both, rows, 'en')).courses[0], /^Course of 재고 by 주차: first to last 2026-W10 52\.6 → .* · highest/);
     const days = step => `날짜,값\n${[1, 2, 3, 2, 1].map((value, i) => `2026-03-${String(1 + i * step).padStart(2, '0')},${value}`).join('\n')}`;
     assert.match((await analyze(days(1), { type: 'rows', columns: ['값'] })).courses[0], /^값 흐름\(날짜 순\): /);
     // Events that happen to have a date each are no series, unless the caller asks for the dates.
@@ -99,7 +99,7 @@ test('values asked for without their periods are put in order by a column that h
 
 test('an aggregate over periods and each series of a pivot have a course', async () => {
     const { data } = await analyze(STOCK, { type: 'aggregate', columns: ['주차', '재고'], function: 'mean', sort: 'label' });
-    assert.equal(data.factLines.at(-1), '흐름: 앞 기간보다 오른 때 1번(2026-W12), 내린 때 4번(2026-W13, 2026-W14, 2026-W15, 2026-W16), 같은 때 1번 · 가장 긴 연속 감소 4번(2026-W12 53.3 → 2026-W16 49.3, −4.0), 마지막 기간까지 이어짐');
+    assert.equal(data.factLines.at(-1), '흐름: 처음부터 마지막까지 2026-W10 52.6 → 2026-W16 49.3, −3.3 (−6.3%) · 앞 기간보다 오른 때 1번(2026-W12), 내린 때 4번(2026-W13, 2026-W14, 2026-W15, 2026-W16), 같은 때 1번 · 가장 긴 연속 감소 4번(2026-W12 53.3 → 2026-W16 49.3, −4.0), 마지막 기간까지 이어짐');
     assert.equal(data.factLines.filter(line => line.startsWith('최댓값')).length, 1);
     const items = `주차,품목,값\n${[1, 2, 3, 4, 5].flatMap(i => ['가', '나'].map((item, k) => `2026-W1${i},${item},${k ? 9 - i : i}`)).join('\n')}`;
     const { courses } = await analyze(items, { type: 'pivot', columns: ['주차', '품목', '값'], function: 'sum' });
@@ -112,14 +112,15 @@ test('an aggregate over periods and each series of a pivot have a course', async
 test('a chart tells its caller the course and keeps it out of the note', async () => {
     const call = args => provider(STOCK).callTool('build_chart', args);
     const { content, structuredContent } = await call({ type: 'line', title: '재고', source: { path: 'data.csv', labels: '주차' }, series: [{ column: '재고' }] });
-    assert.match(content[0].text, /\n흐름: 앞 기간보다 오른 때 1번\(2026-W12\)/);
+    assert.match(content[0].text, /\n흐름: 처음부터 마지막까지 2026-W10 52\.6 → 2026-W16 49\.3, −3\.3 \(−6\.3%\) · 앞 기간보다 오른 때 1번\(2026-W12\)/);
     assert.doesNotMatch(structuredContent.reportSnippet, /흐름: /);
     assert.ok(structuredContent.factLines.every(line => !line.includes('흐름')));
     assert.ok(structuredContent.facts.series.every(series => !Object.hasOwn(series, 'course')));
     // Only the first series has lines about its highest and lowest value, so the others name them in the course.
     const two = await call({ type: 'line', title: '둘', labels: ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05'], series: [{ name: '가', values: [1, 2, 3, 4, 5] }, { name: '나', values: [5, 4, 6, 3, 2] }] });
+    // A run from the first period to the last says that change already.
     assert.match(two.content[0].text, /\n가 흐름: 앞 기간보다 오른 때 4번/);
-    assert.match(two.content[0].text, /\n나 흐름: 최고 6\(2026-03\), 최저 2\(2026-05\) · 앞 기간보다/);
+    assert.match(two.content[0].text, /\n나 흐름: 처음부터 마지막까지 2026-01 5 → 2026-05 2, −3 \(−60%\) · 최고 6\(2026-03\), 최저 2\(2026-05\) · 앞 기간보다/);
 });
 
 const SURVEY = '구분,의견,값\n기업,정보 공유 확대,1\n기업,결과 공유,2\n전문가,정보 제공,3\n전문가,비축 확대,4\n기업,,5';

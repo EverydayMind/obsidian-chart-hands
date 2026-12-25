@@ -48,14 +48,22 @@ function runText({ from, to, change, length, more, toEnd }, rising, ko) {
         : `longest run of ${rising ? 'rises' : 'falls'}: ${length} (${span})${toEnd ? ', up to the last period' : ''}${more ? `, ${more} more as long` : ''}`;
 }
 
+/** From the first period to the last. Told only the change since the lowest value, a caller wrote it beside the first one. */
+function wholeText({ from, to, change, rate }, runs, ko) {
+    if (!change || runs.some(run => run?.toEnd && run.from.label === from.label)) return '';
+    const text = `${from.label} ${from.display} → ${to.label} ${to.display}, ${change}${rate ? ` (${rate})` : ''}`;
+    return `${ko ? '처음부터 마지막까지' : 'first to last'} ${text}`;
+}
+
 /** One line about a course whose steps and runs carry the labels and the values as displayed. */
-export function courseLine({ up, down, unchanged, alone = [], rise, fall }, { name = '', by, max, min } = {}, locale = 'ko') {
+export function courseLine({ whole, up, down, unchanged, alone = [], rise, fall }, { name = '', by, max, min } = {}, locale = 'ko') {
     const ko = locale === 'ko';
     const steps = (labels, korean, english) => {
         const list = labels.length && labels.length <= NAMED ? `(${labels.join(', ')})` : '';
         return ko ? `${korean} 때 ${times(labels.length, ko)}${list}` : `${english} ${times(labels.length, ko)}${list && ` ${list}`}`;
     };
     const parts = [
+        whole ? wholeText(whole, [rise, fall], ko) : '',
         max && min ? ko ? `최고 ${max.display}(${max.label}), 최저 ${min.display}(${min.label})` : `highest ${max.display} (${max.label}), lowest ${min.display} (${min.label})` : '',
         `${ko ? '앞 기간보다 ' : 'against the period before '}${[steps(up, '오른', 'up'), steps(down, '내린', 'down'),
             unchanged ? ko ? `같은 때 ${times(unchanged, ko)}` : `unchanged ${times(unchanged, ko)}` : '',

@@ -223,13 +223,13 @@ function perLabel(entry, labels, scope, presentation, options) {
     if (options.ordered && items.length) {
         result.first = items[0];
         result.last = items.at(-1);
+        const toLast = ({ value }) => {
+            const difference = minus(result.last.value, value);
+            const percent = quantity === 'value' && !options.rates && value > 0 && result.last.value >= 0 ? difference / value * 100 : null;
+            return { ...delta(difference, step, decimals), ...(valid(percent) ? { rate: percent / 100, rateDisplay: displayValues([percent], '%', 'rate')[0] } : {}) };
+        };
         if (items.length > 1) {
             const indices = entry.values.flatMap((value, i) => valid(value) ? [i] : []);
-            const toLast = ({ value }) => {
-                const difference = minus(result.last.value, value);
-                const percent = quantity === 'value' && !options.rates && value > 0 && result.last.value >= 0 ? difference / value * 100 : null;
-                return { ...delta(difference, step, decimals), ...(valid(percent) ? { rate: percent / 100, rateDisplay: displayValues([percent], '%', 'rate')[0] } : {}) };
-            };
             const previous = items.at(-2);
             const skippedNulls = scope.shown - indices.at(-2) - 2;
             result.change = { from: previous.label, to: result.last.label, ...toLast(previous), skippedNulls, skippedNullsDisplay: countText(skippedNulls) };
@@ -242,7 +242,8 @@ function perLabel(entry, labels, scope, presentation, options) {
         if (course) {
             const at = i => ({ label: labels[i], display: strings[i] });
             const run = found => found && { ...found, from: at(found.from), to: at(found.to), change: delta(minus(entry.values[found.to], entry.values[found.from]), step, decimals).display };
-            result.course = { up: course.up.map(i => labels[i]), down: course.down.map(i => labels[i]), unchanged: course.unchanged, alone: course.alone.map(i => labels[i]), rise: run(course.rise), fall: run(course.fall) };
+            const { first, last } = result, { display: change, rateDisplay: rate } = toLast(first);
+            result.course = { whole: { from: first, to: last, change, rate }, up: course.up.map(i => labels[i]), down: course.down.map(i => labels[i]), unchanged: course.unchanged, alone: course.alone.map(i => labels[i]), rise: run(course.rise), fall: run(course.fall) };
         }
     }
     if (options.target !== undefined) {
