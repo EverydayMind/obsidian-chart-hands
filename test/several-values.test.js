@@ -234,3 +234,26 @@ test('a hand-made reference line without its ends is reported, because Plotly dr
     assert.doesNotMatch(await check([{ type: 'line', xsizemode: 'pixel', xanchor: 2, y0: 4, y1: 4 }]), short);
     assert.doesNotMatch(await check([{ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 4, y1: 4 }, { type: 'rect', x0: 1, x1: 2, yref: 'paper', y0: 0, y1: 1 }]), short);
 });
+
+test('goal compare with a request for a course puts the chart of every period first', () => {
+    const ds = parseDataset(stock);
+    const suggest = (args, locale = 'ko') => suggestChart(ds, { path: 'stock.csv', goal: 'compare', ...args }, locale);
+    const trend = suggest({ request: '구리와 니켈의 재고일수 추이를 비교하고 20일 기준선 표시', target_value: 20 });
+    assert.equal(trend.goal, 'compare');
+    assert.deepEqual(trend.candidates.map(({ type }) => type), ['line', 'bar', 'barh']);
+    assert.deepEqual(trend.candidates[0].build.source.analysis, { type: 'pivot', columns: ['연월', '품목', '재고일수'], function: 'mean', filter: eq('구리', '니켈') });
+    assert.deepEqual(trend.candidates[0].build.target, { value: 20 });
+    assert.match(trend.notes[0], /^request가 기간에 따른 추이를 말하므로/);
+    assert.match(suggest({ request: 'compare the trend of 구리 and 니켈' }, 'en').notes[0], /^The request speaks of a course over time/);
+    // A label that is no period, two periods to set side by side, and a request without such a word keep their bars first.
+    for (const args of [
+        { request: '구리와 니켈의 재고일수 비교' },
+        { request: '구리와 니켈의 재고일수 추이를 비교', label: '품목' },
+        { request: '품목별 재고일수 추이 비교', period: { column: '연월', base: '2026-01', target: '2026-03' } },
+        { request: '2026-01 대비 2026-03 품목별 재고일수 추이 비교' }
+    ]) {
+        const plainBars = suggest(args);
+        assert.notEqual(plainBars.candidates[0]?.type, 'line', JSON.stringify(args));
+        assert.equal(plainBars.notes, undefined, JSON.stringify(args));
+    }
+});

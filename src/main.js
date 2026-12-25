@@ -10,10 +10,11 @@ import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKind
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartDisplay, chartFacts, courseLines, factLines, inFull, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
+import { averagedPeriodLines } from './averaged-periods.js';
 import { pivotCourseLines, rowsCourseLines } from './course-lines.js';
 import { tidy } from './exact.js';
 import { spreadLine } from './group-spread.js';
-import { titlePeriodGap, titlePeriodQuestion } from './title-period.js';
+import { narrowedChange, titlePeriodGap, titlePeriodQuestion } from './title-period.js';
 import { formatConditions } from './source-line.js';
 import { placeSecondAxis } from './second-axis.js';
 import { contradictingUnitLabels, unitCheckLines, unitQuestion } from './unit-check.js';
@@ -1759,7 +1760,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             if (result.type === 'check') content[0].text += `\n${checkLines(result, locale).join('\n')}`;
             const addWhileRoom = lines => { for (const line of lines) if (resultLength(content, result) + line.length < DATA_RESULT_CHARS) content[0].text += `\n${line}`; };
-            addWhileRoom(rowsCourseLines(dataset, result, args.analysis.filter, locale));
+            addWhileRoom([...averagedPeriodLines(dataset, result, args.analysis.filter, locale), ...rowsCourseLines(dataset, result, args.analysis.filter, locale)]);
             if (result.type === 'rows') {
                 const call = checkCall(dataset, result, args.analysis.filter, locale);
                 const line = call && `\n${checkCallLine(call, locale)}`;
@@ -2221,7 +2222,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         let unitLines = [];
         let selectionLines = [];
         const questions = [];
-        let periodLines = [];
+        let periodLines = [], averagedLines = [];
         let limitArg = 'labels·series';
         const validationArgs = args.source && Array.isArray(args.series)
             ? { ...args, series: args.series.map(s => isRecord(s) ? { ...s, sizeColumn: undefined } : s) }
@@ -2247,17 +2248,28 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             // A chart already stored in a note is rebuilt as it was.
             const twice = ctx ? sameColumnError(args, locale) : null;
             if (twice) throw new AgentToolError('INVALID_ARGUMENT', twice.message, true);
-            const requestedSource = { ...args.source, path, ...(join ? { join, ...(dataset.table ? { table: dataset.table.index } : {}) } : {}) };
+            let requestedSource = { ...args.source, path, ...(join ? { join, ...(dataset.table ? { table: dataset.table.index } : {}) } : {}) };
             if (isRecord(requestedSource.analysis) && requestedSource.analysis.type !== undefined) {
                 requestedSource.analysis = { type: requestedSource.analysis.type, ...requestedSource.analysis };
             }
             args.source = requestedSource;
-            const callerArgs = { ...args, title_from: ignoreTitleFrom ? undefined : titleFrom };
-            try { args = resolveChartSource(dataset, args, locale); }
-            catch (error) {
-                const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
-                toolError.resourceMeta = resource;
-                throw toolError;
+            let callerArgs = { ...args, title_from: ignoreTitleFrom ? undefined : titleFrom };
+            const resolveSource = given => {
+                try { return resolveChartSource(dataset, given, locale); }
+                catch (error) {
+                    const toolError = new AgentToolError('INVALID_ARGUMENT', error.message, true);
+                    toolError.resourceMeta = resource;
+                    throw toolError;
+                }
+            };
+            const given = args;
+            args = resolveSource(given);
+            const periodGap = ctx ? titlePeriodGap(dataset, callerArgs, args, locale) : null;
+            if (periodGap?.narrow) {
+                requestedSource = { ...requestedSource, filter: periodGap.filter };
+                callerArgs = { ...callerArgs, source: requestedSource };
+                args = resolveSource({ ...given, source: requestedSource });
+                changes.push(narrowedChange(periodGap));
             }
             const listed = args.analysisResult?.type === 'compare' && args.analysisResult.sort === 'original';
             recipe = rebuildComment(listed ? { ...callerArgs, source: { ...callerArgs.source, analysis: { ...callerArgs.source.analysis, sort: 'original' } } } : callerArgs, Boolean(args.analysisResult?.basePeriods));
@@ -2271,9 +2283,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             });
             const unitLabels = ctx ? contradictingUnitLabels(dataset, callerArgs, args) : [];
             if (unitLabels.length) askOnce([callerArgs.series.map(entry => entry?.column), unitLabels.map(({ arg, label }) => [arg, label])], unitQuestion(unitLabels, callerArgs, locale));
-            const periodGap = ctx ? titlePeriodGap(dataset, callerArgs, args, locale) : null;
-            if (periodGap) askOnce(['title-period', callerArgs.title, callerArgs.source], titlePeriodQuestion(periodGap, locale));
+            if (periodGap && !periodGap.narrow) askOnce(['title-period', callerArgs.title, callerArgs.source], titlePeriodQuestion(periodGap, locale));
             periodLines = unequalPeriodLines(args.analysisResult, locale);
+            averagedLines = averagedPeriodLines(dataset, args.analysisResult, requestedSource.analysis?.filter, locale, args.target);
             normalizedArgs = args.normalizedArgs;
             changes.push(...(args.argumentChanges ?? []));
             const requestedRank = requestedSource.analysis?.rank_by;
@@ -2423,7 +2435,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 ? 'staticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = "' + chartId + '". 노트에는 번호가 아니라 블록을 넣습니다.'
                 : 'staticBlock also renders as a chart in notes. In a note that will be exported to HWPX insert staticBlock: it is short and easy to copy exactly. HWPX Exporter also draws plotly blocks as images (check_export tells which). For PPTX, give create_deck or check_deck the id only, without copying the chart: slides[].chart = "' + chartId + '". A note takes the block, not the id.'
             : missingStaticLine(snippet);
-        const resultText = snippet => [...textLines, exportLine(snippet), ...lines, ...courseLines(told, locale), nextStep(snippet)].join('\n');
+        const resultText = snippet => [...textLines, exportLine(snippet), ...lines, ...averagedLines, ...courseLines(told, locale), nextStep(snippet)].join('\n');
         let block = `\`\`\`plotly\n${yaml}\n\`\`\``;
         if (joinInfo) textLines.splice(1, 0, joinResultLine(joinInfo, locale));
         const sourcePrefix = locale === 'ko' ? '자료: ' : 'Source: ';

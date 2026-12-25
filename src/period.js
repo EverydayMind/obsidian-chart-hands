@@ -85,6 +85,18 @@ export function isNextPeriod(before, after) {
     return a[2] === '?' ? (part + width) % width === 1 % width : (+b[2] - +a[2]) * width + part === 1;
 }
 
+/** How many of the periods, given in order and all of one kind, lie in the last so many years, quarters, months or weeks. Null where a period is longer than that. */
+export function lastPeriods(keys, count, unit) {
+    const parts = keys.map(key => key.match(/^([YHQMWD])(\d{4})(?:-(\d{1,2}))?(?:-(\d{2}))?$/));
+    if (!parts.length || parts.some(part => !part) || !(count > 0)) return null;
+    const kind = parts[0][1], months = { year: 12, quarter: 3, month: 1 }[unit] * count;
+    if (unit === 'week' ? !'WD'.includes(kind) : 12 / (PER_YEAR[kind] ?? 12) > months) return null;
+    const starts = parts.map(([key, , year, week]) => kind === 'W' ? weekStart(+year, +week) : periodBounds(key).start);
+    const next = new Date(kind === 'W' ? starts.at(-1) + 7 * 864e5 : periodBounds(keys.at(-1)).end + 864e5);
+    const from = unit === 'week' ? +next - count * 7 * 864e5 : utcDay(next.getUTCFullYear(), next.getUTCMonth() + 1 - months, next.getUTCDate());
+    return starts.filter(start => start >= from).length || null;
+}
+
 export function periodRangeEnd(text, firstKey) {
     const key = periodKey(text, { compact: true });
     const year = firstKey.slice(1, 5);

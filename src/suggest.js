@@ -1052,6 +1052,13 @@ function pickSameUnitGroup(numericCols) {
     return best;
 }
 
+/** goal compare with a request such as "compare the trend of A, B and C": the words alone would have chosen trend. */
+function asksForCourse(args, cols, locale) {
+    if (!args.request || args.period || args.label && cols.find(c => c.name === args.label)?.role !== 'period') return false;
+    const { goal, period } = parseRequest(args.request, cols, { ...args, goal: undefined }, locale).entries;
+    return goal.status === 'applied' && goal.value === 'trend' && period.status !== 'applied';
+}
+
 export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
     const fail = (ko, en) => { throw new Error(t(locale, ko, en)); };
 
@@ -2183,10 +2190,15 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         baseCautions.push(t(locale, '조건에 맞는 행이 없습니다.', 'No rows match the current filter.'));
     } else {
         const res = runGoal(goal, { useShape: true, allowThrow: true });
-        labelCol = res.labelCol;
+        const course = goal === 'compare' && asksForCourse(args, initialCols, locale) ? runGoal('trend', { useShape: true, allowThrow: false }) : null;
+        const line = course?.candidates.find(candidate => candidate.build);
+        labelCol = res.labelCol ?? course?.labelCol;
         valueCols = res.valueCols;
-        candidates = res.candidates;
-        topNeeds = res.needs;
+        candidates = line ? [line, ...res.candidates] : res.candidates;
+        topNeeds = line ? [] : res.needs;
+        if (line) notes.push(t(locale,
+            'request가 기간에 따른 추이를 말하므로 기간마다 그리는 후보를 앞에 두었습니다. 나머지 후보는 기간을 합쳐 항목마다 값 하나만 냅니다.',
+            'The request speaks of a course over time, so the candidate that draws every period comes first. The others merge the periods into one value per item.'));
         baseCautions.push(...res.cautions);
         notes.push(...res.notes);
         referenceCandidates = res.referenceCandidates;

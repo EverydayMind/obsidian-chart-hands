@@ -316,6 +316,12 @@ test('every authored Korean source literal is exercised by the Korean output fix
     }
     // A chart that begins before its title does.
     await call('build_chart', { type: 'bar', title: '2026년 3월 이후 수출', source: { path: 'period.csv', labels: '월' }, series: [{ column: '수출' }] });
+    // The same title beside a condition of the call, an average over several periods, and a comparison that asks for a trend.
+    files['title-period.csv'] = '월,품목,수출\n' + ['2026-01', '2026-02', '2026-03', '2026-04'].flatMap(month => ['가', '나'].map((item, i) => `${month},${item},${40 + i}`)).join('\n');
+    const averaged = { path: 'title-period.csv', analysis: { type: 'aggregate', columns: ['품목', '수출'], function: 'mean' } };
+    await call('build_chart', { type: 'bar', title: '2026년 3월 이후 수출', source: { path: 'period.csv', labels: '월', filter: [{ column: '월', op: 'gte', value: '2026-01' }] }, series: [{ column: '수출' }] });
+    await call('build_chart', { type: 'bar', source: averaged, series: [{ column: 'value' }], target: { value: 50 } });
+    await call('suggest_chart', { path: 'title-period.csv', goal: 'compare', request: '품목별 수출 추이 비교' });
     // A right-hand axis title without a series on that axis.
     await call('build_chart', { type: 'line', y2_title: 'B', source: { path: 'period.csv', labels: '월' }, series: [{ column: '수출', name: 'A' }, { column: '수출', name: 'B' }] });
     // Months listed in labels that a condition can select.
