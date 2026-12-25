@@ -2241,8 +2241,8 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         topNeeds = line ? [] : res.needs;
         if (line) notes.push(averaged
             ? t(locale,
-                '기간마다 값이 따로 있어 기간마다 그리는 후보를 앞에 두었습니다. 나머지 후보는 모든 기간의 평균 하나만 냅니다.',
-                'There is a separate value for every period, so the candidate that draws every period comes first. The others give one average over all periods.')
+                '자료에 기간별 값이 있어 기간마다 그리는 후보를 앞에 두었습니다. 나머지 후보는 모든 기간의 평균 하나만 냅니다.',
+                'The data has values per period, so the candidate that draws every period comes first. The others give one average over all periods.')
             : t(locale,
                 'request가 기간에 따른 추이를 말하므로 기간마다 그리는 후보를 앞에 두었습니다. 나머지 후보는 기간을 합쳐 항목마다 값 하나만 냅니다.',
                 'The request speaks of a course over time, so the candidate that draws every period comes first. The others merge the periods into one value per item.'));

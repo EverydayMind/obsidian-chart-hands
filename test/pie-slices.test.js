@@ -13,6 +13,10 @@ const files = {
     'kinds.csv': '월,수출_억달러,메모리,적층(메모리 중),로직,기타,증감_%\n2026-01,160.1,101.5,30.1,46.4,12.2,1.5\n2026-02,172.4,108.8,33.2,50.6,13.0,7.7\n2026-03,168.3,105.2,31.9,50.1,13.1,-2.4\n2026-04,171.0,107.9,32.5,50.2,12.9,1.6',
     'wide.csv': `월,${wide.join(',')}\n${months.map((month, i) => [month, ...wide.map((_, j) => 7 * i + 13 * j + 11)].join(',')).join('\n')}`,
     'project.csv': '사업,구분,집행\n가,진행,5\n나,진행,7',
+    'item.csv': '품목,무게(kg),거리(km)\n가,10,30\n나,12,41',
+    'change.csv': '품목,매출,비용,손익\n가,10,4,-2\n나,7,5,2',
+    // One amount is missing in April.
+    'gap.csv': '월,북부,남부,전체,기타\n2026-01,10001,20005,30006,7000\n2026-02,13002,21008,34010,8000\n2026-03,19004,22010,41014,9000\n2026-04,,26026,50000,6200',
     'huge.csv': `월,${Array.from({ length: 22 }, (_, i) => `항목${i + 1}`).join(',')}\n2026-01,${Array.from({ length: 22 }, (_, i) => i + 3).join(',')}\n2026-02,${Array.from({ length: 22 }, (_, i) => 2 * i + 5).join(',')}`
 };
 const harness = (locale = 'ko') => {
@@ -71,10 +75,10 @@ test('a pie with one slice is not made, and the caller is told how to divide it'
     const read = await call(one);
     assert.equal(read.error, true);
     assert.match(read.text, /조각이 하나\(2026-01\)뿐이라 donut에 100%만 보이게 되어 차트를 만들지 않았습니다\. 열을 조각으로 그리려면 나머지 인자는 그대로 두고 이렇게 바꿔 다시 부르세요: series:\[\{"column":"북부"\},\{"column":"남부"\},\{"column":"동부"\}\]/);
-    assert.match(read.text, /행을 조각으로 그리려면 조건을 풀어 여러 행을 남기세요\. 나눌 것이 없으면 차트 대신 값을 문장으로 적으세요\./);
+    assert.match(read.text, /행을 조각으로 그리려면 filter나 limit을 풀어 여러 행을 남기세요\. 나눌 것이 없으면 차트 대신 값을 문장으로 적으세요\./);
     const english = await harness('en').call(one);
     assert.match(english.text, /the donut would have one slice \(2026-01\) and show nothing but 100%\. To draw columns as the slices, keep the other arguments and call again with series:\[/);
-    assert.match(english.text, /widen the filter so that several rows are left\. If there is nothing to divide, write the value in a sentence instead\./);
+    assert.match(english.text, /widen the filter or the limit so that several rows are left\. If there is nothing to divide, write the value in a sentence instead\./);
     const typed = { type: 'pie', labels: ['진행'], series: [{ values: [5] }] };
     assert.match((await call(typed)).text, /labels와 values를 조각마다 하나씩, 둘 이상 주세요/);
     assert.match((await harness('en').call(typed)).text, /Give two or more labels and values, one of each per slice/);
@@ -86,6 +90,19 @@ test('a pie with one slice is not made, and the caller is told how to divide it'
     assert.equal((await call({ type: 'pie', source: { path: 'project.csv', analysis: { type: 'aggregate', columns: ['구분', '집행'], function: 'sum' } }, series: of('value') })).error, false);
 });
 
+test('columns with different units or a negative amount are not offered or drawn as slices', async () => {
+    const { call } = harness();
+    const row = value => [{ column: '품목', op: 'eq', value }];
+    const mixed = { type: 'pie', source: { path: 'item.csv', labels: '품목', filter: row('가') }, series: of('무게(kg)', '거리(km)') };
+    const read = await call(mixed);
+    assert.equal(read.error, true);
+    assert.match(read.text, /숫자 열은 단위가 서로 달라 한 원의 조각이 될 수 없습니다: 무게\(kg\), 거리\(km\)\. 행을 조각으로 그리려면/);
+    assert.match((await harness('en').call(mixed)).text, /The numeric columns have different units and cannot be the slices of one pie: 무게\(kg\), 거리\(km\)\. To draw rows/);
+    // The loss would be a slice below zero.
+    const change = await call({ type: 'donut', source: { path: 'change.csv', labels: '품목', limit: 1 }, series: of('매출') });
+    assert.match(change.text, /다시 부르세요: series:\[\{"column":"매출"\},\{"column":"비용"\}\]\./);
+});
+
 test('slices that hold a whole and its parts are asked about once', async () => {
     const { call } = harness();
     const args = { type: 'pie', source: { path: 'kinds.csv', labels: '월', filter: at('2026-02') }, series: of('수출_억달러', '메모리', '로직', '기타') };
@@ -93,9 +110,15 @@ test('slices that hold a whole and its parts are asked about once', async () => 
     assert.equal(asked.error, true);
     assert.match(asked.text, /같은 값이 조각에 두 번 들어가게 되어 아직 차트를 만들지 않았습니다\. 모든 행에서 수출_억달러 = 메모리 \+ 로직 \+ 기타입니다\..*series:\[\{"column":"메모리"\},\{"column":"로직"\},\{"column":"기타"\}\]/);
     assert.equal(drawn(await call(args))[0].length, 4);
-    // What lies inside a part is counted twice too, also when a summary names the columns.
+    // All the parts and one more: it may lie inside a part or stand on its own, which only the caller can tell. A summary that names the columns is asked the same.
     const inside = { type: 'donut', source: { path: 'kinds.csv', analysis: { type: 'summary', columns: ['메모리', '적층(메모리 중)', '로직', '기타'], function: 'sum' } }, series: of('value') };
-    assert.match((await harness('en').call(inside)).text, /the slices would count the same amounts twice: 수출_억달러 = 메모리 \+ 로직 \+ 기타 in every row\. Keep the other arguments and call again with source\.analysis\.columns:\["메모리","로직","기타"\]/);
+    assert.match((await harness('en').call(inside)).text, /^The chart is not built yet\. 수출_억달러 = 메모리 \+ 로직 \+ 기타 in every row, and 적층\(메모리 중\) is not in that sum\. If it is contained in one of those columns, the slices count it twice: keep the other arguments and call again with source\.analysis\.columns:\["메모리","로직","기타"\]\. If it is an amount of its own, send the same call again/);
+    assert.match((await harness().call(inside)).text, /^아직 차트를 만들지 않았습니다\. 모든 행에서 수출_억달러 = 메모리 \+ 로직 \+ 기타이고, 적층\(메모리 중\)은\(는\) 그 합에 들지 않습니다\. 그 열들 가운데 하나에 포함된 값이면 조각에 두 번 들어가니, .*다시 부르세요: source\.analysis\.columns:\["메모리","로직","기타"\]\. 따로 있는 값이면 같은 호출을 그대로 다시 보내세요\. 그러면 차트를 만듭니다\.$/);
+    // Rows without all of the amounts say nothing about the sum.
+    const gap = { type: 'pie', source: { path: 'gap.csv', labels: '월', filter: at('2026-01') }, series: of('북부', '남부', '기타') };
+    assert.match((await call(gap)).text, /값이 모두 있는 행에서 전체 = 북부 \+ 남부이고, 기타은\(는\) 그 합에 들지 않습니다/);
+    assert.match((await harness('en').call(gap)).text, /전체 = 북부 \+ 남부 in every row that has them all, and 기타 is not in that sum/);
+    assert.deepEqual(drawn(await call(gap)), [['북부', '남부', '기타'], [10001, 20005, 7000]]);
     // Some of the parts, or all of them, are what a caller may want.
     for (const columns of [['메모리', '로직'], ['메모리', '로직', '기타']]) assert.equal((await call({ ...args, series: of(...columns) })).error, false);
     // Bars set a whole beside its parts.

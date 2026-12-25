@@ -9,6 +9,8 @@ const weeks = Array.from({ length: 5 }, (_, i) => [`2026-0${i < 1 ? 6 : 7}-${['2
 const stock = { 구리: [52, 50, 47, 43, 39.5], 니켈: [44, 45, 44.5, 45.5, 46], 아연: [41, 42, 41, 43, 42.5] };
 const files = {
     'stock.csv': `주시작일,주차,품목,재고일수\n${weeks.flatMap(([day, week], i) => Object.entries(stock).map(([name, values]) => `${day},${week},${name},${values[i]}`)).join('\n')}`,
+    // Two amounts without a week count in the averages as well.
+    'undated.csv': `주차,품목,재고일수\n${weeks.flatMap(([, week], i) => Object.entries(stock).map(([name, values]) => `${week},${name},${values[i]}`)).join('\n')}\n,구리,80\n,니켈,90`,
     // Two depots a week: the last value of an item is the mean of the two.
     'depots.csv': `주차,창고,품목,재고일수\n${weeks.flatMap(([, week], i) => Object.entries(stock).flatMap(([name, values]) => [`${week},북,${name},${values[i]}`, `${week},남,${name},${values[i] + 1}`])).join('\n')}`,
     // Projects that each have a date of their own are no series.
@@ -60,6 +62,7 @@ test('it says nothing where no periods were merged, or where each thing has a da
         mean('stock.csv', { function: 'sum' }),
         mean('stock.csv', { function: 'max' }),
         mean('stock.csv', {}, ['주차', '재고일수']),
+        mean('undated.csv'),
         mean('projects.csv', {}, ['분야', '예산']),
         mean('projects.csv', { filter: [{ column: '분야', op: 'eq', value: '도로' }] }, ['분야', '예산']),
         mean('sites.csv', {}, ['지역', '용량'])

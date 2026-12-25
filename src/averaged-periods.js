@@ -16,6 +16,8 @@ function sharedPeriods(dataset, rows, group, value) {
     for (const i of [...dataset.headers.keys()].filter(i => i !== group && i !== value).sort((a, b) => daily(own, a) - daily(own, b))) {
         const { role, period } = inspectColumn(own, i);
         if (role !== 'period' || !period?.hasYear) continue;
+        // A row without a period counts in the average too, so the periods would not tell all of it.
+        if (rows.some(row => !period.keyMap.has(row[i].trim()))) continue;
         const keys = [...period.keyToRaws.keys()].sort();
         if (keys.length < 2) continue;
         const at = key => rows.filter(row => period.keyMap.get(row[i].trim()) === key), groups = list => new Set(list.map(row => row[group].trim()));

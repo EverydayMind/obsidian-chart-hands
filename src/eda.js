@@ -1749,7 +1749,8 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         const demoSource = { path: source.path, ...(source.table ? { table: source.table } : {}), ...(source.join ? { join: source.join } : {}) };
         const demoSeries = { column: numeric[points ? 1 : 0] ?? numeric[0] ?? dataset.headers[0] };
         // The example is copied as it stands: what was right in the call stays in it.
-        const own = points ? [] : args.series.flatMap(({ column: name, ...rest }) => { const column = numberColumn(name, numeric); return column === undefined ? [] : [{ column, ...rest }]; });
+        const own = (points ? [] : args.series.flatMap(({ column: name, ...rest }) => { const column = numberColumn(name, numeric); return column === undefined ? [] : [{ column, ...rest }]; }))
+            .filter(({ column }, i, all) => all.findIndex(entry => entry.column === column) === i);
         if (source.filter?.length) demoSource.filter = source.filter;
         if (source.sort && dataset.headers.includes(source.sort.column)) demoSource.sort = source.sort;
         if (source.limit !== undefined) demoSource.limit = source.limit;

@@ -268,8 +268,8 @@ test('goal compare puts the chart of every period first when its bars would be a
     assert.deepEqual(types(each), ['line', 'bar', 'barh']);
     assert.deepEqual(each.candidates[0].build.source.analysis, { type: 'pivot', columns: ['주시작일', '품목', '재고일수'], function: 'mean', filter: eq('구리', '니켈') });
     assert.deepEqual(each.candidates[0].build.target, { value: 20 });
-    assert.deepEqual(each.notes, ['기간마다 값이 따로 있어 기간마다 그리는 후보를 앞에 두었습니다. 나머지 후보는 모든 기간의 평균 하나만 냅니다.']);
-    assert.match(suggest(ds, { request: 'compare 구리 and 니켈' }, 'en').notes[0], /^There is a separate value for every period/);
+    assert.deepEqual(each.notes, ['자료에 기간별 값이 있어 기간마다 그리는 후보를 앞에 두었습니다. 나머지 후보는 모든 기간의 평균 하나만 냅니다.']);
+    assert.match(suggest(ds, { request: 'compare 구리 and 니켈' }, 'en').notes[0], /^The data has values per period/);
     // What the request means is left to the reader of the list: a request for averages gets the same list.
     assert.deepEqual(suggest(ds, { request: '구리와 니켈의 평균 재고일수 비교' }).candidates.slice(1).map(({ build }) => build.source.analysis.type), ['aggregate', 'aggregate']);
     const bars = [

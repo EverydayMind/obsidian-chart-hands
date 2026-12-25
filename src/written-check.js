@@ -187,7 +187,7 @@ export function checkLines(result, locale) {
             : `Compared ${compared} written values: ${equal} the same${rounded ? ` (${rounded} of them after rounding)` : ''}, ${differences} different.`,
         ...different.map(cell), ...more(differences - different.length),
         ...(unitCells ? [ko ? `숫자는 같지만 단위가 다르게 적힌 값 ${unitCells}개:` : `${unitCells} values with the same number and another unit:`, ...units.map(cell), ...more(unitCells - units.length)] : []),
-        ...(wordedCells ? [ko ? `크기는 같고 오르내림을 말로 적은 값 ${wordedCells}개입니다. 말이 자료의 부호와 맞는지는 글로 확인하세요:` : `${wordedCells} values of the same size whose direction is written in words. Read whether the words agree with the sign in the data:`, ...worded.map(cell), ...more(wordedCells - worded.length)] : []),
+        ...(wordedCells ? [ko ? `크기는 같고 부호 없이 글자를 붙여 적은 값 ${wordedCells}개입니다. 그 글이 자료의 부호와 맞는지 읽어 확인하세요:` : `${wordedCells} values of the same size, written with words and without a sign. Read whether the words agree with the sign in the data:`, ...worded.map(cell), ...more(wordedCells - worded.length)] : []),
         ...(unreadableCells ? [ko ? `숫자로 읽지 못해 대조하지 않은 값 ${unreadableCells}개:` : `${unreadableCells} values not compared, because they do not read as one number:`, ...unreadable.map(cell), ...more(unreadableCells - unreadable.length)] : []),
         ...(dashCells ? [ko ? `줄표로 적힌 칸 ${dashCells}개는 대조하지 않았습니다.` : `${dashCells} cells written as a dash were not compared.`] : []),
         ...(notInData ? [(ko ? `자료에 없는 ${key} ${notInData.count}개: ${names(notInData)}.` : `${notInData.count} ${key} not in the data: ${names(notInData)}.`)

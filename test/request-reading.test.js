@@ -161,6 +161,8 @@ test('a corrected example names columns that the file has and keeps what was rig
     assert.deepEqual(await example({ type: 'line', source: { path: 'units.csv', labels: '월', filter, sort: { column: '월' }, limit: 2 }, series: [{ column: '재고일수', name: '재고' }] }),
         { source: { path: 'units.csv', labels: '월', filter, sort: { column: '월' }, limit: 2 }, series: [{ column: '재고일수(일)', name: '재고' }] });
     assert.deepEqual((await example({ type: 'line', labels: ['월'], source: { path: 'units.csv', labels: '달', filter }, series: [{ column: '재고일수' }, { column: '구분' }, { column: '매출' }] })).series, [{ column: '재고일수(일)' }]);
+    // A column that the call names twice, once without its unit, is given once: two series of one column are refused.
+    assert.deepEqual((await example({ type: 'bar', source: { path: 'units.csv', labels: '월' }, series: [{ column: '재고일수' }, { column: '재고일수(일)' }] })).series, [{ column: '재고일수(일)' }]);
     // What is added stands last: a model that copies the example keeps the filter then.
     for (const args of [{ type: 'line', source: { path: 'units.csv', filter }, series: [{ column: '단가' }] }, { type: 'line', source: { path: 'units.csv', filter } }]) assert.deepEqual(Object.keys((await example(args)).source), ['path', 'filter', 'labels']);
     const text = (await provider()({ type: 'line', labels: ['월'], source: { path: 'units.csv', labels: '달', filter }, series: [{ column: '재고일수' }, { column: '구분' }, { column: '매출' }] })).text;

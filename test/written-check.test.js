@@ -81,7 +81,7 @@ test('a direction written in words is shown beside the data, not judged', async 
     const { data, text } = await check('증감', '1.0% 감소', '12.1% 빠짐');
     assert.equal(data.same, 0); assert.equal(data.differences, 0);
     assert.deepEqual(data.worded.map(({ written, data: value }) => [written, value]), [['1.0% 감소', '1.005'], ['12.1% 빠짐', '-12.1']]);
-    assert.match(text, /크기는 같고 오르내림을 말로 적은 값 2개입니다\. [^\n]*:\n- 2026-W44 · 증감: 적힌 값 1\.0% 감소, 자료 1\.005\n- 2026-W45 · 증감: 적힌 값 12\.1% 빠짐, 자료 -12\.1/);
+    assert.match(text, /크기는 같고 부호 없이 글자를 붙여 적은 값 2개입니다\. [^\n]*:\n- 2026-W44 · 증감: 적힌 값 1\.0% 감소, 자료 1\.005\n- 2026-W45 · 증감: 적힌 값 12\.1% 빠짐, 자료 -12\.1/);
     // Another size is a difference whatever the words say.
     assert.deepEqual((await check('증감', '1.2% 감소', '-12.1')).data.different.map(({ written }) => written), ['1.2% 감소']);
     // A column without negative values has no direction to check.

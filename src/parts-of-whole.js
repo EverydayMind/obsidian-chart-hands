@@ -7,7 +7,7 @@ const MOST_COLUMNS = 12, FEWEST_ROWS = 3, ENOUGH_DIGITS = 8;
 const decimalsIn = text => /\.(\d+)/.exec(text)?.[1].length ?? 0;
 
 /**
- * The column that is the sum of others in every row that has them all: { whole, parts, rows }, or null when the numbers do not say so.
+ * The column that is the sum of others in every row that has them all: { whole, parts, rows, everyRow }, or null when the numbers do not say so.
  * Of several the largest whole is taken, with the fewest parts. Written numbers are rounded, so each may be half of its last digit off.
  * A few rows of small numbers fit by chance: the digits that had to agree in all the rows must be enough to rule that out.
  */
@@ -41,12 +41,12 @@ export function partsOfWhole(dataset, columns) {
         }
     }
     const [best] = found.sort((a, b) => b.size - a.size || a.parts.length - b.parts.length);
-    return best ? { whole: columns[best.whole], parts: best.parts.map(i => columns[i]), rows: best.rows } : null;
+    return best ? { whole: columns[best.whole], parts: best.parts.map(i => columns[i]), rows: best.rows, everyRow: best.rows === dataset.rows.length } : null;
 }
 
-export const wholeText = ({ whole, parts }, locale) => locale === 'ko' ? `모든 행에서 ${whole} = ${parts.join(' + ')}` : `${whole} = ${parts.join(' + ')} in every row`;
+export const wholeText = ({ whole, parts, everyRow }, locale) => locale === 'ko' ? `${everyRow ? '모든 행' : '값이 모두 있는 행'}에서 ${whole} = ${parts.join(' + ')}` : `${whole} = ${parts.join(' + ')} in every row${everyRow ? '' : ' that has them all'}`;
 
-/** Whether these columns count an amount twice: the whole with a part of it, or all the parts and more. */
+/** Whether these columns count an amount twice: the whole with a part of it for sure, all the parts and more when the rest is inside one of them. */
 export const countsTwice = ({ whole, parts }, columns) => columns.includes(whole)
     ? parts.some(part => columns.includes(part))
     : columns.length > parts.length && parts.every(part => columns.includes(part));

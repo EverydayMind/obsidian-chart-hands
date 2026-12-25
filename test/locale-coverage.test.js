@@ -179,6 +179,12 @@ test('every authored Korean source literal is exercised by the Korean output fix
     }
     await call('build_chart', { type: 'pie', source: { path: 'areas.csv', labels: '월' }, series: [{ column: '가' }, { column: '나' }] });
     await call('build_chart', { type: 'pie', labels: ['가'], series: [{ values: [1] }] });
+    // A sum that not every row shows, with an amount beside it; and columns that divide nothing together.
+    files['gap.csv'] = `${files['shares.csv'].split('\n').map((row, i) => `${row},${i ? 700 * i : '별도'}`).join('\n')}\n2026-04,5000.2,,2600.6,620`;
+    files['sizes.csv'] = '월,무게(kg),거리(km)\n2026-01,10,30\n2026-02,12,41';
+    const january = path => ({ path, labels: '월', filter: [{ column: '월', op: 'eq', value: '2026-01' }] });
+    await call('build_chart', { type: 'pie', source: january('gap.csv'), series: [{ column: '가' }, { column: '나' }, { column: '별도' }] });
+    await call('build_chart', { type: 'pie', source: january('sizes.csv'), series: [{ column: '무게(kg)' }, { column: '거리(km)' }] });
     for (const path of ['shares.csv', 'columns.csv']) await call('suggest_chart', { path, goal: 'share' });
     // What is wrong in a call beside its shape, and the only category column when none is named.
     await call('build_chart', { type: 'bar', labels: ['월'], source: { path: 'long.csv', labels: '달' }, series: [{ column: '금액' }, { column: '품목' }] });
