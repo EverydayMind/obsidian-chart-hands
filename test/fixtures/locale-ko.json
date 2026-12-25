@@ -219,7 +219,7 @@
                 },
                 "filter": {
                   "type": "array",
-                  "description": "Conditions combined with AND before analysis. Several eq on one column select rows with any of those values.",
+                  "description": "Conditions combined with AND before analysis. Several eq on one column select rows with any of those values, and so does one contains with \"A|B\".",
                   "maxItems": 8,
                   "items": {
                     "type": "object",
@@ -1429,7 +1429,7 @@
       }
     ]
   },
-  "digest": "660c1bd829c8630e2c2679268d4b45a0e8c0978471cde6d7491a25c1644fcf1d",
+  "digest": "e5e125ed5328c47df957fa4e2184a9c5d4854354437d40935dd02336b0664a71",
   "results": [
     {
       "name": "eda_profile",

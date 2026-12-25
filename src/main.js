@@ -1,7 +1,7 @@
 import * as obsidian from 'obsidian';
 import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotItems, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { WRITTEN_ROW_LIMIT, checkCall, checkCallLine, checkLines } from './written-check.js';
-import { emptySelectionLines, rowBeforeLine } from './selection-context.js';
+import { containsLines, eitherLines, emptySelectionLines, rowBeforeLine } from './selection-context.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { createChartIds } from './chart-ids.js';
@@ -9,7 +9,8 @@ import { GUIDE_TOPICS } from './chart-guide.js';
 import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, titleText, validateBuildArgs } from './chart-builder.js';
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { joinDatasets, validateJoinSpec } from './join.js';
-import { analysisPresentation, chartDisplay, chartFacts, factLines, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
+import { analysisPresentation, chartDisplay, chartFacts, courseLines, factLines, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
+import { pivotCourseLines, rowsCourseLines } from './course-lines.js';
 import { titlePeriodGap, titlePeriodQuestion } from './title-period.js';
 import { formatConditions } from './source-line.js';
 import { placeSecondAxis } from './second-axis.js';
@@ -676,7 +677,7 @@ const tools = [
                 type: { type: 'string', enum: ANALYSIS_TYPES, description: locale === 'ko' ? '생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. check: [키, 값…]과 written. compare는 period가 있으면 [그룹, 값], 또는 그룹마다 열이 따로 있으면 그 값 열들을 받고, period가 없으면 [그룹, 값, 기준값]을 받습니다. histogram은 열 하나, correlation은 열 두 개가 필요합니다.' : 'If omitted, uses the only type that accepts these keys and columns. states: [group, period, state]. check: [key, value…] with written. compare: with period, [group, value], or the value columns when each group is its own column. Without period, [group, value, reference]. histogram needs one column, correlation two.' },
                 columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' } },
                 by: { type: 'string', description: 'summary only. Category column: rank the listed columns by function within each group.' },
-                filter: { type: 'array', description: 'Conditions combined with AND before analysis. Several eq on one column select rows with any of those values.', maxItems: FILTER_LIMIT, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string', description: 'CSV column to compare.' }, op: { type: 'string', description: filterOpDescription(locale), enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string', description: 'Value to compare against the cell.' } } } },
+                filter: { type: 'array', description: 'Conditions combined with AND before analysis. Several eq on one column select rows with any of those values, and so does one contains with "A|B".', maxItems: FILTER_LIMIT, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string', description: 'CSV column to compare.' }, op: { type: 'string', description: filterOpDescription(locale), enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string', description: 'Value to compare against the cell.' } } } },
                 period: { type: 'object', additionalProperties: false, required: ['column', 'base', 'target'], description: comparePeriodDescription, properties: { column: { type: 'string' }, base: { type: 'string' }, target: { type: 'string' } } },
                 rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'], description: 'For compare, rank by difference or the relative rate or ratio. Leave it out with sort label or original.' },
                 method: { type: 'string', enum: ['pearson'] },
@@ -1724,7 +1725,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const equals = (args.analysis.filter ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column);
             const anyOf = new Set(equals).size < equals.length ? [locale === 'ko' ? `같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: ${formatConditions(args.analysis.filter, locale)}.`
                 : `Several eq on one column select rows with any of those values: ${formatConditions(args.analysis.filter, locale)}.`] : [];
-            const text = [selected, ...(lists ? [`${lists.change[locale === 'ko' ? 'ko' : 'en']}.`] : []), ...anyOf, ...emptySelectionLines(dataset, result, args.analysis.filter, locale), rowBeforeLine(dataset, result, args.analysis.filter, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
+            const text = [selected, ...(lists ? [`${lists.change[locale === 'ko' ? 'ko' : 'en']}.`] : []), ...anyOf, ...containsLines(dataset, result, args.analysis.filter, locale), ...emptySelectionLines(dataset, result, args.analysis.filter, locale), rowBeforeLine(dataset, result, args.analysis.filter, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
             const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
                 ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'
                 : 'Computed as summary instead of aggregate, because there is one column and no group column. For values per group, give columns as [group column, value column].\n'
@@ -1755,6 +1756,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 delete result.filterColumns;
             }
             if (result.type === 'check') content[0].text += `\n${checkLines(result, locale).join('\n')}`;
+            const addWhileRoom = lines => { for (const line of lines) if (resultLength(content, result) + line.length < DATA_RESULT_CHARS) content[0].text += `\n${line}`; };
+            addWhileRoom(rowsCourseLines(dataset, result, args.analysis.filter, locale));
             if (result.type === 'rows') {
                 const call = checkCall(dataset, result, args.analysis.filter, locale);
                 const line = call && `\n${checkCallLine(call, locale)}`;
@@ -1881,6 +1884,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     (result.chart.omittedSeriesFields ??= []).push(field);
                 }
             }
+            addWhileRoom(pivotCourseLines(result, locale));
             if (result.type === 'summary' && !grouped && resultLength(content, result) > DATA_RESULT_CHARS) {
                 const statsList = result.perColumn ? result.perColumn.map(entry => entry.statistics) : [result.statistics];
                 let droppedLabels = false;
@@ -2212,6 +2216,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         let resolvedBasename;
         let rankNote;
         let unitLines = [];
+        let selectionLines = [];
         const questions = [];
         let periodLines = [];
         let limitArg = 'labels·series';
@@ -2254,6 +2259,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const listed = args.analysisResult?.type === 'compare' && args.analysisResult.sort === 'original';
             recipe = rebuildComment(listed ? { ...callerArgs, source: { ...callerArgs.source, analysis: { ...callerArgs.source.analysis, sort: 'original' } } } : callerArgs, Boolean(args.analysisResult?.basePeriods));
             unitLines = unitCheckLines(dataset, callerArgs, args, locale);
+            selectionLines = [...eitherLines(dataset, requestedSource.filter, locale, 'source.filter'), ...eitherLines(dataset, requestedSource.analysis?.filter, locale, 'source.analysis.filter')];
             const askOnce = (key, message) => questions.push(() => {
                 if (!firstQuestion(JSON.stringify([ctx.caller?.conversationId, path, ...key]))) return;
                 const toolError = new AgentToolError('INVALID_ARGUMENT', message, true);
@@ -2405,13 +2411,14 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             ...(normalizedArgs?.includes('source.x → source.labels') ? [locale === 'ko' ? 'source.x 요청 → source.labels 적용 (범주 열 별칭).' : 'source.x requested → source.labels applied (category column alias).'] : []),
             ...(changes.length ? [`${locale === 'ko' ? '인자를 이렇게 읽었습니다' : 'Read the arguments as'}: ${changes.map(change => change[locale === 'ko' ? 'ko' : 'en']).join('; ')}.`] : []),
             ...(ignoredArgs.length ? [`${locale === 'ko' ? '쓰이지 않아 무시한 인자' : 'Ignored unused arguments'}: ${ignoredArgs.join(', ')}`] : []),
+            ...selectionLines,
         ];
         const exportLine = snippet => staticBlock
             ? locale === 'ko'
                 ? 'staticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = "' + chartId + '". 노트에는 번호가 아니라 블록을 넣습니다.'
                 : 'staticBlock also renders as a chart in notes. In a note that will be exported to HWPX insert staticBlock: it is short and easy to copy exactly. HWPX Exporter also draws plotly blocks as images (check_export tells which). For PPTX, give create_deck or check_deck the id only, without copying the chart: slides[].chart = "' + chartId + '". A note takes the block, not the id.'
             : missingStaticLine(snippet);
-        const resultText = snippet => [...textLines, exportLine(snippet), ...lines, nextStep(snippet)].join('\n');
+        const resultText = snippet => [...textLines, exportLine(snippet), ...lines, ...courseLines(facts, locale), nextStep(snippet)].join('\n');
         let block = `\`\`\`plotly\n${yaml}\n\`\`\``;
         if (joinInfo) textLines.splice(1, 0, joinResultLine(joinInfo, locale));
         const sourcePrefix = locale === 'ko' ? '자료: ' : 'Source: ';

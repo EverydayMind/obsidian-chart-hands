@@ -147,6 +147,11 @@ test('every authored Korean source literal is exercised by the Korean output fix
     for (const [op, value] of [['eq', 'x'], ['contains', 'x'], ['prefix', 'x']]) await call('eda_analyze', { path: 'names.csv', analysis: { type: 'rows', columns: ['value'], filter: [{ column: 'name', op, value }, { column: 'value', op: 'gte', value: '0' }] } });
     // The row of the week before holds no memo.
     await call('eda_analyze', { path: 'weeks.csv', analysis: { type: 'rows', columns: ['memo'], filter: [{ column: 'week', op: 'eq', value: '2026-W12' }, { column: 'item', op: 'eq', value: 'item1' }] } });
+    // A course with runs both ways and a tie, and conditions on parts of a text.
+    files['course.csv'] = `week,value,memo\n${[3, 4, 5, 5, 4, 3, 4, 3, 2].map((value, i) => `2026-W${10 + i},${value},${i % 2 ? 'red' : 'blue'}${i > 4 ? ' green' : ''}`).join('\n')}`;
+    for (const values of [['blue', 'green'], ['blue|green']]) await call('eda_analyze', { path: 'course.csv', analysis: { type: 'rows', columns: ['week', 'value'], filter: values.map(value => ({ column: 'memo', op: 'contains', value })) } });
+    await call('eda_analyze', { path: 'course.csv', analysis: { type: 'rows', columns: ['week', 'value'] } });
+    await call('eda_analyze', { path: 'course.csv', analysis: { type: 'aggregate', columns: ['week', 'value'], sort: 'label', filter: [{ column: 'memo', op: 'contains', value: 'blue|green' }] } });
     files['same-rows.csv'] = 'group,value\nA,1\nA,1';
     await call('eda_analyze', { path: 'same-rows.csv', analysis: { type: 'check', columns: ['group', 'value'], written: [['A', '1']] } });
     await call('build_chart', { type: 'bar', source: { path: 'plan.csv', limit: 5, filter: 'x', analysis: { type: 'pivot', columns: ['group', 'plan', 'value'] } }, series: [{ column: 'value' }] });

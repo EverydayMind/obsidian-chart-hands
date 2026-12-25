@@ -1,4 +1,4 @@
-import { indexOf, parseCell, selectRows } from './eda.js';
+import { barTexts, eitherText, indexOf, parseCell, selectRows } from './eda.js';
 import { inspectColumn } from './column-roles.js';
 import { periodBounds } from './period.js';
 import { formatConditions } from './source-line.js';
@@ -124,6 +124,44 @@ export function emptySelectionLines(dataset, result, filter = [], locale) {
     return [
         ...(alone.length > 1 ? [locale === 'ko' ? `조건마다 따로 맞는 행 수: ${counts}.` : `Rows that match each condition by itself: ${counts}.`] : []),
         ...alone.filter(({ condition, rows }) => !rows && condition.op in NONE.en && condition.value.trim()).slice(0, 3)
-            .map(({ condition }) => { const index = indexOf(dataset, condition.column, locale); return insteadLine(dataset, index, heldBy(index), condition, locale); })
+            .flatMap(({ condition }) => {
+                const index = indexOf(dataset, condition.column, locale), missing = barTexts(dataset, index, condition)?.missing ?? [condition.value];
+                return missing.slice(0, 3).map(value => insteadLine(dataset, index, heldBy(index), { ...condition, value }, locale));
+            })
     ];
+}
+
+/** That contains "A|B" picked the rows with one of the texts, and how many hold each of them. */
+export function eitherLines(dataset, filter, locale, filterName) {
+    return (Array.isArray(filter) ? filter : []).flatMap(condition => {
+        const index = indexOf(dataset, condition.column, locale), either = eitherText(dataset, index, condition);
+        const rows = either ? selectRows(dataset, filter, locale, filterName) : [];
+        if (!rows.length) return [];
+        const counts = either.map(text => ({ text: operand(text), n: rows.filter(({ row }) => row[index].includes(text)).length }));
+        return [locale === 'ko' ? `${condition.column}에 ${counts.map(({ text }) => `'${text}'`).join(', ')} 중 하나라도 든 행을 골랐습니다(${counts.map(({ text, n }) => `'${text}' ${n}행`).join(', ')}, 여럿이 든 행도 한 번만 셈).`
+            : `Selected the rows whose ${condition.column} holds at least one of ${counts.map(({ text }) => `'${text}'`).join(', ')} (${counts.map(({ text, n }) => `'${text}' in ${n}`).join(', ')}; a row with several of them counts once).`];
+    });
+}
+
+/**
+ * Several contains on one column leave the rows that hold all of the texts. A caller that wanted the rows with one of
+ * them took the 9 rows of "both" for the 16 of "either", so both numbers are given, and how to select the others.
+ */
+export function containsLines(dataset, result, filter = [], locale) {
+    const ko = locale === 'ko', texts = new Map(), lines = eitherLines(dataset, filter, locale);
+    for (const condition of filter) if (condition.op === 'contains') {
+        const index = indexOf(dataset, condition.column, locale);
+        texts.set(index, [...(texts.get(index) ?? []), condition]);
+    }
+    for (const [index, conditions] of texts) {
+        const values = [...new Set(conditions.map(({ value }) => value))];
+        if (values.length < 2 || values.some(value => !value.trim() || value.includes('|'))) continue;
+        const rest = selectRows(dataset, filter.filter(condition => !conditions.includes(condition)), locale);
+        const any = rest.filter(({ row }) => values.some(value => row[index].includes(value))).length, all = result.filteredRows;
+        if (any === all) continue;
+        const named = values.map(value => `'${operand(value)}'`).join(', '), column = dataset.headers[index], value = JSON.stringify(values.join('|'));
+        lines.push(ko ? `${column}의 contains 조건 ${values.length}개(${named})를 모두 만족하는 행 ${all}개를 골랐습니다. 하나라도 만족하는 행은 ${any}개이며, 그 행을 고르려면 contains 조건 하나에 value를 ${value}로 줍니다.`
+            : `Selected the ${all} rows whose ${column} holds all of ${named}. ${any} rows hold at least one of them; to select those, give one contains condition with the value ${value}.`);
+    }
+    return lines;
 }

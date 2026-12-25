@@ -2,6 +2,7 @@ import { periodKey } from './period.js';
 import { periodWords } from './period-words.js';
 import { labelStatesValue } from './eda.js';
 import { periodHeader, isIdentifierHeader } from './column-roles.js';
+import { courseLine, seriesCourse } from './series-course.js';
 
 // Numeric display shared by chart facts and visible value labels.
 const CURRENCY = new Set(['₩', '$', '€', '£', '¥']);
@@ -237,6 +238,12 @@ function perLabel(entry, labels, scope, presentation, options) {
             // From the item just before the last one, `change` says it already.
             result.sinceExtreme = Object.fromEntries(['max', 'min'].filter(key => result[key].value !== result.last.value && result[key] !== previous).map(key => [key, toLast(result[key])]));
         }
+        const course = seriesCourse(entry.values);
+        if (course) {
+            const at = i => ({ label: labels[i], display: strings[i] });
+            const run = found => found && { ...found, from: at(found.from), to: at(found.to), change: delta(entry.values[found.to] - entry.values[found.from], step, decimals).display };
+            result.course = { up: course.up.map(i => labels[i]), down: course.down.map(i => labels[i]), unchanged: course.unchanged, rise: run(course.rise), fall: run(course.fall) };
+        }
     }
     if (options.target !== undefined) {
         const { value, label } = options.target;
@@ -272,7 +279,7 @@ export function itemsBelow(target, entries, ordered, display) {
 
 // The facts as data for the caller, without the marks that only the wording needs. The host refuses hidden properties.
 export function publicFacts({ periodLabels: _periodLabels, wholeEnd: _wholeEnd, below: _below, ...facts }) {
-    return facts.series ? { ...facts, series: facts.series.map(({ callerName: _callerName, sinceExtreme: _sinceExtreme, ...series }) => series) } : facts;
+    return facts.series ? { ...facts, series: facts.series.map(({ callerName: _callerName, sinceExtreme: _sinceExtreme, course: _course, ...series }) => series) } : facts;
 }
 
 export function chartFacts(args, meta = {}) {
@@ -427,7 +434,7 @@ export function analysisPresentation(result, locale) {
     const presentation = { unit: result.unit, quantity: 'value', strings: display[field], decimals: common.decimals };
     const facts = chartFacts({ type: 'bar', unit: result.unit, labels, series: [entry] }, { analysis: result, displays: [presentation] });
     if (result.type === 'aggregate' && result.excludedRows) facts.excludedRows = result.excludedRows;
-    const lines = factLines(facts, locale);
+    const lines = [...factLines(facts, locale), ...courseLines(facts, locale)];
     if (result.mode !== 'period') return { display, factLines: lines };
     // The largest total is not the largest change, so each line says what it is the largest of.
     const ko = locale === 'ko', largest = ['difference', 'rate'].map(name => {
@@ -611,6 +618,16 @@ export function legacyTargetTitle(facts, locale, several) {
     const { ko, series, seriesName, number, scoped } = wording(facts, locale, several);
     const target = targetLine(series, ko, number, { legacy: true });
     return target ? scoped(`${seriesName}${target}`) : undefined;
+}
+
+/**
+ * The course of each series over its periods, for the caller only: these lines stay out of a note, where the chart shows
+ * them. The highest and the lowest value are named where no other line says them, which is so for every series but one.
+ */
+export function courseLines(facts, locale = 'ko', { extremes = false } = {}) {
+    const { series: shown } = wording(facts, locale);
+    return (facts.type === 'heatmap' ? [] : facts.series ?? []).filter(series => series.course).map(series =>
+        courseLine(series.course, { name: series.name, ...(extremes || series !== shown ? { max: series.max, min: series.min } : {}) }, locale));
 }
 
 export function factLines(facts, locale = 'ko', several = undefined) {

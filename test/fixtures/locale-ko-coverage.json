@@ -219,7 +219,7 @@
                 },
                 "filter": {
                   "type": "array",
-                  "description": "Conditions combined with AND before analysis. Several eq on one column select rows with any of those values.",
+                  "description": "Conditions combined with AND before analysis. Several eq on one column select rows with any of those values, and so does one contains with \"A|B\".",
                   "maxItems": 8,
                   "items": {
                     "type": "object",

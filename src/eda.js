@@ -776,6 +776,27 @@ function compare(dataset, spec, locale, meanForPercent, chartDetails) {
 
 export const FILTER_LIMIT = 8;
 
+/** The texts written into one value with a bar between them, and which of them no cell of the column holds. */
+export function barTexts(dataset, index, { op, value }) {
+    if (op !== 'contains' || !value.includes('|')) return undefined;
+    const holds = text => dataset.rows.some(row => row[index].includes(text));
+    const texts = [...new Set(value.split('|').map(part => part.trim()).filter(Boolean))];
+    // Where a cell holds the value as it is written, the bar is a character of it.
+    return texts.length < 2 || holds(value) ? undefined : { texts, missing: texts.filter(text => !holds(text)) };
+}
+
+/** The texts of contains "A|B", of which a cell needs one. A list of items with one that the column does not have picks no row, so that nobody takes the rest for all of them. */
+export function eitherText(dataset, index, condition) {
+    const { texts, missing } = barTexts(dataset, index, condition) ?? {};
+    return missing?.length && dataset.rows.some(row => texts.includes(row[index].trim())) ? undefined : texts;
+}
+
+/** The conditions in words, with the texts of contains "A|B" as the alternatives that they are. */
+export const conditionText = (dataset, filter, locale) => formatConditions(filter?.map?.(condition => {
+    const index = dataset.headers.indexOf(condition.column), either = index < 0 ? undefined : eitherText(dataset, index, condition);
+    return either ? { ...condition, value: either.join(locale === 'ko' ? ' 또는 ' : ' or ') } : condition;
+}), locale);
+
 // Shared by analysis and CSV chart input. Never paginate or shorten cells here.
 // Conditions are combined with AND; several eq on one column pick any of those values, because a cell never equals two values.
 export function selectRows(dataset, filter, locale = 'en', filterName = 'analysis.filter') {
@@ -798,7 +819,8 @@ export function selectRows(dataset, filter, locale = 'en', filterName = 'analysi
             }
             if (!ops.includes(condition.op)) fail(`${where}의 op ${condition.op}은 사용할 수 없습니다. 가능한 값: ${ops.join(', ')}.`, `${where} has unknown op: ${condition.op}; allowed: ${ops.join(', ')}.`);
             if (typeof condition.value !== 'string') fail(`${where}의 value는 문자열이어야 합니다.`, `${where} value must be a string.`);
-            return { ...condition, index: indexOf(dataset, condition.column, locale) };
+            const index = indexOf(dataset, condition.column, locale);
+            return { ...condition, index, either: eitherText(dataset, index, condition) };
         });
         conditions.forEach(({ index, op, value }, i) => {
             const target = parseCell(value);
@@ -810,10 +832,10 @@ export function selectRows(dataset, filter, locale = 'en', filterName = 'analysi
                 throw new Error(locale === 'ko' ? `filter 조건 ${i + 1}: 셀 단위(${display})와 비교값 단위(${target.unit})가 다릅니다. 같은 단위로 쓰거나 단위를 빼세요.` : `filter condition ${i + 1}: cell unit (${display}) differs from comparison unit (${target.unit}). Use the same unit or omit the unit.`);
             }
         });
-        const matches = ({ index, op, value }, row) => {
+        const matches = ({ index, op, value, either }, row) => {
             const cell = row[index];
             if (op === 'prefix') return cell.startsWith(value);
-            if (op === 'contains') return cell.includes(value);
+            if (op === 'contains') return either ? either.some(part => cell.includes(part)) : cell.includes(value);
             if (missing(cell)) return op === 'ne';
             const a = number(cell), b = number(value);
             const left = a !== null && b !== null ? a : cell.trim();
@@ -1477,7 +1499,11 @@ function repeatedLabels(dataset, { labels, series, source }, locale) {
 
 const ITEM_SERIES_TYPES = ['line', 'area', 'bar', 'barh'];
 
-const picksRows = (dataset, condition) => { try { return selectRows(dataset, [condition]).length > 0; } catch { return true; } };
+const picksRows = (dataset, condition, index) => {
+    // Names of items are told apart before the bar is read as "or".
+    if (condition.op === 'contains') return dataset.rows.some(row => row[index].includes(condition.value));
+    try { return selectRows(dataset, [condition]).length > 0; } catch { return true; }
+};
 
 /** Names written into one value, such as A|B|C or "A, B", when each is an item of the column and the value as written picks no row (1,000 picks 1000). */
 export function splitItemLists(dataset, filter) {
@@ -1487,7 +1513,7 @@ export function splitItemLists(dataset, filter) {
         const { column, op, value } = condition, index = dataset.headers.indexOf(column);
         if (index < 0 || !['eq', 'contains'].includes(op) || typeof value !== 'string' || !/[|,]/.test(value) || filter.some(other => other !== condition && other.column === column)) return [condition];
         const cells = new Set(dataset.rows.map(row => row[index].trim())), items = [...new Set(value.split(/[|,]/).map(item => item.trim()).filter(Boolean))];
-        if (items.length < 2 || !items.every(item => cells.has(item)) || picksRows(dataset, condition)) return [condition];
+        if (items.length < 2 || !items.every(item => cells.has(item)) || picksRows(dataset, condition, index)) return [condition];
         lists.push(`${column} ${JSON.stringify(value)}`);
         return items.map(item => ({ column, op: 'eq', value: item }));
     });
@@ -1842,7 +1868,7 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
             resolved.x_title = normalize(columnAxisTitle(source.x, xUnit, locale), 100);
         }
     }
-    const filter = formatConditions(source.filter, locale);
+    const filter = conditionText(dataset, source.filter, locale);
     const sourceCaption = source.join ? joinedSourceLine(source, selected.length, locale, { filter })
         : normalize(`${locale === 'ko' ? '자료' : 'Source'}: ${source.path}${dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : ''} · ${selected.length}${locale === 'ko' ? '행' : ' rows'}${filter ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${filter}` : ''}`, 200);
     if (args.caption === undefined && ['report', 'print', 'slides'].includes(args.style)) resolved.caption = sourceCaption;
@@ -1968,7 +1994,7 @@ function resolveMatrixSource(dataset, args, locale) {
         resolved[horizontal ? 'y_title' : 'x_title'] ??= label(category);
         resolved[horizontal ? 'x_title' : 'y_title'] ??= label(rawColumn ? columnAxisTitle(value, valueUnit, locale) : withAxisUnit(value, valueUnit, locale));
     }
-    const conditions = formatConditions(spec.filter, locale);
+    const conditions = conditionText(dataset, spec.filter, locale);
     const filter = conditions ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${conditions}` : '';
     const table = dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : '';
     const head = `${locale === 'ko' ? '자료' : 'Source'}: ${args.source.path}${table}`;
@@ -2063,7 +2089,7 @@ function resolveAnalysisSource(dataset, args, locale) {
         ...(result.period ? { period: result.period } : {}),
         ...(chartDetails.wide ? { wide: true } : {})
     }, locale);
-    const filter = formatConditions(spec.filter, locale);
+    const filter = conditionText(dataset, spec.filter, locale);
     const sourceCaption = args.source.join
         ? joinedSourceLine(args.source, result.filteredRows ?? result.totalRows, locale, { detail: ` · ${summary}`, filter })
         : normalize(`${locale === 'ko' ? '자료' : 'Source'}: ${args.source.path}${dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : ''} · ${result.filteredRows ?? result.totalRows}${locale === 'ko' ? '행' : ' rows'}${filter ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${filter}` : ''} · ${summary}`, 200);
