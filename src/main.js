@@ -4,7 +4,7 @@ import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { createChartIds } from './chart-ids.js';
 import { GUIDE_TOPICS } from './chart-guide.js';
-import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, validateBuildArgs } from './chart-builder.js';
+import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, titleText, validateBuildArgs } from './chart-builder.js';
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartDisplay, chartFacts, factLines, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
@@ -1336,7 +1336,10 @@ const factsFromDefinition = (definition, target, rebuild, targetUnit = '', befor
     const points = type === 'scatter' && Array.isArray(trace.x) && trace.x.length === values.length && trace.x.every(Number.isFinite);
     const factType = type === 'scatter' && !points ? 'line' : type;
     if (!Array.isArray(labels) || labels.length !== values.length) labels = values.map((_, i) => String(i + 1));
-    const args = { type: factType, labels, series: [{ values, name: trace.name, ...(points ? { x: trace.x } : {}) }] };
+    // Each trace is read alone, so the title of its own value axis stands for both sides.
+    const axis = type === 'barh' ? trace.xaxis ?? 'x' : trace.yaxis ?? 'y';
+    const args = { type: factType, labels, series: [{ values, name: trace.name, ...(points ? { x: trace.x } : {}) }],
+        [type === 'barh' ? 'x_title' : 'y_title']: titleText(definition.layout?.[`${axis[0]}axis${axis.slice(1)}`]?.title) };
     if (target && index === (target.series ?? 0)) {
         args.target = { ...target, series: 0 };
         if (targetUnit) args.unit = targetUnit;

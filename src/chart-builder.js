@@ -583,7 +583,7 @@ function applyChartLook(layout, type, style, legendNames) {
     }
 }
 
-const titleText = title => (typeof title === 'string' ? title : title?.text);
+export const titleText = title => (typeof title === 'string' ? title : title?.text);
 
 function spaceAxisTitles(layout) {
     for (const [key, standoff] of [['xaxis', 12], ['yaxis', 10], ['yaxis2', 10]]) {

@@ -304,6 +304,20 @@ test('C6 changing a saved target replaces its exact pair and regenerates only a 
     assert.equal(checkedDefinition(await edit({ target: { value: 10 } })).layout.title.text, '실적 · 목표 10달러 미달 2/2곳');
 });
 
+test('a chart read back from a note knows values that are rates by the title of their axis', async () => {
+    const paths = { [csv]: '연월,A,B\n2026-01,70,7\n2026-02,60,6\n2026-03,50,5', [note]: '' };
+    const p = provider(paths, { locale: 'ko' });
+    const lines = async args => {
+        const built = await p.callTool('build_chart', { type: 'line', source: { path: csv, labels: '연월' }, ...args });
+        paths[note] = chartBlock(built);
+        const edited = await p.callTool('build_chart', { from_chart: { path: note, chart: 1 }, style: 'report' });
+        return [built, edited].map(result => ok(result).factLines.join('\n'));
+    };
+    for (const text of await lines({ y_title: '점유율 (%)', series: [{ column: 'A' }] })) assert.match(text, /2026-02→2026-03 −10 ·/);
+    for (const text of await lines({ y_title: '금액 (억원)', series: [{ column: 'A' }] })) assert.match(text, /2026-02→2026-03 −10[^ ]* \(−16\.7%\)/);
+    for (const text of await lines({ type: 'barh', x_title: '점유율 (%)', series: [{ column: 'A' }] })) assert.doesNotMatch(text, /%\)/);
+});
+
 test('a generated title of a chart with several series keeps naming the target series when the target changes', async () => {
     const paths = { [csv]: '연월,목표 달성률,집행률\n2026-01,91%,80%\n2026-02,92%,85%', [note]: '' };
     const p = provider(paths, { locale: 'ko' });
