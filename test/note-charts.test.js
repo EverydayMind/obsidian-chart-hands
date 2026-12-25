@@ -313,7 +313,10 @@ test('a chart read back from a note knows values that are rates by the title of 
         const edited = await p.callTool('build_chart', { from_chart: { path: note, chart: 1 }, style: 'report' });
         return [built, edited].map(result => ok(result).factLines.join('\n'));
     };
-    for (const text of await lines({ y_title: '점유율 (%)', series: [{ column: 'A' }] })) assert.match(text, /2026-02→2026-03 −10 ·/);
+    for (const text of await lines({ y_title: '점유율 (%)', series: [{ column: 'A' }] })) assert.match(text, /2026-02→2026-03 −10%p ·/);
+    // Two units in one title: the values may be either.
+    for (const text of await lines({ y_title: '금액(억원) / 비율(%)', series: [{ column: 'A' }] })) assert.match(text, /2026-02→2026-03 −10 ·/);
+    for (const text of await lines({ y_title: '환율 (원)', series: [{ column: 'A', name: '환율' }] })) assert.match(text, /2026-02→2026-03 −10[^ ]* \(−16\.7%\)/);
     for (const text of await lines({ y_title: '금액 (억원)', series: [{ column: 'A' }] })) assert.match(text, /2026-02→2026-03 −10[^ ]* \(−16\.7%\)/);
     for (const text of await lines({ type: 'barh', x_title: '점유율 (%)', series: [{ column: 'A' }] })) assert.doesNotMatch(text, /%\)/);
 });

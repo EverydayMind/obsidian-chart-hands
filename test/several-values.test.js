@@ -222,6 +222,7 @@ test('repeated labels are explained by the column that tells the rows apart', as
     assert.deepEqual(chart(shown).data.map(entry => entry.name), ['구리', '리튬']);
     assert.match(await error({}, '연월,재고일수\n2026-01,1\n2026-01,2'), /aggregate하세요/);
     assert.match(await error({ source: { path: 'stock.csv', labels: '연월', analysis: { type: 'pivot', columns: ['재고일수'] } } }), /pivot의 가로축은 .*"columns":\["연월","<계열로 나눌 열>","재고일수"\]/);
+    assert.match(await error({ source: { path: 'stock.csv', labels: '연월', x: '품목', analysis: { type: 'pivot', columns: ['재고일수'] } } }), /source\.labels, source\.x는 빼세요\./);
 });
 
 test('a hand-made reference line without its ends is reported, because Plotly draws it over half of the chart', async () => {

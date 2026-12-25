@@ -1392,8 +1392,8 @@ export function validateChartSource(args, locale = 'ko') {
             const example = analysisSourceExample(args, locale).text;
             const axis = forbidden.filter(k => ['labels', 'x'].includes(k));
             if (source.analysis?.type === 'pivot' && axis.length === forbidden.length) collect(
-                `source.${axis.join(', source.')}: pivot의 가로축은 analysis.columns의 첫 열입니다. columns에 [가로축 열, 계열로 나눌 열, 값 열]을 주고 source.${axis[0]}는 빼세요. 예: ${example}`,
-                `source.${axis.join(', source.')}: a pivot takes its axis from the first of analysis.columns. Give columns as [axis column, column that splits the series, value column] and leave out source.${axis[0]}. Example: ${example}`);
+                `source.${axis.join(', source.')}: pivot의 가로축은 analysis.columns의 첫 열입니다. columns에 [가로축 열, 계열로 나눌 열, 값 열]을 주고 ${axis.map(k => `source.${k}`).join(', ')}는 빼세요. 예: ${example}`,
+                `source.${axis.join(', source.')}: a pivot takes its axis from the first of analysis.columns. Give columns as [axis column, column that splits the series, value column] and leave out ${axis.map(k => `source.${k}`).join(' and ')}. Example: ${example}`);
             else if (['summary', 'pivot'].includes(source.analysis?.type)) {
                 // Told only where a filter goes, a model answered a refused limit with a filter.
                 const unused = forbidden.filter(k => k !== 'filter').map(k => `source.${k}`).join(', ');

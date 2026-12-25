@@ -203,10 +203,15 @@ function delta(value, unit, decimals) {
 }
 
 // Units and names whose values are already rates: a percent change of them would read as a second kind of percent.
-const RATE_TEXT = /[%％]|퍼센트|percent|\bpp\b|[률율](?![\p{L}\p{N}])|\brates?\b/iu;
+// An exchange rate is a price: its change in percent is what people quote.
+const RATE_TEXT = /[%％]|퍼센트|percent|\bpp\b|(?<!환)[률율](?![\p{L}\p{N}])|(?<!exchange )\brates?\b/iu;
+/** A name or an axis title that gives percent as its only unit: "점유율 (%)". */
+const PERCENT_TEXT = /^[^()（）,/·]*[(（]?\s*(?:%|％|퍼센트|percent)\s*[)）]?$/iu;
 
 function perLabel(entry, labels, scope, presentation, options) {
     const { unit, quantity, strings, targetString, decimals } = presentation;
+    // The difference of two percentages is in points, also where only the title says that the values are percentages.
+    const step = unit || (options.percent && quantity === 'value' ? '%' : '');
     const items = entry.values.flatMap((value, i) => valid(value) ? [{ label: labels[i], value, display: strings[i] }] : []);
     const nulls = scope.shown - items.length;
     const result = { scope, count: items.length, nulls, display: { count: countText(items.length), nulls: countText(nulls) }, ...extrema(items) };
@@ -222,12 +227,12 @@ function perLabel(entry, labels, scope, presentation, options) {
             const toLast = ({ value }) => {
                 const difference = result.last.value - value;
                 const percent = quantity === 'value' && !options.rates && value > 0 && result.last.value >= 0 ? difference / value * 100 : null;
-                return { ...delta(difference, unit, decimals), ...(valid(percent) ? { rate: percent / 100, rateDisplay: displayValues([percent], '%', 'rate')[0] } : {}) };
+                return { ...delta(difference, step, decimals), ...(valid(percent) ? { rate: percent / 100, rateDisplay: displayValues([percent], '%', 'rate')[0] } : {}) };
             };
             const previous = items.at(-2);
             const skippedNulls = scope.shown - indices.at(-2) - 2;
             result.change = { from: previous.label, to: result.last.label, ...toLast(previous), skippedNulls, skippedNullsDisplay: countText(skippedNulls) };
-            result.totalChange = { from: result.first.label, to: result.last.label, ...delta(result.last.value - result.first.value, unit, decimals) };
+            result.totalChange = { from: result.first.label, to: result.last.label, ...delta(result.last.value - result.first.value, step, decimals) };
             // With the peak and the change of the whole range alone, a caller gave the second as the fall since the first.
             // From the item just before the last one, `change` says it already.
             result.sinceExtreme = Object.fromEntries(['max', 'min'].filter(key => result[key].value !== result.last.value && result[key] !== previous).map(key => [key, toLast(result[key])]));
@@ -238,7 +243,7 @@ function perLabel(entry, labels, scope, presentation, options) {
         const below = items.filter(item => isUnder(item.value, value)).length;
         const atOrAbove = items.length - below;
         result.target = { value, ...(label !== undefined ? { label } : {}), display: targetString, atOrAbove, below, atOrAboveDisplay: countText(atOrAbove), belowDisplay: countText(below) };
-        if (result.last) result.target.lastGap = delta(result.last.value - value, unit, decimals);
+        if (result.last) result.target.lastGap = delta(result.last.value - value, step, decimals);
     }
     return result;
 }
@@ -338,8 +343,9 @@ export function chartFacts(args, meta = {}) {
                 const { display, ...stats } = statistics(values, unit);
                 return { ...info, scope: ownScope, count: values.length, ...stats, display: { ...display, count: countText(values.length) } };
             }
-            const rates = [unit, entry.name, type === 'barh' ? args.x_title : entry.secondary ? args.y2_title : args.y_title].some(text => typeof text === 'string' && RATE_TEXT.test(text.trim()));
-            const fact = perLabel(entry, labels, ownScope, displays[i], { ordered, additive, rates, target: i === targetIndex ? args.target : undefined });
+            const texts = [unit, entry.name, type === 'barh' ? args.x_title : entry.secondary ? args.y2_title : args.y_title].filter(text => typeof text === 'string').map(text => text.trim());
+            const [rates, percent] = [RATE_TEXT, PERCENT_TEXT].map(pattern => texts.some(text => pattern.test(text)));
+            const fact = perLabel(entry, labels, ownScope, displays[i], { ordered, additive, rates, percent, target: i === targetIndex ? args.target : undefined });
             return { ...info, ...fact };
         });
         facts.scope = facts.series.find(series => series.index === targetIndex).scope;
