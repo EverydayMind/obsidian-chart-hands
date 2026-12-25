@@ -3980,7 +3980,7 @@
         "content": [
           {
             "type": "text",
-            "text": "CSV data.csv: rows 분석, 전체 2행 중 0행을 선택했습니다."
+            "text": "CSV data.csv: rows 분석, 전체 2행 중 0행을 선택했습니다.\nmonth 열에 'none' 값이 없습니다. 있는 값: 2025-01, 2025-02."
           }
         ],
         "structuredContent": {
@@ -20654,7 +20654,7 @@
         "content": [
           {
             "type": "text",
-            "text": "CSV states.csv: states 분석, 전체 16행 중 0행을 선택했습니다.\n기간 —(0개), 집단 0개. 상태는 자료에 나타난 차례로 적었습니다(높낮이는 자료에 없음).\n마지막 관측 상태별 집단 수: —. 바뀐 집단 0개, 그대로 0개.\n숫자 열의 기간별 변화를 차트로 그리려면 eda_analyze에 {\"type\":\"pivot\",\"columns\":[\"period\",\"group\",\"<값 열>\"],\"function\":\"mean\"}를 주고 그 chartArgs를 build_chart에 줍니다. 숫자 열: v0, v1, v2, v3, v4, v5 외 1개."
+            "text": "CSV states.csv: states 분석, 전체 16행 중 0행을 선택했습니다.\ngroup 열에 'missing' 값이 없습니다. 있는 값: A, g0, g1, g2, g3, g4, g5, g6 외 2가지.\n기간 —(0개), 집단 0개. 상태는 자료에 나타난 차례로 적었습니다(높낮이는 자료에 없음).\n마지막 관측 상태별 집단 수: —. 바뀐 집단 0개, 그대로 0개.\n숫자 열의 기간별 변화를 차트로 그리려면 eda_analyze에 {\"type\":\"pivot\",\"columns\":[\"period\",\"group\",\"<값 열>\"],\"function\":\"mean\"}를 주고 그 chartArgs를 build_chart에 줍니다. 숫자 열: v0, v1, v2, v3, v4, v5 외 1개."
           }
         ],
         "structuredContent": {

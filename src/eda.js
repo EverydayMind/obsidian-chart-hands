@@ -177,7 +177,7 @@ function summary(values) {
     const finite = n => Number.isFinite(n) ? n : null;
     return { count: values.length, min: sorted[0], q1: finite(quantile(sorted, .25)), median: finite(quantile(sorted, .5)), q3: finite(quantile(sorted, .75)), max: sorted.at(-1), mean: finite(mean), stddevSample: values.length > 1 ? finite(Math.sqrt(m2 / (values.length - 1))) : null };
 }
-function indexOf(dataset, name, locale = 'en') {
+export function indexOf(dataset, name, locale = 'en') {
     const index = dataset.headers.indexOf(name);
     if (index < 0) throw new Error(locale === 'ko' ? `모르는 열: ${name}. 사용 가능한 열: ${dataset.headers.slice(0, 30).join(', ')}. 이 열 이름 중 하나로 다시 호출하세요.` : `Unknown column: ${name}. Available columns: ${dataset.headers.slice(0, 30).join(', ')}. Use one of these column names.`);
     return index;

@@ -189,8 +189,8 @@ export function checkLines(result, locale) {
         ...(unitCells ? [ko ? `숫자는 같지만 단위가 다르게 적힌 값 ${unitCells}개:` : `${unitCells} values with the same number and another unit:`, ...units.map(cell), ...more(unitCells - units.length)] : []),
         ...(unreadableCells ? [ko ? `숫자로 읽지 못해 대조하지 않은 값 ${unreadableCells}개:` : `${unreadableCells} values not compared, because they do not read as one number:`, ...unreadable.map(cell), ...more(unreadableCells - unreadable.length)] : []),
         ...(dashCells ? [ko ? `줄표로 적힌 칸 ${dashCells}개는 대조하지 않았습니다.` : `${dashCells} cells written as a dash were not compared.`] : []),
-        ...(notInData ? [ko ? `자료에 없는 ${key} ${notInData.count}개: ${names(notInData)}. 자료에는 ${notInData.dataHas.join(', ')}처럼 적혀 있습니다.`
-            : `${notInData.count} ${key} not in the data: ${names(notInData)}. The data has ${notInData.dataHas.join(', ')}.`] : []),
+        ...(notInData ? [(ko ? `자료에 없는 ${key} ${notInData.count}개: ${names(notInData)}.` : `${notInData.count} ${key} not in the data: ${names(notInData)}.`)
+            + (notInData.dataHas.length ? ko ? ` 자료에는 ${notInData.dataHas.join(', ')}처럼 적혀 있습니다.` : ` The data has ${notInData.dataHas.join(', ')}.` : '')] : []),
         ...(notWritten ? [ko ? `자료에만 있는 ${key} ${notWritten.count}개: ${names(notWritten)}` : `${notWritten.count} ${key} only in the data: ${names(notWritten)}`] : []),
         ...(moreInData ? [ko ? `적히지 않은 ${key} ${moreInData}개가 자료에 더 있습니다.` : `The data has ${moreInData} more ${key} that are not written.`] : [])
     ];

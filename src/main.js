@@ -1,6 +1,7 @@
 import * as obsidian from 'obsidian';
 import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotItems, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { WRITTEN_ROW_LIMIT, checkCall, checkCallLine, checkLines } from './written-check.js';
+import { emptySelectionLines, rowBeforeLine } from './selection-context.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { createChartIds } from './chart-ids.js';
@@ -1723,7 +1724,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const equals = (args.analysis.filter ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column);
             const anyOf = new Set(equals).size < equals.length ? [locale === 'ko' ? `같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: ${formatConditions(args.analysis.filter, locale)}.`
                 : `Several eq on one column select rows with any of those values: ${formatConditions(args.analysis.filter, locale)}.`] : [];
-            const text = [selected, ...(lists ? [`${lists.change[locale === 'ko' ? 'ko' : 'en']}.`] : []), ...anyOf, ...unequalPeriodLines(result, locale)].join('\n');
+            const text = [selected, ...(lists ? [`${lists.change[locale === 'ko' ? 'ko' : 'en']}.`] : []), ...anyOf, ...emptySelectionLines(dataset, result, args.analysis.filter, locale), rowBeforeLine(dataset, result, args.analysis.filter, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
             const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
                 ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'
                 : 'Computed as summary instead of aggregate, because there is one column and no group column. For values per group, give columns as [group column, value column].\n'

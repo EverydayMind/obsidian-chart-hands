@@ -1655,7 +1655,7 @@
         "content": [
           {
             "type": "text",
-            "text": "CSV data.csv: rows 분석, 전체 2행 중 0행을 선택했습니다."
+            "text": "CSV data.csv: rows 분석, 전체 2행 중 0행을 선택했습니다.\nmonth 열에 'none' 값이 없습니다. 있는 값: 2025-01, 2025-02."
           }
         ],
         "structuredContent": {

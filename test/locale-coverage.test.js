@@ -139,6 +139,12 @@ test('every authored Korean source literal is exercised by the Korean output fix
     for (const written of [[['2026-01', '1,500 EUR'], ['2026-03', '—'], ['2026-12', '1']]]) await call('eda_analyze', { path: 'units.csv', analysis: { type: 'check', columns: ['월', '금액'], written } });
     for (const columns of [['group', 'value'], ['value', 'group']]) await call('eda_analyze', { path: 'rates.csv', analysis: { type: 'check', columns: columns.slice(), written: [['A', '1']] } });
     await call('eda_analyze', { path: 'written.csv', analysis: { type: 'rows', columns: ['key', 'value'], limit: 3, offset: 59 } });
+    files['weeks.csv'] = `week,item,value,memo\n${Array.from({ length: 20 }, (_, i) => `2026-W${10 + Math.floor(i / 2)},item${i % 2},${i},`).join('\n')}`;
+    for (const filter of [[['week', '2026-W12'], ['item', 'item1']], [['week', 'W12']], [['week', '2027-W01'], ['item', 'other']], [['memo', 'x']]]) {
+        await call('eda_analyze', { path: 'weeks.csv', analysis: { type: 'rows', columns: ['value'], filter: filter.map(([column, value]) => ({ column, op: 'eq', value })) } });
+    }
+    files['names.csv'] = `name,value\n${Array.from({ length: 10 }, (_, i) => `n${i},${i}`).join('\n')}`;
+    await call('eda_analyze', { path: 'names.csv', analysis: { type: 'rows', columns: ['value'], filter: [{ column: 'name', op: 'eq', value: 'x' }] } });
     files['same-rows.csv'] = 'group,value\nA,1\nA,1';
     await call('eda_analyze', { path: 'same-rows.csv', analysis: { type: 'check', columns: ['group', 'value'], written: [['A', '1']] } });
     await call('build_chart', { type: 'bar', source: { path: 'plan.csv', limit: 5, filter: 'x', analysis: { type: 'pivot', columns: ['group', 'plan', 'value'] } }, series: [{ column: 'value' }] });
