@@ -1334,7 +1334,9 @@ function rawSourceShapeError(dataset, args, locale, role, { points, needsLabels 
     }
     const source = args.source;
     const demoSource = {};
-    for (const key of ['path', 'table', 'join', 'labels', 'x', 'filter', 'sort', 'limit']) {
+    // What is added to the call comes last. With labels between path and filter a small model copied the example up to
+    // there and lost the filter and the series: right 1 time of 8, and 8 of 8 with labels at the end.
+    for (const key of ['path', 'table', 'join', 'filter', 'sort', 'limit', 'labels', 'x']) {
         if (source[key] !== undefined) demoSource[key] = source[key];
     }
     const numericCols = dataset.headers.filter((_, i) => role(i) === 'numeric');
@@ -1748,12 +1750,12 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         const demoSeries = { column: numeric[points ? 1 : 0] ?? numeric[0] ?? dataset.headers[0] };
         // The example is copied as it stands: what was right in the call stays in it.
         const own = points ? [] : args.series.flatMap(({ column: name, ...rest }) => { const column = numberColumn(name, numeric); return column === undefined ? [] : [{ column, ...rest }]; });
-        if (needsLabels) demoSource.labels = where !== 'source.labels' && dataset.headers.includes(labelColumn) ? labelColumn : categorical[0] ?? dataset.headers[0];
-        if (points) demoSource.x = numeric[0] ?? dataset.headers[0];
-        if (args.type === 'bubble') demoSeries.sizeColumn = numeric[2] ?? numeric[0] ?? dataset.headers[0];
         if (source.filter?.length) demoSource.filter = source.filter;
         if (source.sort && dataset.headers.includes(source.sort.column)) demoSource.sort = source.sort;
         if (source.limit !== undefined) demoSource.limit = source.limit;
+        if (needsLabels) demoSource.labels = where !== 'source.labels' && dataset.headers.includes(labelColumn) ? labelColumn : categorical[0] ?? dataset.headers[0];
+        if (points) demoSource.x = numeric[0] ?? dataset.headers[0];
+        if (args.type === 'bubble') demoSeries.sizeColumn = numeric[2] ?? numeric[0] ?? dataset.headers[0];
         if (where === 'source.sort.column') {
             const orderColumn = dataset.headers.find((_, i) => role(i) === 'period') ?? numeric[0];
             delete demoSource.sort;

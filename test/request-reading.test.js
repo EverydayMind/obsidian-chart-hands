@@ -161,6 +161,8 @@ test('a corrected example names columns that the file has and keeps what was rig
     assert.deepEqual(await example({ type: 'line', source: { path: 'units.csv', labels: '월', filter, sort: { column: '월' }, limit: 2 }, series: [{ column: '재고일수', name: '재고' }] }),
         { source: { path: 'units.csv', labels: '월', filter, sort: { column: '월' }, limit: 2 }, series: [{ column: '재고일수(일)', name: '재고' }] });
     assert.deepEqual((await example({ type: 'line', labels: ['월'], source: { path: 'units.csv', labels: '달', filter }, series: [{ column: '재고일수' }, { column: '구분' }, { column: '매출' }] })).series, [{ column: '재고일수(일)' }]);
+    // What is added stands last: a model that copies the example keeps the filter then.
+    for (const args of [{ type: 'line', source: { path: 'units.csv', filter }, series: [{ column: '단가' }] }, { type: 'line', source: { path: 'units.csv', filter } }]) assert.deepEqual(Object.keys((await example(args)).source), ['path', 'filter', 'labels']);
     const text = (await provider()({ type: 'line', labels: ['월'], source: { path: 'units.csv', labels: '달', filter }, series: [{ column: '재고일수' }, { column: '구분' }, { column: '매출' }] })).text;
     for (const problem of ['source.labels의 열 "달"이(가) 없습니다', 'series[0]의 열 "재고일수"이(가) 없습니다', 'series[1]의 "구분"은(는) 숫자 열이 아닙니다', 'series[2]의 열 "매출"이(가) 없습니다']) assert.ok(text.includes(problem), text);
     const english = (await provider('en')({ type: 'line', labels: ['월'], source: { path: 'units.csv', labels: '달', filter }, series: [{ column: '재고일수' }, { column: '구분' }] })).text;
