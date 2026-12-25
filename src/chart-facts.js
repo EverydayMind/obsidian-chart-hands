@@ -624,10 +624,10 @@ export function legacyTargetTitle(facts, locale, several) {
  * The course of each series over its periods, for the caller only: these lines stay out of a note, where the chart shows
  * them. The highest and the lowest value are named where no other line says them, which is so for every series but one.
  */
-export function courseLines(facts, locale = 'ko', { extremes = false } = {}) {
+export function courseLines(facts, locale = 'ko', { extremes = false, by } = {}) {
     const { series: shown } = wording(facts, locale);
     return (facts.type === 'heatmap' ? [] : facts.series ?? []).filter(series => series.course).map(series =>
-        courseLine(series.course, { name: series.name, ...(extremes || series !== shown ? { max: series.max, min: series.min } : {}) }, locale));
+        courseLine(series.course, { name: series.name, by, ...(extremes || series !== shown ? { max: series.max, min: series.min } : {}) }, locale));
 }
 
 export function factLines(facts, locale = 'ko', several = undefined) {

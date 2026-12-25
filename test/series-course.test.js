@@ -18,7 +18,7 @@ const provider = (csv, locale = 'ko') => createAgentProvider({ manifest: { id: '
 const analyze = async (csv, analysis, locale) => {
     const result = await provider(csv, locale).callTool('eda_analyze', { path: 'data.csv', analysis });
     assert.ok(!result.isError, result.content[0].text);
-    return { text: result.content[0].text, courses: result.content[0].text.split('\n').filter(line => /흐름: |^Course/.test(line)), data: result.structuredContent };
+    return { text: result.content[0].text, courses: result.content[0].text.split('\n').filter(line => /흐름(\(.* 순\))?: |^Course/.test(line)), data: result.structuredContent };
 };
 const is = (column, value, op = 'eq') => ({ column, op, value });
 const weeks = (values, from = 10) => values.map((value, i) => `2026-W${from + i},${value}`).join('\n');
@@ -54,16 +54,31 @@ test('rows that are no series have no course', async () => {
     for (const [csv, analysis] of [
         [twice, { type: 'rows', columns: ['주차', '값'] }],
         [`주차,값\n${weeks([1, 2, 3, 4])}`, { type: 'rows', columns: ['주차', '값'] }],
-        [STOCK, { type: 'rows', columns: ['재고'] }],
         ['월,값\n1월,1\n2월,2\n3월,3\n4월,4\n5월,5', { type: 'rows', columns: ['월', '값'] }],
         ['이름,값\n가,1\n나,2\n다,3\n라,4\n마,5', { type: 'rows', columns: ['이름', '값'] }],
         ['이름,값\n가,1\n나,2\n다,3\n라,4\n마,5', { type: 'aggregate', columns: ['이름', '값'], sort: 'label' }],
         [STOCK, { type: 'aggregate', columns: ['주차', '재고'], sort: 'desc' }]
     ]) {
         const { text, data } = await analyze(csv, analysis);
-        assert.doesNotMatch(`${text}\n${(data.factLines ?? []).join('\n')}`, /흐름: /);
+        assert.doesNotMatch(`${text}\n${(data.factLines ?? []).join('\n')}`, /흐름/);
     }
     assert.equal((await analyze(twice, { type: 'rows', columns: ['주차', '값'], filter: [is('품목', '나')] })).courses.length, 1);
+});
+
+test('values asked for without their periods are put in order by a column that has one period in each row', async () => {
+    const rows = { type: 'rows', columns: ['재고'] }, line = '재고 흐름(주차 순): 최고 53.3(2026-W12), 최저 49.3(2026-W16) · 앞 기간보다 오른 때 1번(2026-W12)';
+    assert.ok((await analyze(STOCK, rows)).courses[0].startsWith(line));
+    assert.ok((await analyze(STOCK, { ...rows, sort_by: '재고', sort: 'desc', limit: 1 })).courses[0].startsWith(line));
+    // A week is told as a week also when the day it began on comes first.
+    const both = STOCK.split('\n').filter(Boolean).map((row, i) => `${i ? `2026-03-${String(1 + i * 4).padStart(2, '0')}` : '시작일'},${row}`).join('\n');
+    assert.ok((await analyze(both, rows)).courses[0].startsWith(line));
+    assert.match((await analyze(both, rows, 'en')).courses[0], /^Course of 재고 by 주차: highest/);
+    const days = step => `날짜,값\n${[1, 2, 3, 2, 1].map((value, i) => `2026-03-${String(1 + i * step).padStart(2, '0')},${value}`).join('\n')}`;
+    assert.match((await analyze(days(1), { type: 'rows', columns: ['값'] })).courses[0], /^값 흐름\(날짜 순\): /);
+    // Events that happen to have a date each are no series, unless the caller asks for the dates.
+    const events = days(1).replace('2026-03-05', '2026-06-05');
+    assert.equal((await analyze(events, { type: 'rows', columns: ['값'] })).courses.length, 0);
+    assert.equal((await analyze(events, { type: 'rows', columns: ['날짜', '값'] })).courses.length, 1);
 });
 
 test('an aggregate over periods and each series of a pivot have a course', async () => {

@@ -48,7 +48,7 @@ function runText({ from, to, change, length, more, toEnd }, rising, ko) {
 }
 
 /** One line about a course whose steps and runs carry the labels and the values as displayed. */
-export function courseLine({ up, down, unchanged, rise, fall }, { name = '', max, min } = {}, locale = 'ko') {
+export function courseLine({ up, down, unchanged, rise, fall }, { name = '', by, max, min } = {}, locale = 'ko') {
     const ko = locale === 'ko';
     const steps = (labels, korean, english) => {
         const list = labels.length && labels.length <= NAMED ? `(${labels.join(', ')})` : '';
@@ -60,5 +60,5 @@ export function courseLine({ up, down, unchanged, rise, fall }, { name = '', max
             unchanged ? ko ? `같은 때 ${times(unchanged, ko)}` : `unchanged ${times(unchanged, ko)}` : ''].filter(Boolean).join(', ')}`,
         rise && runText(rise, true, ko), fall && runText(fall, false, ko)
     ];
-    return `${ko ? `${name ? `${name} ` : ''}흐름` : `Course${name ? ` of ${name}` : ''}`}: ${parts.filter(Boolean).join(' · ')}`.replace(/\p{Cc}/gu, ' ');
+    return `${ko ? `${name ? `${name} ` : ''}흐름${by ? `(${by} 순)` : ''}` : `Course${name ? ` of ${name}` : ''}${by ? ` by ${by}` : ''}`}: ${parts.filter(Boolean).join(' · ')}`.replace(/\p{Cc}/gu, ' ');
 }
