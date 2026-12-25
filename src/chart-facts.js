@@ -219,11 +219,18 @@ function perLabel(entry, labels, scope, presentation, options) {
         result.last = items.at(-1);
         if (items.length > 1) {
             const indices = entry.values.flatMap((value, i) => valid(value) ? [i] : []);
-            const previous = items.at(-2), difference = result.last.value - previous.value;
+            const toLast = ({ value }) => {
+                const difference = result.last.value - value;
+                const percent = quantity === 'value' && !options.rates && value > 0 && result.last.value >= 0 ? difference / value * 100 : null;
+                return { ...delta(difference, unit, decimals), ...(valid(percent) ? { rate: percent / 100, rateDisplay: displayValues([percent], '%', 'rate')[0] } : {}) };
+            };
+            const previous = items.at(-2);
             const skippedNulls = scope.shown - indices.at(-2) - 2;
-            const percent = quantity === 'value' && !options.rates && previous.value > 0 && result.last.value >= 0 ? difference / previous.value * 100 : null;
-            result.change = { from: previous.label, to: result.last.label, ...delta(difference, unit, decimals), ...(valid(percent) ? { rate: percent / 100, rateDisplay: displayValues([percent], '%', 'rate')[0] } : {}), skippedNulls, skippedNullsDisplay: countText(skippedNulls) };
-            result.totalChange = delta(result.last.value - result.first.value, unit, decimals);
+            result.change = { from: previous.label, to: result.last.label, ...toLast(previous), skippedNulls, skippedNullsDisplay: countText(skippedNulls) };
+            result.totalChange = { from: result.first.label, to: result.last.label, ...delta(result.last.value - result.first.value, unit, decimals) };
+            // With the peak and the change of the whole range alone, a caller gave the second as the fall since the first.
+            // From the item just before the last one, `change` says it already.
+            result.sinceExtreme = Object.fromEntries(['max', 'min'].filter(key => result[key].value !== result.last.value && result[key] !== previous).map(key => [key, toLast(result[key])]));
         }
     }
     if (options.target !== undefined) {
@@ -260,7 +267,7 @@ export function itemsBelow(target, entries, ordered, display) {
 
 // The facts as data for the caller, without the marks that only the wording needs. The host refuses hidden properties.
 export function publicFacts({ periodLabels: _periodLabels, wholeEnd: _wholeEnd, below: _below, ...facts }) {
-    return facts.series ? { ...facts, series: facts.series.map(({ callerName: _callerName, ...series }) => series) } : facts;
+    return facts.series ? { ...facts, series: facts.series.map(({ callerName: _callerName, sinceExtreme: _sinceExtreme, ...series }) => series) } : facts;
 }
 
 export function chartFacts(args, meta = {}) {
@@ -624,7 +631,9 @@ export function factLines(facts, locale = 'ko', several = undefined) {
     if (series?.change?.display) lines.push(scoped(`${seriesName}${series.change.from}→${series.change.to} ${series.change.display}${series.change.rateDisplay ? ` (${series.change.rateDisplay})` : ''}`));
     for (const [key, label] of [['max', ko ? '최댓값' : 'Maximum'], ['min', ko ? '최솟값' : 'Minimum']]) {
         const item = series?.[key] ?? facts[key];
-        if (item && typeof item === 'object') lines.push(scoped(`${label}: ${item.row ? `${item.row} · ` : seriesName}${item.label} ${item.display}`));
+        const since = series?.sinceExtreme?.[key], change = since?.display && `${since.display}${since.rateDisplay ? ` (${since.rateDisplay})` : ''}`;
+        const after = !change ? '' : ko ? `, 그 뒤 ${series.last.label}까지 ${change}` : `, then ${change} to ${series.last.label}`;
+        if (item && typeof item === 'object') lines.push(scoped(`${label}: ${item.row ? `${item.row} · ` : seriesName}${item.label} ${item.display}${after}`));
     }
     if (series?.display?.sumOfShown) lines.push(scoped(`${ko ? '표시값 합계' : 'Sum of shown values'}: ${series.display.sumOfShown}`));
     if (series?.display?.median) lines.push(scoped(ko

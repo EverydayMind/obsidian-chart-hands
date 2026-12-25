@@ -116,6 +116,21 @@ test('period facts require chronological keys and count interior and trailing nu
     assert.equal(sorted.structuredContent.facts.series[0].change, undefined);
 });
 
+test('the highest and the lowest item of a period say how far the last one is from them', () => {
+    const args = (values, extra = {}) => bar(values.map((_, i) => `2026-0${i + 1}`), values, extra);
+    const extremes = (values, extra, locale = 'ko') => factLines(chartFacts(args(values, extra)), locale).filter(line => /^(?:최[댓솟]값|Maximum|Minimum): /.test(line)).map(line => line.split(' · ')[0]);
+    assert.deepEqual(extremes([50, 53, 45, 40]), ['최댓값: 2026-02 53, 그 뒤 2026-04까지 −13 (−24.5%)', '최솟값: 2026-04 40']);
+    assert.deepEqual(extremes([50, 53, 45, 40], {}, 'en'), ['Maximum: 2026-02 53, then −13 (−24.5%) to 2026-04', 'Minimum: 2026-04 40']);
+    assert.deepEqual(extremes([50, 40, 45, 53, 49]), ['최댓값: 2026-04 53', '최솟값: 2026-02 40, 그 뒤 2026-05까지 +9 (+22.5%)'], 'the line of the last step says it already');
+    assert.deepEqual(extremes([50, 53, 45, 53]), ['최댓값: 2026-02 53', '최솟값: 2026-03 45'], 'the last item is as high again, and the lowest is the one before it');
+    assert.deepEqual(extremes([50, 53, 45, 40], { unit: '%' }), ['최댓값: 2026-02 53%, 그 뒤 2026-04까지 −13%p', '최솟값: 2026-04 40%'], 'no rate of a rate');
+    assert.deepEqual(extremes([50, 53, null, 40]), ['최댓값: 2026-02 53', '최솟값: 2026-04 40'], 'the item before the last valid one');
+    // Without an order there is no "after".
+    assert.deepEqual(factLines(chartFacts(bar(['A', 'B', 'C', 'D'], [50, 53, 45, 40])), 'ko').slice(0, 2).map(line => line.split(' · ')[0]), ['최댓값: B 53', '최솟값: D 40']);
+    const { series: [series] } = chartFacts(args([50, 53, 45, 40]));
+    assert.deepEqual({ from: series.totalChange.from, to: series.totalChange.to, display: series.totalChange.display }, { from: '2026-01', to: '2026-04', display: '−10' });
+});
+
 test('shown totals require an additive value unit and raw or sum/count aggregation', async () => {
     for (const [unit, expected] of [['억원', 3], ['명', undefined], ['%', undefined], ['', undefined]]) {
         const result = await provider(`group,value\nA,1${unit}\nB,2${unit}`).callTool('build_chart', raw('group'));

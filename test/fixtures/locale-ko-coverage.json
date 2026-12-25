@@ -8021,6 +8021,8 @@
                   "skippedNullsDisplay": "0"
                 },
                 "totalChange": {
+                  "from": "2025-01",
+                  "to": "2025-02",
                   "value": 2,
                   "display": "+2"
                 }
@@ -9629,6 +9631,8 @@
                   "skippedNullsDisplay": "0"
                 },
                 "totalChange": {
+                  "from": "2025-01",
+                  "to": "2025-02",
                   "value": 2,
                   "display": "+2"
                 }
@@ -11366,6 +11370,8 @@
                   "skippedNullsDisplay": "0"
                 },
                 "totalChange": {
+                  "from": "2025-01",
+                  "to": "2025-02",
                   "value": 2,
                   "display": "+2%p"
                 },
@@ -17040,6 +17046,8 @@
                   "skippedNullsDisplay": "0"
                 },
                 "totalChange": {
+                  "from": "2025-01",
+                  "to": "2025-02",
                   "value": 2,
                   "display": "+2"
                 }
@@ -18963,6 +18971,8 @@
                     "skippedNullsDisplay": "0"
                   },
                   "totalChange": {
+                    "from": "2025-01",
+                    "to": "2025-02",
                     "value": 3,
                     "display": "+3"
                   },
