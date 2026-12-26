@@ -60,6 +60,7 @@ Chart Hands는 혼자서도 쓸 수 있지만, 에이전트 도구는 에이전�
 | "품목별·주차별 재고일수를 히트맵으로 그려 줘." | `pivot`이 긴 표(품목·주차마다 한 행)를 품목 × 주차 격자로 바꿉니다. |
 | "평균 국산화율을 게이지로 보여 주고 목표 30%를 표시해 줘." | `summary`가 평균을 내고, `indicator`가 그 값을 게이지로, 목표를 기준선으로, 차이를 %p로 그립니다. |
 | "이 노트 차트의 숫자가 CSV와 맞는지 확인해 줘." | `read_charts`의 `compare`가 점마다 CSV 행과 맞춰 보고 다른 값만 알려 줍니다(예: "2026-03: 차트 183.2, 자료 138.2"). |
+| "4번 슬라이드의 숫자가 CSV와 맞는지 확인해 줘." | 슬라이드에 적힌 숫자를 적힌 그대로 `check` 한 번에 넣습니다. 답에는 다른 값만 나옵니다(예: "2026-08 · 수출액: 적힌 값 161.0, 자료 160.1"). |
 | "CSV에 11월 실적을 넣었어. 이 차트를 다시 그려 줘." | Chart Hands가 만든 차트는 주석에 만든 방법을 남깁니다. `read_charts`가 이것을 `rebuild`로 돌려주고, Verbex가 차트와 사실 줄을 함께 바꿉니다. |
 | "이 노트 첫 번째 차트를 보고서용으로 바꾸고 150 목표선을 넣어 줘." | `from_chart`가 기존 차트의 데이터는 그대로 두고 양식과 목표선만 바꿉니다. 손으로 쓴 차트도 됩니다. |
 | "이 차트가 안 보여. 고쳐 줘." | `check_chart`가 따옴표 없는 색이나 최상위에 잘못 놓인 `title:`처럼 깨진 줄을 모두 짚어 한 번에 고치게 합니다. |
@@ -114,14 +115,14 @@ layout:
 - 최댓값: 반도체과 +26억원 · 표시 6곳 중 유효 6곳
 - 최솟값: 소재부품과 −24억원 · 표시 6곳 중 유효 6곳
 
-자료: Reports/부서별 사업 실적.md 표 1 · 12행 · compare 부서 실적 sum 2025→2026
+자료: Reports/부서별 사업 실적.md 표 1 · 12행 · 부서별 실적 합계 2025→2026
 ````
 
 Verbex가 이 조각을 표 아래에 넣고, 에이전트는 그 아래에 해석을 덧붙일 수 있습니다.
 
 ### 함께 쓰면 좋은 이유
 
-- **계산을 모델에게 맡기지 않습니다.** 합계, 기간 사이 증감, 순위, 숫자 표기(`−22억원`, `−3.2%`, `$120K`), 사실 문장을 도구가 계산합니다. 모델은 무엇을 요청할지 정하고 결과를 해석합니다. 그래서 어떤 모델을 쓰든 같은 자료에서 같은 숫자가 나옵니다.
+- **계산을 모델에게 맡기지 않습니다.** 합계, 기간 사이 증감, 순위, 숫자 표기(`−22억원`, `−3.2%`, `$120K`), 사실 문장을 도구가 계산합니다. 모델은 무엇을 요청할지 정하고 결과를 해석합니다. 합계와 반올림은 십진수로 계산해 금액이 끝자리까지 맞습니다. 어떤 모델을 쓰든 같은 자료에서 같은 숫자가 나옵니다.
 - **차트마다 숫자의 출처가 남습니다.** 블록 첫 줄에 파일, 표 번호, 행 수, 분석, 만든 날짜가 적히고, 나중에 `read_charts`로 다시 읽을 수 있습니다. 사실 문장에는 표시한 항목 수와 그중 유효한 항목 수도 함께 나옵니다.
 - **노트에 들어가기 전에 검사합니다.** `build_chart`는 만든 블록을 Plotly 스키마로 검사하고, 에이전트가 직접 쓰거나 고친 블록은 `check_chart`가 검사합니다. 막대의 값 축이 0에서 시작하지 않는 것 같은 표현상의 문제는 선택 사항인 `advice`로 알려 줍니다.
 - **노트에 있는 차트도 맞게 유지됩니다.** `read_charts`로 차트를 원자료와 대조하고, 자료가 바뀌면 다시 만들 인자를 받고, `build_chart`로 숫자는 그대로 둔 채 양식만 바꿀 수 있습니다.
@@ -740,7 +741,8 @@ dv.paragraph(`n=${s.count}, 평균 ${s.mean?.toFixed(2)}, 중앙값 ${s.median},
 
 ````
 ```plotly
-# chart-hands source: data/budget.csv · rows 4 of 4 · built 2026-11-24
+# chart-hands source: data/budget.csv · rows 4 of 4 · built 2026-12-26
+# chart-hands build v1: {"type":"bar","source":{"path":"data/budget.csv","labels":"분기"},"series":[{"column":"집행률(%)","name":"집행률"}],"style":"report","target":{"value":90},"highlight":{"below_target":true},"title_from":"facts"}
 data:
   - x:
       - Q1
@@ -753,7 +755,7 @@ data:
       - 92
       - 84
     type: bar
-    name: Execution rate
+    name: 집행률
     marker:
       color:
         - "#C2410C"
@@ -770,12 +772,17 @@ data:
       - 84%
 layout:
   title:
-    text: 목표 90% 미달 3/4항목 (표시 4항목 중 유효 4항목)
+    text: 목표 90% 미달 3/4항목
     font:
       color: "#0F172A"
-      size: 20
+      size: 17
+    y: 0.965
+    yanchor: top
+    yref: container
     x: 0
     xanchor: left
+    pad:
+      l: 8
   xaxis:
     automargin: true
     showgrid: false
@@ -783,7 +790,8 @@ layout:
     zeroline: false
   yaxis:
     title:
-      text: execution_rate(%)
+      text: 집행률(%)
+      standoff: 10
     automargin: true
     showgrid: true
     gridcolor: "#E2E8F0"
@@ -793,9 +801,9 @@ layout:
   margin:
     l: 50
     r: 30
-    t: 90
     b: 90
     autoexpand: true
+    t: 60
   font:
     color: "#334155"
     family: '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'
@@ -813,8 +821,8 @@ layout:
         color: "#C2410C"
   annotations:
     - xref: paper
-      x: 1
-      xanchor: right
+      x: 0
+      xanchor: left
       yref: y
       y: 90
       yanchor: bottom
@@ -836,10 +844,11 @@ config:
   displaylogo: false
 ```
 
-- 목표 90% 미달 3/4항목 (표시 4항목 중 유효 4항목)
-- 실제 강조 3항목: Q1, Q2, Q4 (표시 4항목 중 유효 4항목)
-- 최댓값: Q3 92% (표시 4항목 중 유효 4항목)
-- 최솟값: Q1 78% (표시 4항목 중 유효 4항목)
+- 목표 90% 미달 3/4항목 · 표시 4항목 중 유효 4항목
+- 목표 90%보다 낮은 항목: 3개(Q1 78%, Q2 86%, Q4 84%)
+- 실제 강조 3항목: Q1, Q2, Q4 · 표시 4항목 중 유효 4항목
+- 최댓값: Q3 92% · 표시 4항목 중 유효 4항목
+- 최솟값: Q1 78% · 표시 4항목 중 유효 4항목
 
 자료: data/budget.csv · 4행
 ````
@@ -880,9 +889,13 @@ config:
 
 `eda_analyze`에 `path`와 분석 명세를 전달합니다. 예: `{"type":"correlation","columns":["duration","score"],"method":"pearson"}` 또는 `{"type":"summary","columns":["score"]}`. `compare`는 두 기간 비교(`period: {column, base, target}`) 또는 계획·기준 열 대비 비교를 수행해 그룹별 증감·증감률(또는 달성 비율)·한쪽 기간에만 있는 그룹·공통 그룹 합계를 돌려줍니다. 빈 값이나 숫자가 아닌 값으로 제외된 행 수를 반환합니다. 상관계수는 두 열이 모두 숫자인 행으로 계산하며 유효 쌍이 두 개 미만이거나 어느 한 열의 분산이 0이면 `null`입니다. 사분위수는 선형 보간하며 표준편차는 표본 기준입니다. 도구는 볼트를 읽기만 하고 파일의 코드나 SQL을 실행하지 않으며 Plotly와 D3를 로드하지 않습니다. 분석 결과는 차트 정의와 분리되어 있어 에이전트가 결과를 바탕으로 `build_chart` 또는 Plotly 블록을 사용할 수 있습니다. `build_chart`는 자신이 만든 블록을 Plotly 스키마로 검사하며, 직접 쓰거나 고친 블록은 `check_chart`로 검사합니다.
 
+`filter`에는 조건을 8개까지 넣으며, 모두 맞는 행을 고릅니다. 한 열에 `eq`를 여러 개 넣거나 `contains`에 `A|B`를 넣으면 그 값 가운데 하나인 행을 고릅니다. 기간 열의 조건은 표기가 달라도(`2026-09`, `2026.9`, `2026년 9월`) 기간의 앞뒤 순서를 따릅니다. 남는 행이 없으면 그 열에 있는 값을 알려 줍니다.
+
+`rows`는 고른 행의 값을 행 번호와 함께 돌려줍니다. `check`는 노트, 문서, 슬라이드, 웹 페이지에 적힌 값을 자료와 대조합니다. `written`에 행마다 배열 하나씩 `columns` 순서로 넣고, 맨 앞에는 키(기간이나 항목)를 둡니다. 답에는 다른 값과 한쪽에만 있는 키만 나오며, 반올림하면 같은 값은 같은 것으로 봅니다.
+
 다른 분석: `summary`에 `by`(범주 열)를 주면 나열한 열마다 집단별 함수 값을 집단 안과 전체에서 순위와 함께 돌려줍니다(최대 20열). `pivot`에 `function: "count"`와 열 `[응답, 집단]`을 주면 집단별 응답 수·비중·순위·순위 줄을 셉니다. `states`에 열 `[집단, 기간, 상태]`를 주면 집단마다 같은 상태가 이어진 구간, 바뀐 시점, 빠진 기간, 상태가 엇갈린 기간, 마지막 상태를 보여 줍니다. `analysis.type`을 생략했을 때 주어진 키와 열을 받는 형식이 하나뿐이면 그 형식으로 읽고 결과에 그렇게 적습니다. 아니면 오류가 가능한 형식을 보여 줍니다.
 
-`aggregate`의 `analysis.limit` 기본값은 60이고 허용 범위는 1–100입니다. 결과에는 `groupCount`, `truncated`, `groups`, 차트 레이블과 값이 포함됩니다. 잘린 경우 반환된 묶음 수 `returnedGroups`, 적용된 `limit`, `maxLimit`, 나머지를 얻는 방법을 설명하는 `note`도 포함됩니다. 묶음이 100개를 넘으면 더 작은 CSV를 사용하세요. 이 도구에는 필터나 페이지 매개변수가 없습니다.
+`aggregate`의 `analysis.limit` 기본값은 60이고 허용 범위는 1–100입니다. 결과에는 `groupCount`, `truncated`, `groups`, 차트 레이블과 값이 포함됩니다. 잘린 경우 반환된 묶음 수 `returnedGroups`, 적용된 `limit`, `maxLimit`, 나머지를 얻는 방법을 설명하는 `note`도 포함됩니다. 묶음이 100개를 넘으면 `filter`로 행을 좁히세요. `aggregate`에는 페이지 매개변수가 없습니다.
 
 분포 집계는 `{"type":"histogram","columns":["score"],"bins":10}`으로 요청합니다. 구간은 왼쪽 끝을 포함하고 오른쪽 끝을 제외하되 마지막 구간은 최댓값도 포함합니다. 모든 값이 같으면 구간 하나를 반환합니다.
 
@@ -918,4 +931,4 @@ Chart Hands의 구현 방식:
 
 ## 라이선스
 
-MIT. Copyright (c) 2021 Dmitriy Shulha, (c) 2026 everydaymind. Plotly.js와 D3는 각각의 MIT, ISC 라이선스로 포함되어 있습니다.
+MIT. Copyright (c) 2021 Dmitriy Shulha, (c) 2026 everydaymind. Plotly.js(MIT), D3(ISC), decimal.js(MIT, (c) 2025 Michael Mclaughlin)는 각각의 라이선스로 포함되어 있습니다.

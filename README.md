@@ -60,6 +60,7 @@ You don't name chart types or write YAML. Verbex calls the Chart Hands tools for
 | "Draw a heatmap of inventory days by item and week." | `pivot` turns the long table (one row per item and week) into an item × week grid. |
 | "Show the average localization rate as a gauge with a 30% target." | A `summary` gives the mean, and the `indicator` draws it as a gauge with the target as its threshold and the gap in %p. |
 | "Do the numbers in this note's chart match the CSV?" | `read_charts` with `compare` matches each point to the CSV row and lists the values that differ, such as "2026-03: chart 183.2, data 138.2". |
+| "Do the numbers on slide 4 match the CSV?" | The numbers go into one `check` as they stand on the slide. The answer lists the ones that differ, such as "2026-08 · exports: written 161.0, data 160.1". |
 | "I added November to the CSV. Redraw this chart." | A chart built by Chart Hands keeps its build recipe in a comment. `read_charts` returns it as `rebuild`, and Verbex replaces the chart and its fact lines together. |
 | "Make the first chart in this note report style and add a 150 target line." | `from_chart` restyles the existing chart and adds the line without touching its data, even if the chart was written by hand. |
 | "This chart doesn't show. Fix it." | `check_chart` points at each broken line, such as an unquoted colour or a stray top-level `title:`, so every problem is fixed in one pass. |
@@ -114,14 +115,14 @@ layout:
 - Maximum: Chips $+26K · 6 items shown, 6 items valid
 - Minimum: Materials $−24K · 6 items shown, 6 items valid
 
-Source: Reports/Department results.md table 1 · 12 rows · compare Department Result sum 2025→2026
+Source: Reports/Department results.md table 1 · 12 rows · sum of Result by Department 2025→2026
 ````
 
 Verbex inserts this snippet below the table, and the agent can add its interpretation under it.
 
 ### Why the pair works well
 
-- **The model doesn't do the arithmetic.** The tools compute sums, period differences, rankings, number formatting (`$−22K`, `−3.2%`, `3억원`) and the fact sentences. The model chooses what to ask for and interprets the result. The same data gives the same numbers every time, whichever model you use.
+- **The model doesn't do the arithmetic.** The tools compute sums, period differences, rankings, number formatting (`$−22K`, `−3.2%`, `3억원`) and the fact sentences. The model chooses what to ask for and interprets the result. Sums and rounding are done in decimal numbers, so amounts are right to the last digit. The same data gives the same numbers every time, whichever model you use.
 - **Every chart records where its numbers came from.** The first line of the block names the file, table, rows, analysis and build date, and `read_charts` reads it back later. The fact lines also state how many items were shown and how many were valid.
 - **Charts are checked before they reach your note.** `build_chart` validates each block against Plotly's schema, and `check_chart` checks any block the agent writes or edits itself. Optional `advice` points out presentation issues, such as a bar axis that doesn't start at zero.
 - **Charts already in your notes stay right.** `read_charts` can compare a chart with its source data, return the recipe to rebuild it from updated data, and `build_chart` can restyle an existing chart without changing its numbers.
@@ -740,7 +741,8 @@ Example, as `build_chart` returns it in `reportSnippet` for a CSV of quarterly e
 
 ````
 ```plotly
-# chart-hands source: data/budget.csv · rows 4 of 4 · built 2026-11-24
+# chart-hands source: data/budget.csv · rows 4 of 4 · built 2026-12-26
+# chart-hands build v1: {"type":"bar","source":{"path":"data/budget.csv","labels":"quarter"},"series":[{"column":"execution_rate(%)","name":"Execution rate"}],"style":"report","target":{"value":90},"highlight":{"below_target":true},"title_from":"facts"}
 data:
   - x:
       - Q1
@@ -770,12 +772,17 @@ data:
       - 84%
 layout:
   title:
-    text: 3/4 items below target 90% (4 items shown, 4 items valid)
+    text: 3/4 items below target 90%
     font:
       color: "#0F172A"
-      size: 20
+      size: 17
+    y: 0.965
+    yanchor: top
+    yref: container
     x: 0
     xanchor: left
+    pad:
+      l: 8
   xaxis:
     automargin: true
     showgrid: false
@@ -783,7 +790,8 @@ layout:
     zeroline: false
   yaxis:
     title:
-      text: execution_rate(%)
+      text: Execution rate (%)
+      standoff: 10
     automargin: true
     showgrid: true
     gridcolor: "#E2E8F0"
@@ -793,9 +801,9 @@ layout:
   margin:
     l: 50
     r: 30
-    t: 90
     b: 90
     autoexpand: true
+    t: 60
   font:
     color: "#334155"
     family: '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'
@@ -813,8 +821,8 @@ layout:
         color: "#C2410C"
   annotations:
     - xref: paper
-      x: 1
-      xanchor: right
+      x: 0
+      xanchor: left
       yref: y
       y: 90
       yanchor: bottom
@@ -836,10 +844,11 @@ config:
   displaylogo: false
 ```
 
-- 3/4 items below target 90% (4 items shown, 4 items valid)
-- 3 items highlighted: Q1, Q2, Q4 (4 items shown, 4 items valid)
-- Maximum: Q3 92% (4 items shown, 4 items valid)
-- Minimum: Q1 78% (4 items shown, 4 items valid)
+- 3/4 items below target 90% · 4 items shown, 4 items valid
+- Below target 90%: 3 (Q1 78%, Q2 86%, Q4 84%)
+- 3 items highlighted: Q1, Q2, Q4 · 4 items shown, 4 items valid
+- Maximum: Q3 92% · 4 items shown, 4 items valid
+- Minimum: Q1 78% · 4 items shown, 4 items valid
 
 Source: data/budget.csv · 4 rows
 ````
@@ -880,9 +889,13 @@ A compatible agent host can call `eda_profile` with a vault-relative CSV `path` 
 
 Call `eda_analyze` with `path` and an analysis specification, for example `{"type":"correlation","columns":["duration","score"],"method":"pearson"}` or `{"type":"summary","columns":["score"]}`. `compare` compares two periods (`period: {column, base, target}`) or values against a plan/reference column, returning per-group differences, rates or ratios, one-sided groups, and common-group totals. It reports the number of excluded nonnumeric or blank rows; correlation uses complete pairs and is `null` if fewer than two pairs or either variable has no variation. Quartiles use linear interpolation and standard deviation is the sample statistic. These tools read the vault without changing it, do not execute SQL or code from the file, and do not load Plotly or D3. The result is separate from a chart definition; an agent can use `build_chart` or write a Plotly block using the results. `build_chart` checks the blocks it builds against Plotly's schema; use `check_chart` for blocks you write or edit yourself.
 
+`filter` takes up to 8 conditions, which all have to hold. Several `eq` on one column, or one `contains` with `A|B`, select the rows with any of those values. Conditions on a period column follow the order of the periods in any notation (`2026-09`, `2026.9`, `Sep 2026`). When no row is left, the answer names the values that the column holds.
+
+`rows` returns the cells of the selected rows with their row numbers. `check` compares values written in a note, a document, a slide or a web page with the data: `written` holds one array per row in the order of `columns`, with the key (a period or an item) first. The answer lists only the values that differ and the keys that one side lacks; a value that is the same after rounding counts as the same.
+
 Other analyses: `summary` with `by` (a category column) gives the function's value for each listed column in each group, ranked within each group and overall (up to 20 columns). `pivot` with `function: "count"` and columns `[answer, group]` counts answers per group with shares, ranks and ranked lines. `states` with columns `[group, period, state]` lists, for each group, runs of the same state, changes, missing periods, conflicting periods and the last observed state. When `analysis.type` is omitted and exactly one type accepts the given keys and columns, that type is used and the result says so; otherwise the error lists the valid forms.
 
-For `aggregate`, `analysis.limit` defaults to 60 and accepts 1–100. The result includes `groupCount`, `truncated`, `groups`, and chart labels and values. When truncated, it also includes `returnedGroups`, the applied `limit`, `maxLimit`, and a `note` explaining how to obtain more groups. If there are more than 100 groups, use a smaller CSV; this tool has no filter or pagination parameter.
+For `aggregate`, `analysis.limit` defaults to 60 and accepts 1–100. The result includes `groupCount`, `truncated`, `groups`, and chart labels and values. When truncated, it also includes `returnedGroups`, the applied `limit`, `maxLimit`, and a `note` explaining how to obtain more groups. If there are more than 100 groups, narrow the rows with `filter`; `aggregate` has no pages.
 
 For a distribution, use `{"type":"histogram","columns":["score"],"bins":10}`; bins are left-inclusive and right-exclusive, except that the last includes the maximum. A constant column produces one bin.
 

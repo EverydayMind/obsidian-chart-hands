@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.0
+
+- `eda_analyze` has a type `check`: it takes the values of a document, slide or web page (`written`) row by row and returns only those that differ from the data, with the values that are the same after rounding, the keys on one side only and the values that are not one number. A short `rows` result ends with the matching `check` call.
+- Results state the course of a series over at least five periods (first to last, rises and falls, longest run each way with its rate), the columns in which two to four groups differ most, the items below a reference line in each series, and for an average over several periods those periods and the values of the last one.
+- `rows` shows the filter column in front when the selected rows differ in it, and gives the row of the period before when a filter leaves one row by its period.
+- Several `eq` on one column, or one `contains` with `A|B`, select the rows with any of those values; a filter takes up to 8 conditions. A filter without any row names similar values, or what the column holds.
+- Conditions and sorting on a period column follow the order of the periods in every notation (`9월`, `2026-9`, `2026.9`, `Sep 2026`); a cell that is neither a period nor a number is left out and named. A column with values such as `2007.3` is read by its place in the call, and the result says how.
+- Sums, means, medians, differences and rounding use decimal.js; amounts over a trillion keep all their digits.
+- A title that names a range, the latest so many periods or two periods decides what is drawn when the call selects none. The latest periods picked with a limit are drawn in time order.
+- A pie or donut over several columns of one row draws each column as a slice, also in stored blocks. A column that is the sum of the others is recognised by its numbers.
+- `suggest_chart` puts a line per item first when the data has a value for every item in at least four periods; it draws one line per item when a request names items or the item column. In Korean requests "이 노트의 표로" names the source, not a wish for a table.
+- Missing arguments that the data settles are filled in and named; the corrected call in an error keeps the filter, order, limit and function of the call. Column names that differ from the header in marks only are accepted. One result under two series names, and two number columns that can mean two charts, are asked back with a ready call for each.
+- `build_chart` returns a short id for each chart (`chart-…`), which a tool of another plugin can take in place of the block.
+- `read_charts` names `from_chart` for edits, so a chart is replaced instead of added again.
+- The path of a workbook is refused with how to chart its values.
+- Tool descriptions changed; tool names are unchanged.
+
 ## 0.15.1
 
 - `build_chart` asks once, with the corrected arguments, when the title names a period that the filter left out, when the chart begins before the period in the title, or when a money unit in the title, the caption, a series name or an axis title names another scale than the source column. The same call again builds the chart.
