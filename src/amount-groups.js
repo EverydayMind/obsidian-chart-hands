@@ -5,6 +5,8 @@ import { FILTER_LIMIT, selectRows } from './eda.js';
 // two columns of amounts, it puts hardly anything together: the amounts of the first stand where the years should be,
 // and only the second is drawn.
 const TYPES = ['line', 'area', 'bar', 'barh'];
+/** What a chart without an analysis takes. */
+const PLAIN_ROWS = 200;
 const record = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const oneEach = values => !values.includes('') && new Set(values).size === values.length;
 // Amounts repeat now and then; ages, floors and grades repeat all the time. Four digits in every row are years.
@@ -23,10 +25,11 @@ function twoColumns(dataset, source) {
     if (!rows.length || limit < rows.length) return null;
     const drawn = { ...dataset, rows }, roles = dataset.headers.map((_, i) => inspectColumn(drawn, i, { weeks: true })), role = name => roles[dataset.headers.indexOf(name)];
     const cells = name => rows.map(row => row[dataset.headers.indexOf(name)].trim());
-    const [group, value] = columns, numbers = columns.every(name => role(name).role === 'numeric');
-    // Unlike units do not share an axis.
-    if (role(value).role !== 'numeric' || numbers && role(group).unit !== role(value).unit) return null;
-    return { columns, conditions, rows, role, cells, reducer: fn === undefined ? {} : { function: fn }, amounts: numbers && amountLike(cells(group).filter(Boolean)) };
+    const [group, value] = columns;
+    if (role(value).role !== 'numeric') return null;
+    // The rows that have both are those that the aggregate puts into its groups.
+    const paired = cells(value), grouped = cells(group).filter((cell, i) => cell && paired[i]);
+    return { columns, conditions, rows, role, cells, grouped, reducer: fn === undefined ? {} : { function: fn }, amounts: role(group).role === 'numeric' && amountLike(grouped) };
 }
 
 const names = (series, columns) => Array.isArray(series) && series.length === columns.length && columns.every(name => series.some(entry => record(entry) && entry.column === name));
@@ -71,12 +74,13 @@ export function aggregateAlongLabels(dataset, { source, series, type }) {
 export function amountGroups(dataset, source) {
     const read = record(source) ? twoColumns(dataset, source) : null, given = read && (source.labels ?? source.x);
     if (!read?.amounts || read.rows.length < 3 || given === read.columns[0]) return null;
+    // Unlike units do not share an axis.
+    if (read.role(read.columns[0]).unit !== read.role(read.columns[1]).unit) return null;
     // A running number names the rows without saying what they are.
     const labels = dataset.headers.filter(name => ['period', 'category'].includes(read.role(name).role) && !read.role(name).isIdentifier && new Set(read.cells(name).filter(Boolean)).size > 1);
     const alone = labels.filter(name => oneEach(read.cells(name))), candidates = alone.length ? alone : labels;
     const label = labels.includes(given) ? given : candidates.find(name => read.role(name).role === 'period') ?? candidates[0];
-    const values = [...new Set(read.cells(read.columns[0]).filter(Boolean))];
-    return label === undefined ? null : { ...read, label, values, given: given !== undefined, alone: alone.includes(label) };
+    return label === undefined ? null : { ...read, label, given: given !== undefined, alone: alone.includes(label) };
 }
 
 /**
@@ -87,24 +91,29 @@ export function amountGroups(dataset, source) {
  * nothing to repeat.
  */
 export function amountGroupsText({ source, series, type }, found, locale) {
-    const { columns: [group, value], values, rows, label, alone, conditions, reducer } = found, ko = locale === 'ko';
+    const { columns: [group, value], cells, grouped, rows, label, alone, conditions, reducer } = found, ko = locale === 'ko';
     if (!TYPES.includes(type) || Array.isArray(series) && !series.every(entry => !['value', 'share'].includes(entry?.column) && found.columns.includes(entry?.column))) return null;
-    const repeatable = !found.given && !(Array.isArray(series) && series.some(entry => entry?.column === group)), each = values.length === rows.length;
+    const repeatable = !found.given && !(Array.isArray(series) && series.some(entry => entry?.column === group));
+    const groups = new Set(grouped).size, each = groups === grouped.length;
     const form = call => `source:${JSON.stringify(call.source)},series:${JSON.stringify(call.series)}`, filter = conditions.length ? { filter: conditions } : {}, { sort } = source.analysis;
-    const both = alone ? alongCall(source, found, label, series) : { source: { ...place(source), analysis: { type: 'aggregate', columns: [label, value], ...reducer, ...filter } }, series: [{ column: 'value' }] };
+    const { name, color } = (Array.isArray(series) ? series : []).find(entry => entry.column === value) ?? {}, look = { ...(name === undefined ? {} : { name }), ...(color === undefined ? {} : { color }) };
+    const both = alone ? alongCall(source, found, label, series) : { source: { ...place(source), analysis: { type: 'aggregate', columns: [label, value], ...reducer, ...filter } }, series: [{ column: 'value', ...look }] };
     // An aggregate as the second call was passed over even when the user had asked for just that axis. Numbers that repeat
-    // cannot name the categories of a plain chart, and stand on the axis of a scatter chart.
-    const ranked = ['asc', 'desc'].includes(sort) ? { ...source, sort: { column: value, order: sort } } : source;
-    const across = { ...(each ? alongCall(ranked, found, group) : { source: { ...place(source), x: group, ...filter } }), series: [{ ...(Array.isArray(series) && series.length === 1 ? series[0] : {}), column: value }] };
+    // cannot name the categories of a plain chart, and stand on the axis of a scatter chart. That the first call would be
+    // drawn when sent again is not offered as a third choice: with it a small model left the axis that the user had asked for.
+    const plain = oneEach(cells(group)), ranked = ['asc', 'desc'].includes(sort) ? { ...source, sort: { column: value, order: sort } } : source;
+    const across = plain ? { ...alongCall(ranked, found, group), series: Array.isArray(series) && series.length === 1 && series[0].column === value ? series : [{ column: value }] }
+        : { source: { ...place(source), x: group, ...filter }, series: [{ column: value, ...look }] };
+    const some = cells(group).slice(0, 3).join(', '), many = rows.length > PLAIN_ROWS;
     const lines = ko ? [
-        `아직 차트를 만들지 않았습니다. aggregate의 첫 열은 범주가 되는데 ${group} 열은 ${each ? '행마다 값이 다른 숫자라 묶이는 행이 없습니다' : `${rows.length}행에 값이 ${values.length}가지인 숫자라 묶이는 행이 거의 없습니다`}. 사용자가 바란 차트를 골라, 나머지 인자는 그대로 두고 이렇게 바꿔 다시 부르세요.`,
+        `아직 차트를 만들지 않았습니다. aggregate의 첫 열은 범주가 되는데 ${group} 열은 ${each ? '행마다 값이 다른 숫자라 묶이는 행이 없습니다' : `${grouped.length}행에 값이 ${groups}가지인 숫자라 묶이는 행이 거의 없습니다`}. 사용자가 바란 차트를 골라, 나머지 인자는 그대로 두고 이렇게 바꿔 다시 부르세요.${many ? ` 고른 행이 ${rows.length}개인데 아래 차트는 ${PLAIN_ROWS}행까지 그리므로 source.filter로 행을 줄이세요.` : ''}`,
         alone ? `- ${label}별로 ${group} 열과 ${value} 열을 함께 보는 차트: ${form(both)}` : `- ${label}별로 묶은 차트(값 열은 하나만): ${form(both)}`,
-        each ? `- ${group} 열의 숫자(${values.slice(0, 3).join(', ')} …)를 범주 자리에 놓고 ${value} 열 하나를 보는 차트: ${form(across)}`
+        plain ? `- ${group} 열의 숫자(${some} …)를 범주 자리에 놓고 ${value} 열 하나를 보는 차트: ${form(across)}`
             : `- 가로축에 ${group} 열, 세로축에 ${value} 열을 놓은 점 차트: type:"scatter",${form(across)}`
     ] : [
-        `The chart is not built yet. The first column of an aggregate becomes the categories, and ${group} is a number column ${each ? 'that differs in every row, so no rows are put together' : `with ${values.length} values in ${rows.length} rows, so hardly any rows are put together`}. Choose the chart that the user asked for, keep the other arguments and call again with it.`,
+        `The chart is not built yet. The first column of an aggregate becomes the categories, and ${group} is a number column ${each ? 'that differs in every row, so no rows are put together' : `with ${groups} values in ${grouped.length} rows, so hardly any rows are put together`}. Choose the chart that the user asked for, keep the other arguments and call again with it.${many ? ` ${rows.length} rows are selected and the charts below take up to ${PLAIN_ROWS}, so narrow the rows with source.filter.` : ''}`,
         alone ? `- ${group} and ${value} together, by ${label}: ${form(both)}` : `- grouped by ${label}, with one value column: ${form(both)}`,
-        each ? `- ${value} alone, with the numbers of ${group} (${values.slice(0, 3).join(', ')} …) as the categories: ${form(across)}`
+        plain ? `- ${value} alone, with the numbers of ${group} (${some} …) as the categories: ${form(across)}`
             : `- a scatter chart with ${group} on the horizontal and ${value} on the vertical axis: type:"scatter",${form(across)}`
     ];
     return { text: lines.join('\n'), repeatable };

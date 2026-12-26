@@ -16,6 +16,9 @@ const files = {
     'exports.csv': `연월,수출_억달러,수입_억달러,비고\n${['2026-01', '2026-02', '2026-03', '2026-04', '2026-05'].map((month, i) => [month, [120.5, 118.2, 120.5, 131.4, 139][i], [80, 78.5, 81.2, 81.2, 90.1][i], ''].join()).join('\n')}`,
     'late.csv': '연도,A,B\n2025,20,미정\n2026,10,8\n2027,20,4\n2028,30,2',
     'holes.csv': '연도,A,B\n2026,10,8\n2027,,4\n2028,30,2\n2029,40,3\n2030,50,5',
+    'shared.csv': '연도,A,B\n2024,10,2\n2025,10,7\n2026,30,4\n2027,40,3',
+    'unpaired.csv': '연도,A,B\n2024,10,2\n2025,10,\n2026,30,4\n2027,40,3',
+    'days.csv': `날짜,A,B\n${Array.from({ length: 201 }, (_, i) => `${new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10)},${i + 10},${i % 15 + 1}`).join('\n')}`,
     'gap.csv': '연도,A,B\n2026,10,8\n2027,20,\n2028,30,2',
     'value.csv': '연도,value,B\n2026,10,8\n2027,20,4\n2028,30,2',
     'units.csv': '연도,비율,금액\n2026,10%,8\n2027,20%,4\n2028,30%,2',
@@ -135,10 +138,34 @@ test('a call that knows its categories is drawn without a question', async () =>
     assert.deepEqual(across.series, [{ column: '확보전력_GW', name: '확보 전력' }]);
     const [, falling] = offered((await provider()(amounts({ sort: 'desc' }))).text);
     assert.deepEqual(drawn(await provider()({ type: 'bar', ...falling })).series[0][1], [3.6, 3, 2.4, 1.8]);
-    // A cell without a number leaves its row out of the scatter chart.
+    // A row without one of the two is in no group, and stays out of the scatter chart.
     const holes = await provider()({ type: 'line', source: { path: 'holes.csv', analysis: { type: 'aggregate', columns: ['A', 'B'], function: 'sum' } } });
-    assert.match(holes.text, /A 열은 5행에 값이 4가지인 숫자라/);
+    assert.match(holes.text, /A 열은 행마다 값이 다른 숫자라 묶이는 행이 없습니다\./);
     for (const [i, call] of offered(holes.text).entries()) assert.equal((await provider()({ type: 'line', ...call })).error, false, `the offered call ${i + 1}`);
+});
+
+test('the offered calls keep what they can and can be sent as they are', async () => {
+    const aggregate = (path, more = {}) => ({ type: 'bar', source: { path, analysis: { type: 'aggregate', columns: ['A', 'B'], function: 'sum', ...more } } });
+    // Two rows share an amount.
+    const args = { ...aggregate('shared.csv'), series: [{ column: 'B', name: '실제', color: '#c00000', secondary: true }] }, asked = await provider()(args);
+    assert.match(asked.text, /A 열은 4행에 값이 3가지인 숫자라 묶이는 행이 거의 없습니다\./);
+    assert.equal(asked.text.split('\n- ').length, 3);
+    const [, across] = offered(asked.text);
+    assert.deepEqual(across.series, [{ column: 'B', name: '실제', color: '#c00000' }]);
+    assert.equal((await provider()({ ...args, ...across })).error, false);
+    assert.match((await provider('en')(args)).text, /with 3 values in 4 rows, so hardly any rows are put together/);
+    // A row without B is in none of the groups, while its A still stands twice in the column.
+    const gap = await provider()(aggregate('unpaired.csv'));
+    assert.match(gap.text, /A 열은 행마다 값이 다른 숫자라[^]*점 차트: type:"scatter"/);
+    // The name goes along to the chart that groups by a label.
+    const [grouped] = offered((await provider()({ type: 'bar', source: { path: 'plants.csv', analysis: { type: 'aggregate', columns: ['계획_톤', '실적_톤'], function: 'max' } }, series: [{ column: '실적_톤', name: '실적' }] })).text);
+    assert.deepEqual(grouped.series, [{ column: 'value', name: '실적' }]);
+    // More rows than the offered charts take.
+    assert.match((await provider()(aggregate('days.csv'))).text, /고른 행이 201개인데 아래 차트는 200행까지 그리므로 source\.filter로 행을 줄이세요\./);
+    assert.match((await provider('en')(aggregate('days.csv'))).text, /201 rows are selected and the charts below take up to 200, so narrow the rows with source\.filter\./);
+    // A call that names its axis says what it draws: unlike units are its own choice.
+    const units = await provider()({ type: 'line', source: { path: 'units.csv', labels: '연도', analysis: { type: 'aggregate', columns: ['비율', '금액'], function: 'sum' } }, series: [{ column: '비율' }, { column: '금액', secondary: true }] });
+    assert.equal(units.error, false, units.text);
 });
 
 test('numbers that are the categories are drawn as they were', async () => {

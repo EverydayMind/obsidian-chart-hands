@@ -195,7 +195,10 @@ test('every authored Korean source literal is exercised by the Korean output fix
     // The same amounts where two rows share one.
     files['repeats.csv'] = '연도,계획,실적\n2026,10,9\n2027,12,13\n2028,12,14\n2029,15,16\n2030,18,17';
     await call('build_chart', { type: 'line', source: { path: 'repeats.csv', analysis: pair } });
-    for (const path of ['amounts.csv', 'plants.csv', 'repeats.csv']) await call('eda_analyze', { path, analysis: pair });
+    // More rows than a chart without an analysis takes.
+    files['rows.csv'] = `날짜,계획,실적\n${Array.from({ length: 201 }, (_, i) => `${new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10)},${i + 10},${i % 15 + 1}`).join('\n')}`;
+    await call('build_chart', { type: 'line', source: { path: 'rows.csv', analysis: pair } });
+    for (const path of ['amounts.csv', 'plants.csv', 'repeats.csv', 'rows.csv']) await call('eda_analyze', { path, analysis: pair });
     // What is wrong in a call beside its shape, and the only category column when none is named.
     await call('build_chart', { type: 'bar', labels: ['월'], source: { path: 'long.csv', labels: '달' }, series: [{ column: '금액' }, { column: '품목' }] });
     await call('build_chart', { type: 'bar', source: { path: 'months.csv' }, series: [{ column: '값' }] });
