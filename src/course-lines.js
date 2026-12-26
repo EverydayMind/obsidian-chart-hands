@@ -2,6 +2,7 @@ import { chartFacts, courseLines } from './chart-facts.js';
 import { inspectColumn } from './column-roles.js';
 import { indexOf, parseCell, selectRows } from './eda.js';
 import { periodBounds, periodKey } from './period.js';
+import { askedColumns } from './row-names.js';
 
 // The course of the series that a list of rows or a pivot holds, in the words that charts and aggregates use.
 
@@ -35,7 +36,7 @@ function inOrder(dataset, rows, i, close = false) {
  */
 export function rowsCourseLines(dataset, result, filter, locale) {
     if (result.type !== 'rows' || result.matchedRows < 2) return [];
-    const wanted = [...new Set(result.columns.map(name => indexOf(dataset, name, locale)))];
+    const wanted = [...new Set(askedColumns(result).map(name => indexOf(dataset, name, locale)))];
     const numbers = wanted.map(i => ({ i, ...inspectColumn(dataset, i) })).filter(({ role }) => role === 'numeric').slice(0, COLUMNS);
     if (!numbers.length) return [];
     const selected = selectRows(dataset, filter, locale), asked = wanted.filter(i => inspectColumn(dataset, i).period?.hasYear);

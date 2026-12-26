@@ -2,6 +2,7 @@ import { columnFacts, parseCell, selectRows } from './eda.js';
 import { isIdentifierHeader, periodHeader } from './column-roles.js';
 import { periodBounds, periodKey } from './period.js';
 import { fixed, tidy } from './exact.js';
+import { askedColumns } from './row-names.js';
 
 // analysis.type check: values written elsewhere (a document, a slide, a web page) against the rows of the dataset.
 
@@ -165,7 +166,7 @@ export function checkCall(dataset, result, filter = [], locale) {
     // A stage or a state is a value of the row as well; a remark is not.
     const state = name => !fixed.includes(name) && !isIdentifierHeader(name) && texts(name).every(text => text && text.length <= SHORT_TEXT && !isPeriod(text))
         && new Set(dataset.rows.map(row => plain(row[at(name)]))).size * 2 <= dataset.rows.length;
-    const values = result.columns.filter(name => name !== key && (numeric(name) || state(name)));
+    const values = askedColumns(result).filter(name => name !== key && (numeric(name) || state(name)));
     if (key === undefined || !values.some(numeric)) return undefined;
     const rows = all.length > CALL_ROWS ? all.slice(-1) : all, rest = others(key);
     return { type: 'check', columns: [key, ...values], written: rows.map(row => [plain(row[at(key)]), ...values.map(() => OPEN)]), ...(rest.length ? { filter: rest } : {}) };

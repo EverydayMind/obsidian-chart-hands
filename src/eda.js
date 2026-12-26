@@ -13,6 +13,7 @@ import { groupSpread } from './group-spread.js';
 import { columnMoneyUnit, columnStatedUnit } from './unit-check.js';
 import { sliceColumns, slicesAcross, slicesChange } from './pie-slices.js';
 import { readPlainly } from './plain-readings.js';
+import { namesForRows } from './row-names.js';
 // Small, bounded CSV analysis engine. Analysis results contain no renderer-specific values.
 const MAX_ROWS = 100000;
 const MAX_COLUMNS = 100;
@@ -1078,11 +1079,14 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', mean
         }
         const page = selected.slice(offset, offset + limit);
         const truncated = offset + page.length < selected.length;
+        const sameIn = i => selected.every(({ row }) => row[i] === selected[0].row[i]);
         // Rows picked by a column that was not asked for cannot be told apart without it. A long text column stays out.
         const pickedBy = [...new Set((spec.filter ?? []).map(({ column }) => indexOf(dataset, column, locale)))]
-            .filter(i => !indexes.includes(i) && selected.some(({ row }) => row[i] !== selected[0].row[i]) && page.every(({ row }) => row[i].length <= 40));
-        const shown = [...pickedBy, ...indexes], filterColumns = pickedBy.map(i => dataset.headers[i]);
-        result = { type: 'rows', columns: [...filterColumns, ...cols], ...(filterColumns.length ? { filterColumns } : {}), ...(spec.sort_by !== undefined ? { sortedBy: spec.sort_by, sort: spec.sort ?? 'asc', order: spec.sort === 'desc' ? 'descending (largest first)' : 'ascending (smallest first)' } : {}), ...(sortNote ? { sortNote } : {}), matchedRows: selected.length, rows: page.map(({ row, rowNumber, line }) => {
+            .filter(i => !indexes.includes(i) && !sameIn(i) && page.every(({ row }) => row[i].length <= 40));
+        const held = [...new Set((spec.filter ?? []).filter(({ op }) => op === 'eq').map(({ column }) => indexOf(dataset, column, locale)))].filter(sameIn);
+        const names = namesForRows(dataset, selected, page, [...pickedBy, ...indexes], held);
+        const added = [...names, ...pickedBy].sort((a, b) => a - b), shown = [...added, ...indexes], named = list => list.map(i => dataset.headers[i]);
+        result = { type: 'rows', columns: [...named(added), ...cols], ...(pickedBy.length ? { filterColumns: named(pickedBy) } : {}), ...(names.length ? { nameColumns: named(names) } : {}), ...(spec.sort_by !== undefined ? { sortedBy: spec.sort_by, sort: spec.sort ?? 'asc', order: spec.sort === 'desc' ? 'descending (largest first)' : 'ascending (smallest first)' } : {}), ...(sortNote ? { sortNote } : {}), matchedRows: selected.length, rows: page.map(({ row, rowNumber, line }) => {
             const truncatedColumns = cols.filter((_, j) => row[indexes[j]].length > 200);
             return { rowNumber, ...(line !== undefined ? { line } : {}), values: shown.map(i => row[i].slice(0, 200)), ...(truncatedColumns.length ? { truncatedColumns } : {}) };
         }), truncated, nextOffset: truncated ? offset + page.length : null,

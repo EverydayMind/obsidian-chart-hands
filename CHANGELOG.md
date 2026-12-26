@@ -10,6 +10,7 @@
 - Up to 30 point names are shown in a scatter or bubble chart, also in its `chart-hands-static` form. More names are shown when a point is pointed at.
 - The coordinate ranges of scatter and bubble charts name the column of each axis and of the circles.
 - A period selected by the text it starts with ends with that text; when the column goes on, the result names the condition that selects everything after it as well.
+- `rows` brings the columns that name its rows (`nameColumns`) when neither the columns asked for nor the conditions tell the rows of the table apart. Added columns stand in front in the order of the table.
 - Refusals name the fields of an analysis result with what each one holds, and the arguments they give work as they stand.
 - Lists given in the call are limited by the tools: 2,000 values in a series, 200 labels, 100 characters in the name of a point.
 - `rebuild` keeps the look of charts made by earlier versions, except a waterfall that began with an empty `total` bar: it now starts at the level of that bar.

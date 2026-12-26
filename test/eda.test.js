@@ -251,11 +251,67 @@ test('rows show the filter column that tells them apart', async () => {
     assert.deepEqual(items.rows.map(row => row.values), [['HBM', '32.0'], ['DRAM', '64.2']]);
     // The first of a page still says which row it is.
     const top = await call({ columns: ['수출액'], filter: [late], sort_by: '수출액', sort: 'desc', limit: 1 });
-    assert.deepEqual(top.rows.map(row => row.values), [['2026-08', '64.2']]);
+    assert.deepEqual(top.rows.map(row => row.values), [['2026-08', 'DRAM', '64.2']]);
+    assert.deepEqual([top.filterColumns, top.nameColumns], [['연월'], ['품목']]);
     for (const [filter, columns] of [[[hbm], ['수출액']], [[late], ['연월', '수출액']], [[{ column: '메모', op: 'contains', value: '메' }], ['수출액']]]) {
         const same = await call({ columns, filter });
-        assert.deepEqual(same.columns, columns); assert.equal(same.filterColumns, undefined);
+        assert.ok(!same.columns.includes(filter[0].column) || columns.includes(filter[0].column)); assert.equal(same.filterColumns, undefined);
     }
+});
+
+test('rows come with the columns that name them when nothing on show does', async () => {
+    const weeks = ['2026-W44', '2026-W45'], items = ['갈륨', '네온', '텅스텐'];
+    const table = `주차,시작일,품목,재고일수,경보단계\n${weeks.flatMap((week, w) => items.map((item, i) => `${week},2026-${w ? '11-02' : '10-26'},${item},${40 + w + i * 3},${['경계', '주의', w ? '관심' : '주의'][i]}`)).join('\n')}\n`;
+    const read = (csv, analysis) => provider(csv).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'rows', ...analysis } }).then(result => result.structuredContent);
+    const week = { column: '주차', op: 'eq', value: '2026-W45' }, item = { column: '품목', op: 'eq', value: '갈륨' };
+    // Three states differ by chance, and still do not say which items they belong to.
+    const states = await read(table, { columns: ['재고일수', '경보단계'], filter: [week] });
+    assert.deepEqual(states.columns, ['품목', '재고일수', '경보단계']); assert.deepEqual(states.nameColumns, ['품목']);
+    assert.deepEqual(states.rows.map(row => row.values[0]), items);
+    // The one row that comes first is somebody's, and a week alone does not name it.
+    const top = await read(table, { columns: ['재고일수'], sort_by: '재고일수', sort: 'desc', limit: 1 });
+    assert.deepEqual(top.nameColumns, ['주차', '품목']); assert.deepEqual(top.rows.map(row => row.values), [['2026-W45', '텅스텐', '47']]);
+    // The columns stand in the order of the table, whatever they were added for.
+    const some = await read(table, { columns: ['경보단계'], filter: [{ column: '재고일수', op: 'gt', value: '44' }] });
+    assert.deepEqual([some.columns, some.filterColumns, some.nameColumns], [['주차', '품목', '재고일수', '경보단계'], ['재고일수'], ['주차', '품목']]);
+    // Known already: one row that the conditions name, and columns on show that do.
+    for (const analysis of [{ columns: ['재고일수'], filter: [week, item] }, { columns: ['시작일', '품목', '재고일수'] }, { columns: ['품목', '재고일수'], filter: [week] }]) {
+        const same = await read(table, analysis);
+        assert.deepEqual(same.columns, analysis.columns); assert.equal(same.nameColumns, undefined);
+    }
+    // A name says more than a code, and a code more than nothing.
+    const names = async csv => (await read(csv, { columns: ['집행액'] })).nameColumns;
+    const projects = '사업코드,사업명,비고,집행액\nA01,비축,,10\nA02,실태조사,늦음,20\nB01,시험대,,30';
+    assert.deepEqual(await names(projects), ['사업명']);
+    assert.deepEqual(await names(projects.replace('비축', '비'.repeat(41))), ['사업코드', '비고']);
+    assert.deepEqual(await names(projects.replace('실태조사', '비축').replace('시험대', '비축')), ['사업코드', '비고']);
+    // One blank name is told as a blank, and the others keep theirs.
+    assert.deepEqual(await names(projects.replace('시험대', '')), ['사업명']);
+    // Payments on one day to one payee: most rows are told apart, and that says more than numbers alone.
+    assert.deepEqual(await names(`지급일,거래처,집행액\n${['1,가', '1,나', '2,가', '2,가', '3,나', '3,나', '4,가'].map((row, i) => `2026-11-0${row},${i}`).join('\n')}`), ['지급일', '거래처']);
+    // Ten states in front of the name do not hide it.
+    const flags = Array.from({ length: 10 }, (_, i) => `상태${i}`);
+    assert.deepEqual(await names(`${flags.join(',')},품목,집행액\n${Array.from({ length: 10 }, (_, i) => `${flags.map(() => i % 2 ? '열림' : '닫힘').join(',')},품목${i},${i}`).join('\n')}`), ['품목']);
+    // Long texts that a result cuts short look the same in it.
+    const long = await read(`설명,품목,값\n${['가', '나', '다'].map((item, i) => `${'글'.repeat(200)}${item},${item},${i}`).join('\n')}`, { columns: ['설명', '값'] });
+    assert.deepEqual([long.columns, long.nameColumns], [['품목', '설명', '값'], ['품목']]);
+    // A table in which nothing names the rows stays as it was asked for.
+    const answers = `지역,만족도,점수\n${Array.from({ length: 40 }, (_, i) => `${i % 2 ? '남' : '북'},${i % 4 < 2 ? '높음' : '낮음'},${i % 5}`).join('\n')}`;
+    assert.equal((await read(answers, { columns: ['점수'] })).nameColumns, undefined);
+});
+
+test('names added to rows are not taken for values that were asked for', async () => {
+    const say = async (csv, analysis) => (await provider(csv).callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'rows', ...analysis } })).content[0].text;
+    const march = '\n2026-03,가,6\n2026-03,나,7', february = { columns: ['값'], filter: [{ column: '연월', op: 'eq', value: '2026-02' }] };
+    assert.match(await say(`연월,품목,값\n2026-01,가,4\n2026-02,나,5${march}`, february), /바로 앞 기간\(연월 2026-01\)의 행: 품목 가, 값 4/);
+    assert.match(await say(`연월,품목,값\n2026-01,가,\n2026-02,나,5${march}`, february), /바로 앞 기간\(연월 2026-01\)의 행: 요청한 열이 모두 빈 칸/);
+    // The call that compares with a document asks for the values, by the item that names the row, and not for its region.
+    const regions = `품목,지역,값\n${['가', '나', '다'].flatMap((item, i) => ['남', '북'].map((region, k) => `${item},${region},${(i + k) % 2 ? i + 1 : 0}`)).join('\n')}`;
+    assert.match(await say(regions, { columns: ['값'], filter: [{ column: '값', op: 'gt', value: '0' }] }), /"type":"check","columns":\["품목","값"\]/);
+    // Two columns of dates in the conditions: the course follows the first of them, wherever the table has it.
+    const months = `입력일,연월,값\n${Array.from({ length: 12 }, (_, i) => `2026-04-0${1 + i % 2},2026-${String(1 + i).padStart(2, '0')},${40 - i}`).join('\n')}`;
+    const year = column => ({ column, op: 'prefix', value: '2026' });
+    assert.match(await say(months, { columns: ['값'], filter: [year('연월'), year('입력일')] }), /내린 때 11번/);
 });
 
 test('a filter column is left out where it would exceed the result size', async () => {
@@ -266,6 +322,16 @@ test('a filter column is left out where it would exceed the result size', async 
     assert.deepEqual(small.columns, ['이름', '설명']);
     assert.deepEqual(large.columns, ['설명']); assert.equal(large.filterColumns, undefined);
     assert.equal(large.rows.length, 100); assert.ok(large.rows.every(row => row.values.length === 1));
+    const unnamed = async limit => (await p.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'rows', columns: ['설명'], limit } })).structuredContent;
+    assert.deepEqual((await unnamed(10)).nameColumns, ['이름']);
+    const full = await unnamed(100);
+    assert.deepEqual([full.columns, full.nameColumns, full.rows[0].values.length], [['설명'], undefined, 1]);
+    const q = provider(`묶음,이름,설명\n${Array.from({ length: 100 }, (_, i) => `${i % 2 ? '가' : '나'},${name(i)},${text}`).join('\n')}\n`);
+    const both = async limit => (await q.callTool('eda_analyze', { path: 'data.csv', analysis: { type: 'rows', columns: ['설명'], filter: [{ column: '묶음', op: 'ne', value: 'x' }], limit } })).structuredContent;
+    const few = await both(10), many = await both(100);
+    assert.deepEqual([few.columns, few.filterColumns, few.nameColumns], [['묶음', '이름', '설명'], ['묶음'], ['이름']]);
+    assert.deepEqual([many.columns, many.filterColumns, many.nameColumns], [['설명'], undefined, undefined]);
+    assert.ok(many.rows.every(row => row.values.length === 1 && row.values[0] === text));
 });
 
 test('analysis errors identify invalid keys and explain accepted values', async () => {

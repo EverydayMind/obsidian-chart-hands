@@ -2,6 +2,7 @@ import { barTexts, eitherText, indexOf, parseCell, selectRows } from './eda.js';
 import { conditionOrder } from './column-order.js';
 import { inspectColumn } from './column-roles.js';
 import { periodBounds } from './period.js';
+import { askedColumns } from './row-names.js';
 import { formatConditions } from './source-line.js';
 
 // What stands around the rows that a filter leaves: the period before a single row, and why nothing is left.
@@ -71,10 +72,11 @@ export function rowBeforeLine(dataset, result, filter = [], locale) {
     const found = new Set(series.map(one => { const at = one.start(chosen[one.i]); return at === undefined ? undefined : rowBefore(rows, one, at); }));
     const [row] = found;
     if (found.size !== 1 || !row) return '';
-    const wanted = result.columns.map(name => indexOf(dataset, name, locale)).filter(i => !periods.has(i)), shown = wanted.filter(i => row[i].trim());
+    const ofRow = names => names.map(name => indexOf(dataset, name, locale)).filter(i => !periods.has(i));
+    const wanted = ofRow(askedColumns(result)), shown = wanted.filter(i => row[i].trim());
     if (!wanted.length) return '';
     const named = i => `${dataset.headers[i]} ${short(row[i])}`;
-    const values = shown.map(named).join(', ') || (locale === 'ko' ? '요청한 열이 모두 빈 칸' : 'the requested columns are blank');
+    const values = shown.length ? [...ofRow(result.nameColumns ?? []), ...shown].map(named).join(', ') : (locale === 'ko' ? '요청한 열이 모두 빈 칸' : 'the requested columns are blank');
     return locale === 'ko' ? `바로 앞 기간(${named(series[0].i)})의 행: ${values}` : `The row of the period before (${named(series[0].i)}): ${values}`;
 }
 

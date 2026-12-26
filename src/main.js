@@ -1775,11 +1775,12 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                     result.nextOffset = result.offset + result.groups.length;
                 }
             }
-            if (result.filterColumns && resultLength(content, result) > DATA_RESULT_CHARS) {
-                const added = result.filterColumns.length;
+            if ((result.filterColumns || result.nameColumns) && resultLength(content, result) > DATA_RESULT_CHARS) {
+                const added = (result.filterColumns?.length ?? 0) + (result.nameColumns?.length ?? 0);
                 result.columns.splice(0, added);
                 for (const row of result.rows) row.values.splice(0, added);
                 delete result.filterColumns;
+                delete result.nameColumns;
             }
             if (result.type === 'check') content[0].text += `\n${checkLines(result, locale).join('\n')}`;
             const addWhileRoom = lines => { for (const line of lines) if (resultLength(content, result) + line.length < DATA_RESULT_CHARS) content[0].text += `\n${line}`; };
