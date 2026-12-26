@@ -11,6 +11,7 @@ const files = {
     'stock.csv': `주차,품목,단가,재고일수\n${['2026-W43', '2026-W44', '2026-W45'].flatMap((week, i) => [['구리', 41 - i, 5], ['니켈', 50 - i, 9], ['리튬', 60 + i, 13]].map(([name, days, price]) => [week, name, price, days].join())).join('\n')}`,
     'floors.csv': '층,면적\n1,120\n2,110\n3,90',
     'alike.csv': '품목,금액 ,금_액\n가,1,2\n나,3,4\n다,5,6',
+    'latin.csv': 'Month,Group,Value\nJan,A,10\nJan,A,30\nFeb,B,5',
     'people.csv': '이름,나이,점수\n갑,31,70\n을,42,80\n병,55,90',
     'loads.csv': '순번,하중,변위\n1,10,0.1\n2,20,0.3\n3,30,0.7',
     'projects.csv': '과제,담당,예산\n가,갑,10\n나,을,20\n다,병,30\n라,갑,40',
@@ -73,6 +74,11 @@ test('names that differ from the header in marks only are read as the header', a
     const summary = await call({ path: 'stock.csv', analysis: { type: 'aggregate', columns: ['품목', '재고 일수'], function: 'max', filter: [{ column: ' 주 차', op: 'eq', value: '2026-W45' }] } }, 'eda_analyze');
     assert.match(summary.text, /열 이름을 표에 적힌 대로 읽었습니다: 재고 일수 → 재고일수, 주 차 → 주차\./);
     assert.equal(summary.data.groups?.length ?? summary.data.rows?.length, 3);
+    const grouped = await call({ path: 'stock.csv', analysis: { type: 'summary', columns: ['재고일수'], by: '품 목' } }, 'eda_analyze');
+    assert.match(grouped.text, /열 이름을 표에 적힌 대로 읽었습니다: 품 목 → 품목/);
+    // In series, value is the result of the analysis also where a header is called Value.
+    const result = await call({ type: 'bar', source: { path: 'latin.csv', analysis: { type: 'aggregate', columns: ['Group', 'value'], function: 'sum' } }, series: [{ column: 'value' }] });
+    assert.deepEqual(drawn(result), { labels: ['A', 'B'], series: [['Value', [40, 5]]] });
     // Two headers with the same letters, or none: refused as before.
     for (const name of ['금 액', '수량']) assert.match((await call({ path: 'alike.csv', analysis: { type: 'summary', columns: [name] } }, 'eda_analyze')).text, /모르는 열/);
 });
@@ -80,7 +86,17 @@ test('names that differ from the header in marks only are read as the header', a
 test('one result column in two series of an aggregate is refused with the call that splits by item', async () => {
     const twice = await provider()({ type: 'bar', source: { path: 'stock.csv', analysis: { type: 'aggregate', columns: ['품목', '재고일수'], function: 'mean' } }, series: [{ column: 'value', name: '앞' }, { column: 'value', name: '뒤' }] });
     assert.equal(twice.error, true);
-    assert.match(twice.text, /series\[0\]과 series\[1\]의 열이 같아\(value\) 같은 값이 두 번 그려집니다.*"type":"pivot","columns":\["<가로축 열>","품목","재고일수"\]/);
+    assert.match(twice.text, /series\[0\]과 series\[1\]의 열이 같아\(value\) 같은 값이 두 번 그려집니다.*"type":"pivot","columns":\["<가로축 열>","품목","재고일수"\],"function":"mean"/);
+    // Neither another axis nor another mark makes it something else. A pivot does not add up by itself, so the call says how.
+    const build = (type, series, analysis = {}) => provider()({ type, source: { path: 'latin.csv', analysis: { type: 'aggregate', columns: ['Group', 'Value'], ...analysis } }, series });
+    for (const [type, more] of [['bar', { secondary: true }], ['combo', { kind: 'line' }]]) {
+        const again = await build(type, [{ column: 'value', name: '앞' }, { column: 'value', name: '뒤', ...more }]);
+        assert.match(again.text, /같은 값이 두 번 그려집니다.*"columns":\["<가로축 열>","Group","Value"\],"function":"sum"/);
+    }
+    const count = await build('bar', [{ column: 'value', name: '앞' }, { column: 'value', name: '뒤' }], { columns: ['Group'], function: 'count' });
+    assert.match(count.text, /"columns":\["<가로축 열>","Group"\],"function":"count"/);
+    // Bars with a line over the same values, under one name or none, may be meant.
+    assert.deepEqual(drawn(await build('combo', [{ column: 'value' }, { column: 'value', kind: 'line' }])).series.map(([, values]) => values), [[40, 5], [40, 5]]);
 });
 
 test('where no column names the rows alone, the correction groups by one that several rows share', async () => {
