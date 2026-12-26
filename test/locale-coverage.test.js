@@ -199,6 +199,16 @@ test('every authored Korean source literal is exercised by the Korean output fix
     files['rows.csv'] = `날짜,계획,실적\n${Array.from({ length: 201 }, (_, i) => `${new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10)},${i + 10},${i % 15 + 1}`).join('\n')}`;
     await call('build_chart', { type: 'line', source: { path: 'rows.csv', analysis: pair } });
     for (const path of ['amounts.csv', 'plants.csv', 'repeats.csv', 'rows.csv']) await call('eda_analyze', { path, analysis: pair });
+    // Values that can be amounts or months, told to an agent and to a person.
+    files['either.csv'] = '지역,금액\n서울,2007.3\n부산,1985.2\n대구,2011.7\n대전,2003.9';
+    files['quarters.csv'] = '구분,금액\n2007.3,120\n2007.6,131\n2007.9,128\n2007.12,140';
+    files['once.csv'] = '구분,금액\n2007.3,120';
+    for (const path of ['either.csv', 'quarters.csv', 'once.csv']) {
+        await call('eda_profile', { path });
+        await call('suggest_chart', { path, goal: 'trend' });
+        const [headers, ...rows] = files[path].split('\n').map(line => line.split(','));
+        collect((await import('../src/suggest.js')).suggestChart({ headers, rows }, { path, goal: 'trend' }, 'ko', { byShape: true }));
+    }
     // What is wrong in a call beside its shape, and the only category column when none is named.
     await call('build_chart', { type: 'bar', labels: ['월'], source: { path: 'long.csv', labels: '달' }, series: [{ column: '금액' }, { column: '품목' }] });
     await call('build_chart', { type: 'bar', source: { path: 'months.csv' }, series: [{ column: '값' }] });

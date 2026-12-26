@@ -257,8 +257,8 @@ export function createDataView(leaf, host) {
             const { dataset } = this.snapshot;
             if (dataset.overflow) return;
             this.roles ??= dataset.headers.map((_, index) => {
-                const { name, role, distinctValues } = inspectColumn(dataset, index);
-                return { name, role, ...(role === 'period' ? { distinctValues } : {}) };
+                const { name, role, distinctValues, twoReadings } = inspectColumn(dataset, index);
+                return { name, role, amounts: role === 'numeric' || Boolean(twoReadings), ...(role === 'period' ? { distinctValues } : {}) };
             });
             const { goal, label, values, fn, periodColumn, base, target, targetValue } = this.choices;
             return host.provider.suggestForPerson(this.snapshot, {
@@ -399,7 +399,7 @@ export function createDataView(leaf, host) {
                     void this.recalculate();
                 };
             }
-            for (const message of [...needs.messages, ...(result.cautions ?? []), ...(result.notes ?? [])]) paragraph(root, message);
+            for (const message of [...needs.messages, ...(result.cautions ?? []), ...(result.notes ?? []), ...(result.readings ?? [])]) paragraph(root, message);
             select(root, t('넣을 꼴', 'Chart format'), [
                 ['interactive', t('대화형 차트', 'Interactive chart')],
                 ['static', t('그림 차트(HWPX·PPTX로 내보낼 노트)', 'Image chart (for HWPX or PPTX export)')]
@@ -424,8 +424,8 @@ export function createDataView(leaf, host) {
             const field = group.createEl('fieldset', { cls: 'chart-hands-data-values' });
             field.createEl('legend', { text: t('값 열', 'Value columns') });
             const values = choices.values ?? [];
-            for (const { name, role } of this.roles) {
-                if (role !== 'numeric' || name === choices.label) continue;
+            for (const { name, amounts } of this.roles) {
+                if (!amounts || name === choices.label) continue;
                 const label = field.createEl('label');
                 const check = label.createEl('input', { type: 'checkbox' });
                 label.createSpan({ text: name });

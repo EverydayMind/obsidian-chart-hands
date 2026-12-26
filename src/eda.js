@@ -1,6 +1,6 @@
 import { periodBounds, periodKey, periodRangeEnd, PERIOD_RANGE_SEPARATOR } from './period.js';
 import { checkDuplicateLabels, checkSeriesInputs } from './chart-builder.js';
-import { inspectColumn, isIdentifierHeader } from './column-roles.js';
+import { inspectColumn, inspectColumns, isIdentifierHeader } from './column-roles.js';
 import { defaultReduction, displayGroup, highlightIndices } from './chart-facts.js';
 import { commonLabelPrefix } from './label-prefix.js';
 import { analyzeStates } from './eda-states.js';
@@ -205,8 +205,8 @@ function summaryNotes(dataset, locale, included) {
 }
 /** The first and last period of a period column, as written. Without them models narrowed "since 2025" to the year 2025. */
 function periodSpan(dataset, index) {
-    const { role, period } = inspectColumn(dataset, index);
-    if (role !== 'period' || !period.hasYear || period.keyMap.size < 2) return null;
+    const { role, period, twoReadings } = inspectColumn(dataset, index);
+    if (role !== 'period' || twoReadings || !period.hasYear || period.keyMap.size < 2) return null;
     const sorted = [...period.keyMap].sort((a, b) => compareText(a[1], b[1]));
     return { first: sorted[0][0], last: sorted.at(-1)[0] };
 }
@@ -412,7 +412,7 @@ function groupedSummary(dataset, spec, locale, path, chartType) {
     if (names.length > 12) throw edaError(locale,
         `${path}.by: by 열 ${spec.by}의 그룹이 ${names.length}개입니다. 그룹은 12개까지이므로 ${path}.filter로 그룹을 줄이세요.`,
         `${path}.by: the by column ${spec.by} has ${names.length} groups; at most 12 are allowed. Use ${path}.filter to select fewer groups.`);
-    const { role, period } = inspectColumn({ ...dataset, rows }, byIndex, { weeks: true });
+    const { role, period } = inspectColumn({ ...dataset, rows }, byIndex, { axis: [dataset.headers[byIndex]] });
     const keys = role === 'period' ? period.keyMap : null;
     names.sort((a, b) => (keys ? compareText(keys.get(a), keys.get(b)) : 0) || compareNatural(a, b));
     const make = indices => {
@@ -473,7 +473,7 @@ function pivot(dataset, spec, locale, chartType = 'heatmap', path = 'analysis') 
             : pivotSizeError(`${path}.filter`, locale));
     }
     const sorted = (names, index) => {
-        const { role, period } = inspectColumn({ ...dataset, rows: matched }, index, { weeks: true });
+        const { role, period } = inspectColumn({ ...dataset, rows: matched }, index, { axis: [dataset.headers[index]] });
         const keys = role === 'period' ? period.keyMap : null;
         return [...names].sort((a, b) => (keys ? compareText(keys.get(a), keys.get(b)) : 0) || compareText(a, b));
     };
@@ -933,7 +933,7 @@ function shortPivotHelp(dataset, spec, locale) {
     const series = ko ? '<계열 열>' : '<series column>';
     const numeric = index >= 0 && columnFacts(dataset.rows, index).strictNumeric;
     const example = { type: 'pivot', columns: numeric ? [x, series, name] : [x, name ?? series], function: numeric ? 'mean' : 'count' };
-    const roles = dataset.headers.map((column, i) => ({ column, role: inspectColumn(dataset, i).role }));
+    const roles = inspectColumns(dataset).map(({ name: column, role }) => ({ column, role }));
     const names = role => roles.filter(entry => entry.role === role).slice(0, 5).map(entry => entry.column).join(', ');
     const periods = names('period'), categories = names('category');
     return ko
@@ -1048,13 +1048,13 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', mean
             if (typeof spec.sort_by !== 'string') throw edaError(locale, 'rows sort_by에 열 이름을 주세요.', 'rows sort_by must be a column name.');
             const sortIndex = indexOf(dataset, spec.sort_by, locale), direction = spec.sort ?? 'asc';
             const facts = columnFacts(selected.map(item => item.row), sortIndex);
-            const numeric = facts.strictNumeric;
+            const numeric = facts.strictNumeric, { period } = inspectColumn({ ...dataset, rows: selected.map(item => item.row) }, sortIndex, { axis: [dataset.headers[sortIndex]] });
             if (facts.units.length > 1) sortNote = locale === 'ko' ? '단위가 섞여 문자열로 정렬했습니다' : 'Mixed units were sorted as strings';
             const parsed = new Map(selected.map((item, i) => [item, facts.parsed[i]]));
             selected.sort((a, b) => {
                 const x = a.row[sortIndex], y = b.row[sortIndex];
                 if (missing(x) || missing(y)) return missing(x) === missing(y) ? a.rowNumber - b.rowNumber : missing(x) ? 1 : -1;
-                const comparison = numeric ? parsed.get(a) - parsed.get(b) : compareText(x.trim(), y.trim());
+                const comparison = period?.keyMap.size && !period.mixedYear ? compareText(period.keyMap.get(x.trim()), period.keyMap.get(y.trim())) : numeric ? parsed.get(a) - parsed.get(b) : compareText(x.trim(), y.trim());
                 return (direction === 'desc' ? -comparison : comparison) || a.rowNumber - b.rowNumber;
             });
         }
@@ -1557,10 +1557,12 @@ export function splitItemLists(dataset, filter) {
         en: `split a filter value that names several items into one eq condition each: ${lists.join('; ')}` } } : null;
 }
 
+const seriesColumns = series => (Array.isArray(series) ? series : []).flatMap(entry => [entry?.column, entry?.sizeColumn].filter(name => typeof name === 'string'));
+
 /** The category column when source.labels is missing: the only column that holds no numbers, when it names each of the drawn rows once. */
-export function missingLabels(dataset, { source, type }) {
+export function missingLabels(dataset, { source, type, series }) {
     if (![...ITEM_SERIES_TYPES, 'combo', 'pie', 'donut'].includes(type) || ['analysis', 'labels', 'x'].some(key => Object.hasOwn(source, key))) return null;
-    const [index, ...others] = dataset.headers.flatMap((_, i) => ['category', 'period'].includes(inspectColumn(dataset, i, { weeks: true }).role) ? [i] : []);
+    const [index, ...others] = inspectColumns(dataset, { amounts: seriesColumns(series) }).flatMap(({ role }, i) => ['category', 'period'].includes(role) ? [i] : []);
     if (index === undefined || others.length) return null;
     let names;
     try { names = selectRows(dataset, source.filter).map(({ row }) => row[index].trim()); } catch { return null; }
@@ -1575,7 +1577,7 @@ export function missingLabels(dataset, { source, type }) {
 export function missingSeries(dataset, args) {
     const { source, series, type, title, y_title: yTitle } = args;
     if (series !== undefined || !ITEM_SERIES_TYPES.includes(type) || Object.hasOwn(source, 'analysis') || !dataset.headers.includes(source.labels)) return null;
-    const numeric = dataset.headers.filter((name, i) => name !== source.labels && inspectColumn(dataset, i, { weeks: true }).role === 'numeric');
+    const numeric = inspectColumns(dataset, { axis: [source.labels] }).flatMap(({ name, role }) => name !== source.labels && role === 'numeric' ? [name] : []);
     const plain = text => String(text ?? '').replace(/\s/g, ''), words = `${title ?? ''}\n${yTitle ?? ''}`;
     // rate is not named by Corporate: a name that begins or ends in a Latin letter or a digit must stand as a word.
     const spelled = name => new RegExp(`${/^[\dA-Za-z]/.test(name) ? '(?:^|[^\\dA-Za-z])' : ''}${[...name].map(char => char.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')).join('\\s*')}${/[\dA-Za-z]$/.test(name) ? '(?![\\dA-Za-z])' : ''}`, 'm');
@@ -1640,7 +1642,7 @@ export function itemSeries(dataset, args, locale, { stored = false } = {}) {
     if (label < 0 || value < 0 || names.includes('') || new Set(names).size !== names.length) return null;
     // A pivot runs forward in time by itself, so only that order can be left out.
     if (source.sort !== undefined && !(plainObject(source.sort) && source.sort.column === source.labels && [undefined, 'asc'].includes(source.sort.order)
-        && inspectColumn(dataset, label, { weeks: true }).role === 'period')) return null;
+        && inspectColumn(dataset, label, { axis: [source.labels] }).role === 'period')) return null;
     const select = filter => { try { return selectRows(dataset, filter, locale, 'source.filter').map(({ row }) => row); } catch { return []; } };
     const holds = (rows, i) => names.every(name => rows.some(row => row[i].trim() === name));
     const columns = dataset.headers.map((_, i) => i).filter(i => i !== label && i !== value && (listed === undefined || dataset.headers[i] === listed));
@@ -1728,11 +1730,10 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         resolved.argumentChanges.unshift(repeated.change);
         return resolved;
     }
-    const roles = new Map();
-    const role = i => {
-        if (!roles.has(i)) roles.set(i, inspectColumn(dataset, i, { weeks: true }).role);
-        return roles.get(i);
-    };
+    // Where a column stands in the call says whether its values are the axis or amounts.
+    const onAxis = needsLabels ? [source.labels ?? source.x] : [], places = { axis: onAxis, amounts: [...seriesColumns(args.series), ...(points ? [source.x] : [])].filter(name => !onAxis.includes(name)) };
+    let roles;
+    const role = i => (roles ??= inspectColumns(dataset, places))[i].role;
     if (Object.hasOwn(args, 'labels') || !Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || typeof s !== 'object' || Array.isArray(s) || ['values', 'x', 'size'].some(k => Object.hasOwn(s, k)))) {
         throw rawSourceShapeError(dataset, args, locale, role, { points, needsLabels });
     }
@@ -1795,7 +1796,7 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     let sortOrder, valueSorted = false;
     if (source.sort) {
         const i = sourceColumn(source.sort.column, 'source.sort.column');
-        const { role: sortRole, period } = inspectColumn(selectedDataset, i, { weeks: true });
+        const { role: sortRole, period, twoReadings } = inspectColumn(selectedDataset, i, places), keyMap = (period ?? twoReadings)?.keyMap;
         const columnKind = sortRole === 'empty' ? role(i) : sortRole;
         if (!['period', 'numeric', 'empty'].includes(columnKind)) {
             // Names given in the sorted order would land on the wrong points, unless they can be matched with source.labels.
@@ -1815,10 +1816,10 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
             if (valueSorted) sourceColumn(source.sort.column, 'source.sort.column', true);
             sortOrder = source.sort.order ?? (columnKind === 'period' ? 'asc' : 'desc');
             const direction = sortOrder === 'asc' ? 1 : -1;
-            const value = row => missing(row[i]) ? null : period ? period.keyMap.get(row[i].trim()) : number(row[i]);
+            const value = row => missing(row[i]) ? null : keyMap ? keyMap.get(row[i].trim()) : number(row[i]);
             selected.sort((a, b) => {
                 const av = value(a.row), bv = value(b.row);
-                return av === null ? (bv === null ? 0 : 1) : bv === null ? -1 : direction * (period ? compareText(av, bv) : av - bv);
+                return av === null ? (bv === null ? 0 : 1) : bv === null ? -1 : direction * (keyMap ? compareText(av, bv) : av - bv);
             });
         }
     }
@@ -2171,9 +2172,8 @@ function resolveAnalysisSource(dataset, args, locale) {
 
 function summaryLabelCandidates(fullDataset, describedCol) {
     const periods = [], categories = [], identifiers = [];
-    for (let i = 0; i < fullDataset.headers.length; i++) {
-        if (fullDataset.headers[i] === describedCol) continue;
-        const info = inspectColumn(fullDataset, i, { weeks: true });
+    for (const [i, info] of inspectColumns(fullDataset, { amounts: [describedCol] }).entries()) {
+        if (info.name === describedCol) continue;
         if (info.role === 'period') periods.push(i);
         else if (info.role === 'category') (info.isIdentifier ? identifiers : categories).push(i);
     }

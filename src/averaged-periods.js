@@ -14,7 +14,7 @@ const daily = (dataset, i) => Number(periodKey(dataset.rows.find(row => row[i].t
 function sharedPeriods(dataset, rows, group, value) {
     const own = { ...dataset, rows };
     for (const i of [...dataset.headers.keys()].filter(i => i !== group && i !== value).sort((a, b) => daily(own, a) - daily(own, b))) {
-        const { role, period } = inspectColumn(own, i);
+        const { role, period } = inspectColumn(own, i, { amounts: [dataset.headers[value]] });
         if (role !== 'period' || !period?.hasYear) continue;
         // A row without a period counts in the average too, so the periods would not tell all of it.
         if (rows.some(row => !period.keyMap.has(row[i].trim()))) continue;
@@ -35,7 +35,7 @@ function sharedPeriods(dataset, rows, group, value) {
 export function averagedPeriodLines(dataset, result, filter, locale, target) {
     if (result?.type !== 'aggregate' || !['mean', 'median'].includes(result.function) || result.columns.length !== 2) return [];
     const [group, value] = result.columns.map(column => dataset.headers.indexOf(column));
-    if (group < 0 || value < 0 || inspectColumn(dataset, group).role === 'period') return [];
+    if (group < 0 || value < 0 || inspectColumn(dataset, group, { axis: [result.columns[0]] }).role === 'period') return [];
     const rows = selectRows(dataset, filter, locale).map(({ row }) => row).filter(row => row[group].trim() && row[value].trim());
     const periods = rows.length ? sharedPeriods(dataset, rows, group, value) : null;
     if (!periods) return [];

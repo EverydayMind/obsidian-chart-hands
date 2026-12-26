@@ -99,14 +99,14 @@ export function titlePeriodGap(dataset, callerArgs, resolvedArgs, locale) {
 ) return null;
     // A cut list leaves periods out on purpose. Two periods set against each other are still the only two to draw.
     const cut = source.limit !== undefined && resolvedArgs.beforeLimit > resolvedArgs.labels.length;
-    const { role, period } = inspectColumn(dataset, index, { weeks: true });
+    const { role, period } = inspectColumn(dataset, index, { axis: [column] });
     if (role !== 'period' || !period?.hasYear) return null;
     const spans = values => values.map(raw => ({ raw, key: period.keyMap.get(raw), bounds: periodBounds(period.keyMap.get(raw) ?? '') })).filter(({ bounds }) => bounds).sort((a, b) => a.bounds.start - b.bounds.start);
     const others = (source.filter ?? []).filter(condition => condition.column !== column), distinct = values => spans([...new Set(values.map(value => String(value).trim()))]);
     // What the other conditions leave: a month that they left out is not the period condition's doing.
     const all = distinct(selectRows(dataset, others.length ? others : undefined, locale, 'source.filter').map(({ row }) => row[index])), drawn = distinct(resolvedArgs.labels);
     if (!all.length || !drawn.length) return null;
-    // Conditions compare text: Jan 2026 or 2026-9 has no order in it, so a filter is offered only after it picked these periods.
+    // Some notations have no order (a month without its year, a week next to a month), so a filter is offered only after it picked these periods.
     // A row without a period, such as a total, is drawn as well: a filter that leaves it out is better.
     const picks = (filter, wanted, strict) => {
         const names = new Set(wanted.map(({ raw }) => raw));

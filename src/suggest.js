@@ -1,6 +1,7 @@
 import { FILTER_LIMIT, analyze, compareNatural, compareText, parseCell, profile, selectRows } from './eda.js';
 import { periodKey } from './period.js';
-import { inspectColumn, periodHeader } from './column-roles.js';
+import { inspectColumns, periodHeader } from './column-roles.js';
+import { readingTakenTexts } from './two-readings.js';
 import { countsTwice, partsOfWhole, wholeText } from './parts-of-whole.js';
 import { isTargetReference } from './chart-facts.js';
 
@@ -1106,7 +1107,12 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         ...(dataset.lines ? { lines: selected.map(item => item.line) } : {}),
         ...(dataset.table ? { table: dataset.table } : {})
     };
-    const initialCols = baseFilteredDataset.headers.map((_, i) => inspectColumn(baseFilteredDataset, i, { weeks: true }));
+    // A label, a period and a value that rows are picked by are an axis; values and a reference are amounts.
+    const places = filter => ({
+        axis: [args.label, args.period?.column, ...(filter ?? []).flatMap(({ column, op }) => ['eq', 'ne', 'prefix', 'contains'].includes(op) ? [column] : [])],
+        amounts: [...(Array.isArray(args.values) ? args.values : []), args.reference]
+    });
+    const initialCols = inspectColumns(baseFilteredDataset, places(args.filter));
 
     // Validate explicit args (before request parsing for basic shape, then again once goal is known).
     validateExplicitArgs(baseFilteredDataset, args, initialCols, args.goal, locale, options);
@@ -1155,7 +1161,8 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         }
     }
 
-    const cols = filteredDataset.headers.map((_, i) => inspectColumn(filteredDataset, i, { weeks: true }));
+    const cols = inspectColumns(filteredDataset, places(effectiveFilter)), given = Object.values(places(effectiveFilter)).flat();
+    const readings = readingTakenTexts(cols.filter(({ name, twoReadings }) => twoReadings && !given.includes(name)), locale, { person: options.byShape });
     const colByName = new Map(cols.map(c => [c.name, c]));
 
     const prof = profile(filteredDataset, 0, filteredDataset.headers.length);
@@ -2277,6 +2284,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         ...(topNeeds.length ? { needs: topNeeds } : {}),
         ...(referenceCandidates.length ? { referenceCandidates } : {}),
         ...(baseCautions.length && !limited.length ? { cautions: baseCautions } : {}),
-        ...(notes.length ? { notes } : {})
+        ...(notes.length ? { notes } : {}),
+        ...(readings.length ? { readings } : {})
     };
 }

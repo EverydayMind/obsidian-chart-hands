@@ -73,8 +73,8 @@ export function joinDatasets(left, right, spec, locale, names) {
     if (problems.length) throw new Error(problems.join('\n'));
 
     const rightRows = selectRows(right, spec.filter, locale, 'join.filter').map(({ row }) => row);
-    const leftRole = inspectColumn(left, leftIndex, { weeks: true });
-    const rightRole = inspectColumn({ ...right, rows: rightRows }, rightIndex, { weeks: true });
+    const leftRole = inspectColumn(left, leftIndex, { axis: [left.headers[leftIndex]] });
+    const rightRole = inspectColumn({ ...right, rows: rightRows }, rightIndex, { axis: [right.headers[rightIndex]] });
     const periods = leftRole.role === 'period' && rightRole.role === 'period';
     const keyFor = (row, index, role) => {
         const value = row[index].trim();

@@ -1,4 +1,4 @@
-import { inspectColumn } from './column-roles.js';
+import { inspectColumns } from './column-roles.js';
 import { FILTER_LIMIT, selectRows } from './eda.js';
 
 // aggregate puts together the rows that share a value in its first column, and that value becomes the category. Given
@@ -23,7 +23,7 @@ function twoColumns(dataset, source) {
     try { rows = conditions.length > FILTER_LIMIT ? [] : selectRows(dataset, conditions).map(({ row }) => row); } catch { return null; }
     // A limit that leaves rows out asks for a ranking of the items of the first column.
     if (!rows.length || limit < rows.length) return null;
-    const drawn = { ...dataset, rows }, roles = dataset.headers.map((_, i) => inspectColumn(drawn, i, { weeks: true })), role = name => roles[dataset.headers.indexOf(name)];
+    const roles = inspectColumns({ ...dataset, rows }, { amounts: [columns[1]] }), role = name => roles[dataset.headers.indexOf(name)];
     const cells = name => rows.map(row => row[dataset.headers.indexOf(name)].trim());
     const [group, value] = columns;
     if (role(value).role !== 'numeric') return null;

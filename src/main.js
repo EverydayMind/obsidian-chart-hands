@@ -12,6 +12,7 @@ import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartDisplay, chartFacts, courseLines, factLines, inFull, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
 import { aggregateAlongLabels, amountGroups, amountGroupsLine, amountGroupsText } from './amount-groups.js';
 import { averagedPeriodLines } from './averaged-periods.js';
+import { inspectColumn } from './column-roles.js';
 import { pivotCourseLines, rowsCourseLines } from './course-lines.js';
 import { tidy } from './exact.js';
 import { spreadLine } from './group-spread.js';
@@ -27,6 +28,7 @@ import { BLOCK_IMAGE_API, createBlockImageApi, invalidStaticChartMessage } from 
 import { emptyChart, emptyChartMessage, toolArgumentHint } from './empty-chart.js';
 import { captionPlacer, captionsPlacer } from './caption-placement.js';
 import { titlePlacer } from './title-placement.js';
+import { twoReadingsText } from './two-readings.js';
 import { droppedLabelAxes } from './label-guard.js';
 import { getLocale, initLocale } from './locale.js';
 import { describeAgentAssets, hostSkillStatusLine, readAgentAsset } from './agent-skills.js';
@@ -1689,6 +1691,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             result.from = from;
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
             let diagnostics = '';
+            const readings = result.columns.filter(({ period, statistics }) => !period && statistics?.min > 1900 && statistics.max < 2101)
+                .map(({ name }) => inspectColumn(dataset, dataset.headers.indexOf(name))).filter(({ twoReadings }) => twoReadings);
             if (result.rowIssueCount) {
                 const details = result.rowIssues.map(({ line, expected, actual }) => locale === 'ko'
                     ? `${line}줄 ${actual}칸(예상 ${expected}칸)`
@@ -1700,7 +1704,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 result.complete = result.to === result.columnCount;
                 if (!result.complete) result.nextFrom = result.to + 1;
                 const text = locale === 'ko' ? `${prefix}: ${result.rowCount}행, ${result.columnCount}열. 열 ${from}~${result.to}을 반환했습니다.` : `${prefix}: ${result.rowCount} rows, ${result.columnCount} columns. Returned columns ${from}–${result.to}.`;
-                const content = [{ type: 'text', text: text + diagnostics }];
+                const open = readings.filter(({ name }) => result.columns.some(column => column.name === name)).slice(0, 3).map(column => `\n${twoReadingsText(column, locale)}`).join('');
+                const content = [{ type: 'text', text: text + diagnostics + open }];
                 if (resultLength(content, result) <= PROFILE_RESULT_CHARS) return { content, structuredContent: result, _meta: { 'dev.agentinterop/resource': { path } } };
                 const first = result.columns[0];
                 if (result.columns.length > 1) result.columns.pop();
@@ -2110,7 +2115,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const dropped = result.inferredFilter?.dropped ?? [];
             const droppedLine = dropped.length ? (locale === 'ko' ? '적용하지 않은 추론 조건: ' : 'Inferred conditions not applied: ') + dropped.map(({ condition, reason }) =>
                 `${JSON.stringify(condition)} (${reason === 'limit' ? (locale === 'ko' ? `조건 상한 ${FILTER_LIMIT}개` : `${FILTER_LIMIT}-condition limit`) : (locale === 'ko' ? '합치면 0행' : 'combined result has 0 rows')})`).join('; ') : null;
-            const text = [summaryLine, ...result.candidates.map(c => `${c.type}: ${c.why}`), ...(droppedLine ? [droppedLine] : [])].join('\n');
+            const { readings = [] } = result;
+            delete result.readings;
+            const text = [summaryLine, ...result.candidates.map(c => `${c.type}: ${c.why}`), ...(droppedLine ? [droppedLine] : []), ...readings].join('\n');
             const content = [{ type: 'text', text }];
             while (resultLength(content, result) > DATA_RESULT_CHARS) {
                 let index = -1;

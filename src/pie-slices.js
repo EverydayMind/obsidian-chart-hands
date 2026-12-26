@@ -1,4 +1,4 @@
-import { inspectColumn } from './column-roles.js';
+import { inspectColumns } from './column-roles.js';
 import { columnFacts } from './eda.js';
 import { countsTwice, partsOfWhole, wholeText } from './parts-of-whole.js';
 import { columnStatedUnit } from './unit-check.js';
@@ -23,7 +23,7 @@ export const slicesChange = (label, names) => ({ entry: 'series → labels',
     ko: `범주가 하나(${label})뿐이라 계열을 조각으로 그렸습니다: ${names.join(', ')}`,
     en: `there is one category (${label}), so the series are drawn as the slices: ${names.join(', ')}` });
 
-const numericColumns = dataset => dataset.headers.filter((_, i) => inspectColumn(dataset, i, { weeks: true }).role === 'numeric');
+const numericColumns = dataset => inspectColumns(dataset).flatMap(({ name, role }) => role === 'numeric' ? [name] : []);
 
 /** The columns that divide one row, to be given in a corrected example, and what is to be said about them. None when there are fewer than two, or more than a chart takes. */
 export function sliceColumns(dataset, locale) {
