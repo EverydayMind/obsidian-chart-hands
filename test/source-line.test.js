@@ -120,8 +120,8 @@ test('condition phrases in source caption cover every operator, year-month prefi
         ],
         [
             [{ column: '연월', op: 'gte', value: '2026-01' }, { column: '연월', op: 'lte', value: '2026-10' }],
-            '자료: 통계.csv · 4행 · 조건 연월 2026-01~2026-10',
-            'Source: 통계.csv · 4 rows · filter 연월 2026-01 to 2026-10'
+            '자료: 통계.csv · 6행 · 조건 연월 2026-01~2026-10',
+            'Source: 통계.csv · 6 rows · filter 연월 2026-01 to 2026-10'
         ],
         [
             [{ column: '국가', op: 'eq', value: '중국' }, { column: '의존도', op: 'gt', value: '70' }],

@@ -1,5 +1,5 @@
 import { Component, getIcon, ItemView, MarkdownRenderer, MarkdownView, Notice, requireApiVersion, TFile } from 'obsidian';
-import { inspectColumn } from './column-roles.js';
+import { inspectColumns } from './column-roles.js';
 import { getLocale } from './locale.js';
 import { findTables, tableDataset } from './markdown-table.js';
 import { SUGGEST_GOALS } from './suggest.js';
@@ -256,9 +256,9 @@ export function createDataView(leaf, host) {
             if (this.section === 'profile') return host.provider.profileForPerson(this.snapshot);
             const { dataset } = this.snapshot;
             if (dataset.overflow) return;
-            this.roles ??= dataset.headers.map((_, index) => {
-                const { name, role, distinctValues, twoReadings } = inspectColumn(dataset, index);
-                return { name, role, amounts: role === 'numeric' || Boolean(twoReadings), ...(role === 'period' ? { distinctValues } : {}) };
+            this.roles ??= inspectColumns(dataset).map(({ name, role, distinctValues, twoReadings }) => {
+                const open = Boolean(twoReadings);
+                return { name, role, open, amounts: role === 'numeric' || open, ...(role === 'period' || open ? { distinctValues } : {}) };
             });
             const { goal, label, values, fn, periodColumn, base, target, targetValue } = this.choices;
             return host.provider.suggestForPerson(this.snapshot, {
@@ -435,7 +435,7 @@ export function createDataView(leaf, host) {
             }
         }
         drawPeriods(root, needs) {
-            const columns = this.roles.filter(column => column.role === 'period');
+            const columns = this.roles.filter(({ role, open }) => role === 'period' || open && needs.periodColumn);
             const { choices } = this;
             const column = columns.find(item => item.name === choices.periodColumn) ?? (columns.length === 1 ? columns[0] : undefined);
             if (needs.periodColumn || columns.length > 1) {

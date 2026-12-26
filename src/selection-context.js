@@ -1,4 +1,5 @@
 import { barTexts, eitherText, indexOf, parseCell, selectRows } from './eda.js';
+import { conditionOrder } from './column-order.js';
 import { inspectColumn } from './column-roles.js';
 import { periodBounds } from './period.js';
 import { formatConditions } from './source-line.js';
@@ -95,10 +96,11 @@ const NONE = {
 /** What a column holds in place of a value that no row has: the values with that text in them, or else its range or its values. */
 function insteadLine(dataset, index, counts, { op, value }, locale) {
     const ko = locale === 'ko', values = [...counts.keys()], asked = bare(value), { role } = inspectColumn(dataset, index);
-    const none = NONE[ko ? 'ko' : 'en'][op](dataset.headers[index], operand(value));
+    const says = NONE[ko ? 'ko' : 'en'][op], range = () => formatConditions([{ column: dataset.headers[index], op, value: operand(value) }], locale);
+    const none = says ? says(dataset.headers[index], operand(value)) : ko ? `${range()}에 맞는 값이 없습니다.` : `No value meets ${range()}.`;
     const list = (items, text) => items.slice(0, LISTED).map(text).join(', ') + (items.length > LISTED ? ko ? ` 외 ${items.length - LISTED}가지` : ` and ${items.length - LISTED} more` : '');
     // '99' is not similar to 99100: numbers are answered with their range.
-    const near = role === 'numeric' || asked.length > NAME ? [] : values.filter(held => { if (held.length > NAME) return false; const text = bare(held); return standsIn(asked, text) || (text.length > 1 && standsIn(text, asked)); });
+    const near = !says || role === 'numeric' || asked.length > NAME ? [] : values.filter(held => { if (held.length > NAME) return false; const text = bare(held); return standsIn(asked, text) || (text.length > 1 && standsIn(text, asked)); });
     if (near.length) {
         const found = list(near, held => ko ? `${short(held)}(${counts.get(held)}행)` : `${short(held)} (${counts.get(held)} row${counts.get(held) > 1 ? 's' : ''})`);
         return ko ? `${none} 비슷한 값: ${found}.` : `${none} Similar values: ${found}.`;
@@ -123,7 +125,7 @@ export function emptySelectionLines(dataset, result, filter = [], locale) {
     const counts = alone.map(({ condition, rows }) => `${named(condition)} → ${rows}`).join(', ');
     return [
         ...(alone.length > 1 ? [locale === 'ko' ? `조건마다 따로 맞는 행 수: ${counts}.` : `Rows that match each condition by itself: ${counts}.`] : []),
-        ...alone.filter(({ condition, rows }) => !rows && condition.op in NONE.en && condition.value.trim()).slice(0, 3)
+        ...alone.filter(({ condition, rows }) => !rows && condition.op !== 'ne' && condition.value.trim()).slice(0, 3)
             .flatMap(({ condition }) => {
                 const index = indexOf(dataset, condition.column, locale), missing = barTexts(dataset, index, condition)?.missing ?? [condition.value];
                 return missing.slice(0, 3).map(value => insteadLine(dataset, index, heldBy(index), { ...condition, value }, locale));
@@ -132,6 +134,40 @@ export function emptySelectionLines(dataset, result, filter = [], locale) {
 }
 
 const OTHERS = 5;
+
+/**
+ * What a range over numbers or periods did that its text does not say. Rows whose cell is neither, as 미정, are left out:
+ * they are named, except for a total row. And where a column can hold months or amounts (2007.10) and the call does not
+ * say which, the rows that the other reading would pick are given.
+ */
+export function rangeLines(dataset, filter, locale, filterName) {
+    const conditions = Array.isArray(filter) ? filter : [], ko = locale === 'ko', columns = new Map();
+    for (const condition of conditions) if (['gt', 'gte', 'lt', 'lte'].includes(condition.op)) {
+        const index = indexOf(dataset, condition.column, locale);
+        columns.set(index, [...(columns.get(index) ?? []), condition]);
+    }
+    return [...columns].flatMap(([index, ranges]) => {
+        const name = dataset.headers[index], range = formatConditions(ranges.map(condition => ({ ...condition, value: operand(condition.value) })), locale), lines = [];
+        const others = conditions.filter(condition => !ranges.includes(condition));
+        const orders = ranges.map(({ op, value }) => conditionOrder(dataset, index, op, value).leftOut?.() ?? { cells: [] }), out = [...new Set(orders.flatMap(({ cells }) => cells))];
+        if (out.length) {
+            const held = new Map(), period = orders.some(order => order.period);
+            for (const { row } of selectRows(dataset, others, locale, filterName)) held.set(row[index].trim(), (held.get(row[index].trim()) ?? 0) + 1);
+            const lost = out.filter(cell => held.has(cell)), more = lost.length - OTHERS;
+            const named = lost.slice(0, OTHERS).map(cell => ko ? `'${short(cell)}'(${held.get(cell)}행)` : `'${short(cell)}' (${held.get(cell)} row${held.get(cell) > 1 ? 's' : ''})`).join(', ') + (more > 0 ? ko ? ` 외 ${more}가지` : ` and ${more} more` : '');
+            if (lost.length) lines.push(ko ? `${range} 조건은 ${period ? '기간으로' : '수로'} 읽을 수 없는 값의 행을 뺐습니다: ${named}.`
+                : `The condition ${range} left out the rows whose value is no ${period ? 'period' : 'number'}: ${named}.`);
+        }
+        const amounts = dataset.places?.amounts ?? [];
+        if (!amounts.includes(name) && inspectColumn(dataset, index).twoReadings) {
+            const [months, numbers] = [dataset, { ...dataset, places: { amounts: [...amounts, name] } }].map(read => new Set(selectRows(read, filter, locale, filterName).map(({ row }) => row)));
+            const differ = [...new Set([...months].filter(row => !numbers.has(row)).concat([...numbers].filter(row => !months.has(row))).map(row => row[index].trim()))];
+            if (differ.length) lines.push(ko ? `${name} 열의 값은 수로도 연월로도 읽힙니다. ${range} 조건은 연월로 견주어 ${months.size}행을 골랐습니다. 수로 견주면 ${numbers.size}행입니다(갈리는 값: ${differ.slice(0, OTHERS).join(', ')}).`
+                : `The values of ${name} can be numbers or months. ${range} was compared as months and picked ${months.size} rows; compared as numbers it would be ${numbers.size} (they differ in ${differ.slice(0, OTHERS).join(', ')}).`);
+        }
+        return lines;
+    });
+}
 
 /** That contains "A|B" picked the rows with one of the texts, and how many hold each of them. */
 export function eitherLines(dataset, filter, locale, filterName) {

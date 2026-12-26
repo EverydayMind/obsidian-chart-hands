@@ -1,4 +1,6 @@
 import { periodBounds, periodKey, periodRangeEnd, PERIOD_RANGE_SEPARATOR } from './period.js';
+import { conditionOrder, periodTimes } from './column-order.js';
+import { sortedAsMonths } from './two-readings.js';
 import { checkDuplicateLabels, checkSeriesInputs } from './chart-builder.js';
 import { inspectColumn, inspectColumns, isIdentifierHeader } from './column-roles.js';
 import { defaultReduction, displayGroup, highlightIndices } from './chart-facts.js';
@@ -823,7 +825,7 @@ export function selectRows(dataset, filter, locale = 'en', filterName = 'analysi
             if (!ops.includes(condition.op)) fail(`${where}의 op ${condition.op}은 사용할 수 없습니다. 가능한 값: ${ops.join(', ')}.`, `${where} has unknown op: ${condition.op}; allowed: ${ops.join(', ')}.`);
             if (typeof condition.value !== 'string') fail(`${where}의 value는 문자열이어야 합니다.`, `${where} value must be a string.`);
             const index = indexOf(dataset, condition.column, locale);
-            return { ...condition, index, either: eitherText(dataset, index, condition) };
+            return { ...condition, index, either: eitherText(dataset, index, condition), meets: conditionOrder(dataset, index, condition.op, condition.value).test };
         });
         conditions.forEach(({ index, op, value }, i) => {
             const target = parseCell(value);
@@ -835,11 +837,13 @@ export function selectRows(dataset, filter, locale = 'en', filterName = 'analysi
                 throw new Error(locale === 'ko' ? `filter 조건 ${i + 1}: 셀 단위(${display})와 비교값 단위(${target.unit})가 다릅니다. 같은 단위로 쓰거나 단위를 빼세요.` : `filter condition ${i + 1}: cell unit (${display}) differs from comparison unit (${target.unit}). Use the same unit or omit the unit.`);
             }
         });
-        const matches = ({ index, op, value, either }, row) => {
+        const matches = ({ index, op, value, either, meets }, row) => {
             const cell = row[index];
             if (op === 'prefix') return cell.startsWith(value);
             if (op === 'contains') return either ? either.some(part => cell.includes(part)) : cell.includes(value);
             if (missing(cell)) return op === 'ne';
+            const met = meets?.(cell);
+            if (met !== undefined) return met;
             const a = number(cell), b = number(value);
             const left = a !== null && b !== null ? a : cell.trim();
             const right = a !== null && b !== null ? b : value.trim();
@@ -874,6 +878,11 @@ const ANALYSIS_RULES = {
 };
 export const CHART_ANALYSIS_TYPES = ['aggregate', 'compare', 'summary', 'pivot'];
 export const ANALYSIS_TYPES = Object.keys(ANALYSIS_RULES);
+/** The dataset with the columns that an analysis uses as amounts, for its conditions. */
+export function placedForAnalysis(dataset, { type, columns, period } = {}) {
+    const names = Array.isArray(columns) ? columns : [], from = { rows: names.length, states: names.length, aggregate: 1, check: 1, pivot: 2, compare: period === undefined ? 2 : 0 }[type] ?? 0;
+    return { ...dataset, places: { amounts: names.slice(from) } };
+}
 const analysisKeys = type => ['type', 'columns', 'filter', ...ANALYSIS_RULES[type].keys];
 const columnRange = (type, spec) => type === 'compare' && Object.hasOwn(spec, 'period') ? { min: 1, max: 20 } : ANALYSIS_RULES[type];
 const validColumns = (columns, { min, max }) => Array.isArray(columns) && columns.length >= min && columns.length <= max && columns.every(c => typeof c === 'string');
@@ -1024,7 +1033,7 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', mean
             `by 열 ${spec.by}이(가) ${path}.columns에도 있습니다. columns에서 빼세요.`,
             `The by column ${spec.by} is also in ${path}.columns. Remove it from columns.`);
     }
-    const selected = selectRows(dataset, spec.filter, locale, `${path}.filter`);
+    const selected = selectRows(placedForAnalysis(dataset, spec), spec.filter, locale, `${path}.filter`);
     const matched = Object.fromEntries((spec.filter ?? []).map(({ column }) => {
         const i = indexOf(dataset, column, locale);
         return [column, selected.length ? { first: selected[0].row[i], last: selected.at(-1).row[i], rows: selected.length } : { rows: 0 }];
@@ -1048,15 +1057,21 @@ function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', mean
             if (typeof spec.sort_by !== 'string') throw edaError(locale, 'rows sort_by에 열 이름을 주세요.', 'rows sort_by must be a column name.');
             const sortIndex = indexOf(dataset, spec.sort_by, locale), direction = spec.sort ?? 'asc';
             const facts = columnFacts(selected.map(item => item.row), sortIndex);
-            const numeric = facts.strictNumeric, { period } = inspectColumn({ ...dataset, rows: selected.map(item => item.row) }, sortIndex, { axis: [dataset.headers[sortIndex]] });
+            const numeric = facts.strictNumeric, timeOf = periodTimes({ ...dataset, rows: selected.map(item => item.row) }, sortIndex);
             if (facts.units.length > 1) sortNote = locale === 'ko' ? '단위가 섞여 문자열로 정렬했습니다' : 'Mixed units were sorted as strings';
             const parsed = new Map(selected.map((item, i) => [item, facts.parsed[i]]));
             selected.sort((a, b) => {
                 const x = a.row[sortIndex], y = b.row[sortIndex];
                 if (missing(x) || missing(y)) return missing(x) === missing(y) ? a.rowNumber - b.rowNumber : missing(x) ? 1 : -1;
-                const comparison = period?.keyMap.size && !period.mixedYear ? compareText(period.keyMap.get(x.trim()), period.keyMap.get(y.trim())) : numeric ? parsed.get(a) - parsed.get(b) : compareText(x.trim(), y.trim());
+                const [at, bt] = [x, y].map(cell => timeOf?.(cell));
+                // A total row comes after the periods, also when the latest one is asked for first.
+                if (!at !== !bt) return at ? -1 : 1;
+                const comparison = at ? at.start - bt.start || at.end - bt.end : numeric ? parsed.get(a) - parsed.get(b) : compareText(x.trim(), y.trim());
                 return (direction === 'desc' ? -comparison : comparison) || a.rowNumber - b.rowNumber;
             });
+            if (timeOf && inspectColumn({ ...dataset, rows: selected.map(item => item.row) }, sortIndex).twoReadings) {
+                sortNote ??= sortedAsMonths(dataset.headers[sortIndex], selected.map(({ row }) => row[sortIndex]), direction === 'desc' ? -1 : 1)?.[locale === 'ko' ? 'ko' : 'en'];
+            }
         }
         const page = selected.slice(offset, offset + limit);
         const truncated = offset + page.length < selected.length;
@@ -1713,6 +1728,14 @@ function splitLabelsHint(dataset, args, rows, labelsIndex, role, locale) {
         : ` Each ${labels} has a separate row for every ${column} (${items.length} in all). For one series per item, list every item to draw in filter: ${pivot}. For a single item, put ${JSON.stringify(eq)} in source.filter.`;
 }
 
+/** Where a column stands in a chart call says whether its values are the axis or amounts. */
+function chartPlaces({ type, source, series }) {
+    const points = ['scatter', 'bubble'].includes(type), axis = points ? [] : [source.labels ?? source.x];
+    return { axis, amounts: [...seriesColumns(series), ...(points ? [source.x] : [])].filter(name => !axis.includes(name)) };
+}
+/** The dataset with the columns that a chart uses as amounts, for its conditions. */
+export const placedForChart = (dataset, args) => args.source.analysis ? placedForAnalysis(dataset, args.source.analysis) : { ...dataset, places: chartPlaces(args) };
+
 // Resolve trusted CSV cells into the builder's ordinary data shape.
 export function resolveChartSource(dataset, args, locale = 'ko') {
     const fail = (ko, en) => { throw new Error(locale === 'ko' ? ko : en); };
@@ -1730,8 +1753,7 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         resolved.argumentChanges.unshift(repeated.change);
         return resolved;
     }
-    // Where a column stands in the call says whether its values are the axis or amounts.
-    const onAxis = needsLabels ? [source.labels ?? source.x] : [], places = { axis: onAxis, amounts: [...seriesColumns(args.series), ...(points ? [source.x] : [])].filter(name => !onAxis.includes(name)) };
+    const places = chartPlaces({ ...args, source });
     let roles;
     const role = i => (roles ??= inspectColumns(dataset, places))[i].role;
     if (Object.hasOwn(args, 'labels') || !Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || typeof s !== 'object' || Array.isArray(s) || ['values', 'x', 'size'].some(k => Object.hasOwn(s, k)))) {
@@ -1741,7 +1763,7 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     const labelColumn = alias ? source.x : source.labels;
     if (source.x !== undefined && !points && !alias) fail('source.x는 scatter와 bubble에만 씁니다. 범주 열은 source.labels를 쓰세요.', 'source.x is only for scatter and bubble; use source.labels for categories.');
     if (args.type !== 'bubble' && args.series.some(s => s.sizeColumn !== undefined)) fail('sizeColumn은 bubble에만 씁니다.', 'sizeColumn is only for bubble.');
-    let selected = selectRows(dataset, source.filter, locale, 'source.filter');
+    let selected = selectRows({ ...dataset, places }, source.filter, locale, 'source.filter');
     const selectedRows = selected.map(item => item.row), units = Object.create(null);
     const selectedDataset = { ...dataset, rows: selectedRows };
     const example = where => {
@@ -1796,8 +1818,10 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     let sortOrder, valueSorted = false;
     if (source.sort) {
         const i = sourceColumn(source.sort.column, 'source.sort.column');
-        const { role: sortRole, period, twoReadings } = inspectColumn(selectedDataset, i, places), keyMap = (period ?? twoReadings)?.keyMap;
-        const columnKind = sortRole === 'empty' ? role(i) : sortRole;
+        const { role: sortRole, period, twoReadings } = inspectColumn(selectedDataset, i, places);
+        // Where the call leaves it open, 2007.10 beside 2007.3 is October: amounts would hold other digits as well.
+        const keyMap = (period ?? (places.amounts.includes(source.sort.column) ? null : twoReadings))?.keyMap;
+        const columnKind = sortRole === 'empty' ? role(i) : keyMap ? 'period' : sortRole;
         if (!['period', 'numeric', 'empty'].includes(columnKind)) {
             // Names given in the sorted order would land on the wrong points, unless they can be matched with source.labels.
             const rowNames = labelsIndex === undefined ? undefined : selected.map(({ row }) => row[labelsIndex].trim()).sort();
@@ -1821,6 +1845,8 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
                 const av = value(a.row), bv = value(b.row);
                 return av === null ? (bv === null ? 0 : 1) : bv === null ? -1 : direction * (keyMap ? compareText(av, bv) : av - bv);
             });
+            const asMonths = twoReadings && keyMap && !places.axis.includes(source.sort.column) ? sortedAsMonths(source.sort.column, selected.map(({ row }) => row[i]), direction) : null;
+            if (asMonths) changes.push({ entry: 'source.sort', ...asMonths });
         }
     }
     if (source.limit !== undefined) {

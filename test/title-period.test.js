@@ -167,9 +167,9 @@ test('a title that sets two periods against each other: those two are drawn, or 
 
 test('the filter for two periods selects them whatever the spelling, and whole period words are compared', async () => {
     const on = (path, labels, title) => ({ type: 'bar', title, source: { path, labels }, series: [{ column: '값' }] });
-    // Jan 2026 has no order as text, so the two months are named.
+    // Conditions compare periods and not their text, in which Feb 2026 stands before Jan 2026.
     const fix = narrowed(await provider()(on('months.csv', '월', 'Jan 2026 vs Feb 2026')));
-    assert.deepEqual(fix, ['Jan 2026', 'Feb 2026'].map(value => ({ column: '월', op: 'eq', value })));
+    assert.deepEqual(fix, [['gte', 'Jan 2026'], ['lte', 'Feb 2026']].map(([op, value]) => ({ column: '월', op, value })));
     built(await provider()({ ...on('months.csv', '월', 'Jan 2026 vs Feb 2026'), source: { path: 'months.csv', labels: '월', filter: fix } }));
     for (const title of ['Q3 2025 vs Q4 2025', '2025년 3분기 대비 2025년 4분기']) assert.match(built(await provider()(on('quarters.csv', '분기', title))), /title의 기간 2025-Q3~2025-Q4만 그렸습니다/, title);
     const weeks = title => ({ type: 'bar', title, source: { path: 'weeks.csv', labels: '주차' }, series: [{ column: '정상' }] });

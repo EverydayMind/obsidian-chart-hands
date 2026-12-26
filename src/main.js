@@ -1,7 +1,7 @@
 import * as obsidian from 'obsidian';
-import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotItems, missingLabels, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
+import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotItems, missingLabels, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, placedForAnalysis, placedForChart, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
 import { WRITTEN_ROW_LIMIT, checkCall, checkCallLine, checkLines } from './written-check.js';
-import { containsLines, eitherLines, emptySelectionLines, rowBeforeLine } from './selection-context.js';
+import { containsLines, eitherLines, emptySelectionLines, rangeLines, rowBeforeLine } from './selection-context.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { createChartIds } from './chart-ids.js';
@@ -1732,10 +1732,10 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (info) result.join = info;
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
             const selected = locale === 'ko' ? `${prefix}: ${result.type} 분석, 전체 ${result.totalRows}행 중 ${result.filteredRows ?? result.totalRows}행을 선택했습니다.` : `${prefix}: ${result.type} analysis selected ${result.filteredRows ?? result.totalRows} of ${result.totalRows} rows.`;
-            const equals = (args.analysis.filter ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column);
+            const equals = (args.analysis.filter ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column), read = placedForAnalysis(dataset, args.analysis);
             const anyOf = new Set(equals).size < equals.length ? [locale === 'ko' ? `같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: ${formatConditions(args.analysis.filter, locale)}.`
                 : `Several eq on one column select rows with any of those values: ${formatConditions(args.analysis.filter, locale)}.`] : [];
-            const text = [selected, ...(lists ? [`${lists.change[locale === 'ko' ? 'ko' : 'en']}.`] : []), ...anyOf, ...containsLines(dataset, result, args.analysis.filter, locale), ...emptySelectionLines(dataset, result, args.analysis.filter, locale), rowBeforeLine(dataset, result, args.analysis.filter, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
+            const text = [selected, ...(lists ? [`${lists.change[locale === 'ko' ? 'ko' : 'en']}.`] : []), ...anyOf, ...containsLines(read, result, args.analysis.filter, locale), ...rangeLines(read, args.analysis.filter, locale), ...emptySelectionLines(read, result, args.analysis.filter, locale), rowBeforeLine(read, result, args.analysis.filter, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
             const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
                 ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'
                 : 'Computed as summary instead of aggregate, because there is one column and no group column. For values per group, give columns as [group column, value column].\n'
@@ -2307,7 +2307,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const listed = args.analysisResult?.type === 'compare' && args.analysisResult.sort === 'original';
             recipe = rebuildComment(listed ? { ...callerArgs, source: { ...callerArgs.source, analysis: { ...callerArgs.source.analysis, sort: 'original' } } } : callerArgs, Boolean(args.analysisResult?.basePeriods));
             unitLines = unitCheckLines(dataset, callerArgs, args, locale);
-            selectionLines = [...eitherLines(dataset, requestedSource.filter, locale, 'source.filter'), ...eitherLines(dataset, requestedSource.analysis?.filter, locale, 'source.analysis.filter')];
+            const conditions = [[requestedSource.filter, 'source.filter'], [requestedSource.analysis?.filter, 'source.analysis.filter']];
+            const read = placedForChart(dataset, { ...args, source: requestedSource });
+            selectionLines = [eitherLines, rangeLines].flatMap(lines => conditions.flatMap(([filter, name]) => lines(read, filter, locale, name)));
             const askOnce = (key, message) => questions.push(() => {
                 if (!firstQuestion(JSON.stringify([ctx.caller?.conversationId, path, ...key]))) return;
                 const toolError = new AgentToolError('INVALID_ARGUMENT', message, true);

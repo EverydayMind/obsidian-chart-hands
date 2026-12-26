@@ -199,15 +199,25 @@ test('every authored Korean source literal is exercised by the Korean output fix
     files['rows.csv'] = `날짜,계획,실적\n${Array.from({ length: 201 }, (_, i) => `${new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10)},${i + 10},${i % 15 + 1}`).join('\n')}`;
     await call('build_chart', { type: 'line', source: { path: 'rows.csv', analysis: pair } });
     for (const path of ['amounts.csv', 'plants.csv', 'repeats.csv', 'rows.csv']) await call('eda_analyze', { path, analysis: pair });
+    // A range that no value meets.
+    await call('eda_analyze', { path: 'amounts.csv', analysis: { type: 'summary', columns: ['실적'], filter: [{ column: '계획', op: 'gte', value: '1000' }] } });
+    // Rows that a range over months or numbers cannot place.
+    files['unplaced.csv'] = '월,실적\n7월,3\n8월,별도\n9월,4\n미정,5';
+    for (const [column, value] of [['월', '8월'], ['실적', '3']]) await call('eda_analyze', { path: 'unplaced.csv', analysis: { type: 'rows', columns: ['월'], filter: [{ column, op: 'gte', value }] } });
+    // Rows that months and numbers pick or order differently.
+    files['mixed.csv'] = '구분,금액,개수\n가,2007.3,1\n나,2007.12,2\n다,2007.10,3';
+    await call('eda_analyze', { path: 'mixed.csv', analysis: { type: 'rows', columns: ['구분'], sort_by: '금액', filter: [{ column: '금액', op: 'gte', value: '2007.3' }] } });
+    await call('build_chart', { type: 'bar', source: { path: 'mixed.csv', labels: '구분', sort: { column: '금액', order: 'asc' } }, series: [{ column: '개수' }] });
     // Values that can be amounts or months, told to an agent and to a person.
     files['either.csv'] = '지역,금액\n서울,2007.3\n부산,1985.2\n대구,2011.7\n대전,2003.9';
     files['quarters.csv'] = '구분,금액\n2007.3,120\n2007.6,131\n2007.9,128\n2007.12,140';
     files['once.csv'] = '구분,금액\n2007.3,120';
-    for (const path of ['either.csv', 'quarters.csv', 'once.csv']) {
+    files['sites.csv'] = '시설,착공,용량\n가,2007.3,10\n나,1985.2,20\n다,2011.7,30\n라,1998.11,40';
+    for (const [path, args] of [['either.csv', { goal: 'trend' }], ['quarters.csv', { goal: 'trend' }], ['once.csv', { goal: 'trend' }], ['sites.csv', { goal: 'change', label: '시설', values: ['용량'] }]]) {
         await call('eda_profile', { path });
-        await call('suggest_chart', { path, goal: 'trend' });
+        await call('suggest_chart', { path, ...args });
         const [headers, ...rows] = files[path].split('\n').map(line => line.split(','));
-        collect((await import('../src/suggest.js')).suggestChart({ headers, rows }, { path, goal: 'trend' }, 'ko', { byShape: true }));
+        collect((await import('../src/suggest.js')).suggestChart({ headers, rows }, { path, ...args }, 'ko', { byShape: true }));
     }
     // What is wrong in a call beside its shape, and the only category column when none is named.
     await call('build_chart', { type: 'bar', labels: ['월'], source: { path: 'long.csv', labels: '달' }, series: [{ column: '금액' }, { column: '품목' }] });

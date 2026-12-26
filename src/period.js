@@ -67,6 +67,26 @@ export function periodBounds(key) {
     return { start, end: day ? start : utcDay(+year, month + width, 0) };
 }
 
+const MEETS = { gte: (a, b) => a.start >= b.start, gt: (a, b) => a.start > b.end, lte: (a, b) => a.end <= b.end, lt: (a, b) => a.end < b.start };
+
+/** The first and the last day of a period; its number in the year when the year is missing. */
+export function periodEnds(key) {
+    if (key[1] === '?') return { start: +key.slice(3), end: +key.slice(3) };
+    if (key[0] !== 'W') return periodBounds(key);
+    const start = weekStart(+key.slice(1, 5), +key.slice(6));
+    return { start, end: start + 6 * 864e5 };
+}
+
+/**
+ * Whether a period meets a condition that names one: September is within "up to 2026". No period meets a range that
+ * has no common order with it, as a month without its year next to a date.
+ */
+export function periodMeets(op, key, asked) {
+    if (['eq', 'ne'].includes(op)) return (key === asked) === (op === 'eq');
+    const [yearless, dated] = [key, asked].map(one => one[1] === '?');
+    return yearless === dated && (!yearless || key[0] === asked[0]) && MEETS[op](periodEnds(key), periodEnds(asked));
+}
+
 /** Monday of an ISO week: January 4 is always in the first one. */
 function weekStart(year, week) {
     const fourth = utcDay(year, 1, 4);

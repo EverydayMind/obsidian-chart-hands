@@ -1099,19 +1099,20 @@ function drawsEach({ source }, column) {
 export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
     const fail = (ko, en) => { throw new Error(t(locale, ko, en)); };
 
+    // A label, a period and a value that rows are picked by are an axis; values and a reference are amounts.
+    const places = filter => ({
+        axis: [args.label, args.period?.column, ...(filter ?? []).flatMap(({ column, op }) => ['eq', 'ne', 'prefix', 'contains'].includes(op) ? [column] : [])],
+        amounts: [...(Array.isArray(args.values) ? args.values : []), args.reference]
+    });
     // Apply optional filter first (S2').
-    const selected = selectRows(dataset, args.filter, locale, 'filter');
+    const read = { ...dataset, places: places() };
+    const selected = selectRows(read, args.filter, locale, 'filter');
     const baseFilteredDataset = {
         headers: dataset.headers,
         rows: selected.map(item => item.row),
         ...(dataset.lines ? { lines: selected.map(item => item.line) } : {}),
         ...(dataset.table ? { table: dataset.table } : {})
     };
-    // A label, a period and a value that rows are picked by are an axis; values and a reference are amounts.
-    const places = filter => ({
-        axis: [args.label, args.period?.column, ...(filter ?? []).flatMap(({ column, op }) => ['eq', 'ne', 'prefix', 'contains'].includes(op) ? [column] : [])],
-        amounts: [...(Array.isArray(args.values) ? args.values : []), args.reference]
-    });
     const initialCols = inspectColumns(baseFilteredDataset, places(args.filter));
 
     // Validate explicit args (before request parsing for basic shape, then again once goal is known).
@@ -1142,7 +1143,7 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         }
         const combined = [...(args.filter ?? []), ...included];
         const excluded = uniqueInferred.filter(condition => !included.includes(condition));
-        const reselected = selectRows(dataset, combined, locale, 'filter');
+        const reselected = selectRows(read, combined, locale, 'filter');
         inferredFilter = {
             applied: reselected.length ? included : [],
             dropped: [
@@ -1162,7 +1163,6 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
     }
 
     const cols = inspectColumns(filteredDataset, places(effectiveFilter)), given = Object.values(places(effectiveFilter)).flat();
-    const readings = readingTakenTexts(cols.filter(({ name, twoReadings }) => twoReadings && !given.includes(name)), locale, { person: options.byShape });
     const colByName = new Map(cols.map(c => [c.name, c]));
 
     const prof = profile(filteredDataset, 0, filteredDataset.headers.length);
@@ -2273,6 +2273,11 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         summaryRowCandidates
     };
 
+    // Whoever has named the label and the values has settled what the other columns are, and two goals take no label.
+    const compared = topNeeds.includes('period.column'), takesLabel = !['distribution', 'relationship'].includes(goal);
+    const bothWays = cols.filter(({ name, role, twoReadings }) => twoReadings && !given.includes(name) && (role === 'period' ? args.values === undefined || labelCol?.name === name
+        : compared || takesLabel && (args.label === undefined || valueCols.some(column => column.name === name))));
+
     return {
         goal,
         ...(overview ? { overview: true } : {}),
@@ -2285,6 +2290,6 @@ export function suggestChart(dataset, args = {}, locale = 'ko', options = {}) {
         ...(referenceCandidates.length ? { referenceCandidates } : {}),
         ...(baseCautions.length && !limited.length ? { cautions: baseCautions } : {}),
         ...(notes.length ? { notes } : {}),
-        ...(readings.length ? { readings } : {})
+        ...(bothWays.length ? { readings: readingTakenTexts(bothWays, locale, { person: options.byShape, compared }) } : {})
     };
 }
