@@ -1763,7 +1763,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (result.type === 'check') content[0].text += `\n${checkLines(result, locale).join('\n')}`;
             const addWhileRoom = lines => { for (const line of lines) if (resultLength(content, result) + line.length < DATA_RESULT_CHARS) content[0].text += `\n${line}`; };
             const amounts = result.type === 'aggregate' ? amountGroups(dataset, { analysis: args.analysis }) : null;
-            addWhileRoom([...(amounts ? [amountGroupsLine(amounts, locale)] : []), ...averagedPeriodLines(dataset, result, args.analysis.filter, locale), ...rowsCourseLines(dataset, result, args.analysis.filter, locale)]);
+            addWhileRoom([...(amounts ? [amountGroupsLine(amounts, result, locale)] : []), ...averagedPeriodLines(dataset, result, args.analysis.filter, locale), ...rowsCourseLines(dataset, result, args.analysis.filter, locale)]);
             if (result.type === 'rows') {
                 const call = checkCall(dataset, result, args.analysis.filter, locale);
                 const line = call && `\n${checkCallLine(call, locale)}`;
@@ -2312,7 +2312,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const sliceNames = args.analysisResult?.type === 'summary' ? args.analysisResult.columns : args.drawnRows ? callerArgs.series.map(entry => entry.column) : null;
             const twiceDrawn = ctx ? twiceInSlices(args.type, dataset, sliceNames, args.analysisResult, locale) : null;
             if (twiceDrawn) askOnce(['slices', sliceNames], twiceDrawn);
-            if (amounts) askOnce(['amount-groups', callerArgs.source.analysis.columns], amounts.text);
+            if (amounts) askOnce(['amount-groups', ctx.caller?.turnId, callerArgs.source.analysis.columns], amounts.text);
             if (periodGap && !periodGap.narrow) askOnce(['title-period', callerArgs.title, callerArgs.source], titlePeriodQuestion(periodGap, locale));
             periodLines = unequalPeriodLines(args.analysisResult, locale);
             averagedLines = averagedPeriodLines(dataset, args.analysisResult, requestedSource.analysis?.filter, locale, args.target);

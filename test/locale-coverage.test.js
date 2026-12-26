@@ -192,7 +192,10 @@ test('every authored Korean source literal is exercised by the Korean output fix
     const pair = { type: 'aggregate', columns: ['계획', '실적'], function: 'sum' };
     for (const source of [{ path: 'amounts.csv', labels: '연도' }, { path: 'amounts.csv' }, { path: 'plants.csv' }, { path: 'plants.csv', labels: '공장' }]) await call('build_chart', { type: 'line', source: { ...source, analysis: pair } });
     await call('build_chart', { type: 'line', source: { path: 'long.csv', labels: '월', analysis: { type: 'aggregate', columns: ['품목', '값'], function: 'mean' } } });
-    for (const path of ['amounts.csv', 'plants.csv']) await call('eda_analyze', { path, analysis: pair });
+    // The same amounts where two rows share one.
+    files['repeats.csv'] = '연도,계획,실적\n2026,10,9\n2027,12,13\n2028,12,14\n2029,15,16\n2030,18,17';
+    await call('build_chart', { type: 'line', source: { path: 'repeats.csv', analysis: pair } });
+    for (const path of ['amounts.csv', 'plants.csv', 'repeats.csv']) await call('eda_analyze', { path, analysis: pair });
     // What is wrong in a call beside its shape, and the only category column when none is named.
     await call('build_chart', { type: 'bar', labels: ['월'], source: { path: 'long.csv', labels: '달' }, series: [{ column: '금액' }, { column: '품목' }] });
     await call('build_chart', { type: 'bar', source: { path: 'months.csv' }, series: [{ column: '값' }] });

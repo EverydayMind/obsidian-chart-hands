@@ -2,33 +2,41 @@ import { inspectColumn } from './column-roles.js';
 import { FILTER_LIMIT, selectRows } from './eda.js';
 
 // aggregate puts together the rows that share a value in its first column, and that value becomes the category. Given
-// two columns of amounts, it puts nothing together: the amounts of the first stand where the years should be, and only
-// the second is drawn.
+// two columns of amounts, it puts hardly anything together: the amounts of the first stand where the years should be,
+// and only the second is drawn.
 const TYPES = ['line', 'area', 'bar', 'barh'];
 const record = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const oneEach = values => !values.includes('') && new Set(values).size === values.length;
+// Amounts repeat now and then; ages, floors and grades repeat all the time. Four digits in every row are years.
+const amountLike = values => values.length > 0 && new Set(values).size * 4 >= values.length * 3 && !values.every(value => /^(?:19|20)\d\d$/.test(value));
 
-/** What an aggregate of two columns reads, or null when the call is not one. */
+/** What an aggregate of two columns reads from the rows it selects, or null when the call is not one. */
 function twoColumns(dataset, source) {
-    const { type, columns, function: fn, filter } = source.analysis ?? {};
+    const { type, columns, function: fn, filter, limit } = source.analysis ?? {};
     if (type !== 'aggregate' || fn === 'count' || !Array.isArray(columns) || columns.length !== 2 || columns[0] === columns[1] || !columns.every(name => dataset.headers.includes(name))) return null;
-    const roles = dataset.headers.map((_, i) => inspectColumn(dataset, i, { weeks: true })), role = name => roles[dataset.headers.indexOf(name)];
     const filters = [source.filter ?? [], filter ?? []];
-    if (role(columns[1]).role !== 'numeric' || !filters.every(Array.isArray)) return null;
+    if (!filters.every(Array.isArray)) return null;
     const conditions = filters.flat().filter((item, i, all) => all.findIndex(other => ['column', 'op', 'value'].every(key => other?.[key] === item?.[key])) === i);
     let rows;
-    try { rows = selectRows(dataset, conditions).map(({ row }) => row); } catch { return null; }
+    try { rows = conditions.length > FILTER_LIMIT ? [] : selectRows(dataset, conditions).map(({ row }) => row); } catch { return null; }
+    // A limit that leaves rows out asks for a ranking of the items of the first column.
+    if (!rows.length || limit < rows.length) return null;
+    const drawn = { ...dataset, rows }, roles = dataset.headers.map((_, i) => inspectColumn(drawn, i, { weeks: true })), role = name => roles[dataset.headers.indexOf(name)];
     const cells = name => rows.map(row => row[dataset.headers.indexOf(name)].trim());
-    return rows.length && conditions.length <= FILTER_LIMIT ? { columns, conditions, rows, role, cells, reducer: fn === undefined ? {} : { function: fn }, amounts: role(columns[0]).role === 'numeric' && oneEach(cells(columns[0])) } : null;
+    const [group, value] = columns, numbers = columns.every(name => role(name).role === 'numeric');
+    // Unlike units do not share an axis.
+    if (role(value).role !== 'numeric' || numbers && role(group).unit !== role(value).unit) return null;
+    return { columns, conditions, rows, role, cells, reducer: fn === undefined ? {} : { function: fn }, amounts: numbers && amountLike(cells(group).filter(Boolean)) };
 }
 
 const names = (series, columns) => Array.isArray(series) && series.length === columns.length && columns.every(name => series.some(entry => record(entry) && entry.column === name));
+const place = ({ path, table, join }) => ({ path, ...(table === undefined ? {} : { table }), ...(join === undefined ? {} : { join }) });
 
 /** Both columns as series along a label column, in the form of a call. */
-function alongCall({ path, table, join, sort, limit }, { columns, conditions }, label, series) {
+function alongCall(source, { columns, conditions }, label, series) {
+    const { sort, limit } = source;
     return {
-        source: { path, ...(table === undefined ? {} : { table }), ...(join === undefined ? {} : { join }), labels: label,
-            ...(conditions.length ? { filter: conditions } : {}), ...(sort === undefined ? {} : { sort }), ...(limit === undefined ? {} : { limit }) },
+        source: { ...place(source), labels: label, ...(conditions.length ? { filter: conditions } : {}), ...(sort === undefined ? {} : { sort }), ...(limit === undefined ? {} : { limit }) },
         series: names(series, columns) ? series : columns.map(column => ({ column }))
     };
 }
@@ -59,7 +67,7 @@ export function aggregateAlongLabels(dataset, { source, series, type }) {
         en: `read source.labels ${JSON.stringify(label)} as the axis and each item of ${group} as a series: source.analysis ${JSON.stringify(analysis)}` } };
 }
 
-/** An aggregate whose groups are amounts, a different one in every row, in a table with a column that could group them. */
+/** An aggregate whose groups are amounts, in a table with a column that could name or group its rows. */
 export function amountGroups(dataset, source) {
     const read = record(source) ? twoColumns(dataset, source) : null, given = read && (source.labels ?? source.x);
     if (!read?.amounts || read.rows.length < 3 || given === read.columns[0]) return null;
@@ -67,38 +75,46 @@ export function amountGroups(dataset, source) {
     const labels = dataset.headers.filter(name => ['period', 'category'].includes(read.role(name).role) && !read.role(name).isIdentifier && new Set(read.cells(name).filter(Boolean)).size > 1);
     const alone = labels.filter(name => oneEach(read.cells(name))), candidates = alone.length ? alone : labels;
     const label = labels.includes(given) ? given : candidates.find(name => read.role(name).role === 'period') ?? candidates[0];
-    return label === undefined ? null : { ...read, label, given: given !== undefined, alone: alone.includes(label) };
+    const values = [...new Set(read.cells(read.columns[0]).filter(Boolean))];
+    return label === undefined ? null : { ...read, label, values, given: given !== undefined, alone: alone.includes(label) };
 }
 
 /**
  * The question before such a chart is drawn. Both readings stand side by side, each with its call: told only what is
  * wrong and how to mend it, a model gave up the axis that the user had asked for by name.
- * A call that names an axis or two series cannot be drawn as it is, so there is nothing to repeat.
+ * A call that names the result of the aggregate (value, share) knows what it draws and is not questioned; the charts
+ * read from a note come with such a call. A call that names an axis or two series cannot be drawn as it is, so there is
+ * nothing to repeat.
  */
 export function amountGroupsText({ source, series, type }, found, locale) {
-    if (![...TYPES, 'combo'].includes(type)) return null;
-    const { columns: [group, value], cells, label, alone, conditions, reducer } = found, ko = locale === 'ko';
-    const repeatable = !found.given && !(Array.isArray(series) && series.some(entry => entry?.column === group)), sample = cells(group).slice(0, 3).join(', ');
-    const form = call => `source:${JSON.stringify(call.source)},series:${JSON.stringify(call.series)}`, filter = conditions.length ? { filter: conditions } : {};
-    const both = form(alongCall(source, found, label, series)), across = form(alongCall(source, { ...found, columns: [value] }, group));
-    const grouped = `source.analysis:${JSON.stringify({ type: 'aggregate', columns: [label, value], ...reducer, ...filter })}`;
+    const { columns: [group, value], values, rows, label, alone, conditions, reducer } = found, ko = locale === 'ko';
+    if (!TYPES.includes(type) || Array.isArray(series) && !series.every(entry => !['value', 'share'].includes(entry?.column) && found.columns.includes(entry?.column))) return null;
+    const repeatable = !found.given && !(Array.isArray(series) && series.some(entry => entry?.column === group)), each = values.length === rows.length;
+    const form = call => `source:${JSON.stringify(call.source)},series:${JSON.stringify(call.series)}`, filter = conditions.length ? { filter: conditions } : {}, { sort } = source.analysis;
+    const both = alone ? alongCall(source, found, label, series) : { source: { ...place(source), analysis: { type: 'aggregate', columns: [label, value], ...reducer, ...filter } }, series: [{ column: 'value' }] };
+    // An aggregate as the second call was passed over even when the user had asked for just that axis. Numbers that repeat
+    // cannot name the categories of a plain chart, and stand on the axis of a scatter chart.
+    const ranked = ['asc', 'desc'].includes(sort) ? { ...source, sort: { column: value, order: sort } } : source;
+    const across = { ...(each ? alongCall(ranked, found, group) : { source: { ...place(source), x: group, ...filter } }), series: [{ ...(Array.isArray(series) && series.length === 1 ? series[0] : {}), column: value }] };
     const lines = ko ? [
-        `아직 차트를 만들지 않았습니다. aggregate의 첫 열은 범주가 되는데 ${group} 열은 행마다 값이 다른 숫자라 묶이는 행이 없습니다. 사용자가 바란 차트를 골라, 나머지 인자는 그대로 두고 이렇게 바꿔 다시 부르세요.`,
-        alone ? `- ${label}별로 ${group} 열과 ${value} 열을 함께 보는 차트: ${both}` : `- ${label}별로 묶은 차트(값 열은 하나만): ${grouped}${found.given ? '. source의 labels와 x는 뺍니다' : ''}`,
-        `- ${group} 열의 숫자(${sample} …)를 범주 자리에 놓고 ${value} 열 하나를 보는 차트: ${across}`
+        `아직 차트를 만들지 않았습니다. aggregate의 첫 열은 범주가 되는데 ${group} 열은 ${each ? '행마다 값이 다른 숫자라 묶이는 행이 없습니다' : `${rows.length}행에 값이 ${values.length}가지인 숫자라 묶이는 행이 거의 없습니다`}. 사용자가 바란 차트를 골라, 나머지 인자는 그대로 두고 이렇게 바꿔 다시 부르세요.`,
+        alone ? `- ${label}별로 ${group} 열과 ${value} 열을 함께 보는 차트: ${form(both)}` : `- ${label}별로 묶은 차트(값 열은 하나만): ${form(both)}`,
+        each ? `- ${group} 열의 숫자(${values.slice(0, 3).join(', ')} …)를 범주 자리에 놓고 ${value} 열 하나를 보는 차트: ${form(across)}`
+            : `- 가로축에 ${group} 열, 세로축에 ${value} 열을 놓은 점 차트: type:"scatter",${form(across)}`
     ] : [
-        `The chart is not built yet. The first column of an aggregate becomes the categories, and ${group} is a number column that differs in every row, so no rows are put together. Choose the chart that the user asked for, keep the other arguments and call again with it.`,
-        alone ? `- ${group} and ${value} together, by ${label}: ${both}` : `- grouped by ${label}, with one value column: ${grouped}${found.given ? '. Leave out labels and x of source' : ''}`,
-        `- ${value} alone, with the numbers of ${group} (${sample} …) as the categories: ${across}`
+        `The chart is not built yet. The first column of an aggregate becomes the categories, and ${group} is a number column ${each ? 'that differs in every row, so no rows are put together' : `with ${values.length} values in ${rows.length} rows, so hardly any rows are put together`}. Choose the chart that the user asked for, keep the other arguments and call again with it.`,
+        alone ? `- ${group} and ${value} together, by ${label}: ${form(both)}` : `- grouped by ${label}, with one value column: ${form(both)}`,
+        each ? `- ${value} alone, with the numbers of ${group} (${values.slice(0, 3).join(', ')} …) as the categories: ${form(across)}`
+            : `- a scatter chart with ${group} on the horizontal and ${value} on the vertical axis: type:"scatter",${form(across)}`
     ];
     return { text: lines.join('\n'), repeatable };
 }
 
 /** What eda_analyze says of such a result. */
-export function amountGroupsLine({ columns, label, alone, rows }, locale) {
-    const [group, value] = columns, count = rows.length, ko = locale === 'ko';
+export function amountGroupsLine({ columns, label, alone }, { validRows, groupCount }, locale) {
+    const [group, value] = columns, each = validRows === groupCount, ko = locale === 'ko';
     const next = alone ? ko ? `${label}별 값은 type rows에 columns ${JSON.stringify([label, ...columns])}로` : `For the values by ${label} use type rows with columns ${JSON.stringify([label, ...columns])}`
         : ko ? `${label}별로 묶으려면 columns ${JSON.stringify([label, value])}로` : `To group by ${label} use columns ${JSON.stringify([label, value])}`;
-    return ko ? `${group} 열은 행마다 값이 다른 숫자라 묶인 행이 없습니다(${count}행이 ${count}그룹). ${next}, 열마다의 합계·평균은 type summary에 columns ${JSON.stringify(columns)}로 봅니다.`
-        : `${group} is a number column that differs in every row, so no rows were put together (${count} rows, ${count} groups). ${next}; for the total and mean of each column use type summary with columns ${JSON.stringify(columns)}.`;
+    return ko ? `${group} 열은 ${each ? '행마다 값이 다른' : '값이 거의 겹치지 않는'} 숫자라 묶인 행이 ${each ? '없습니다' : '거의 없습니다'}(${validRows}행이 ${groupCount}그룹). ${next}, 열마다의 합계·평균은 type summary에 columns ${JSON.stringify(columns)}로 봅니다.`
+        : `${group} is a number column ${each ? 'that differs in every row, so no' : 'whose values hardly repeat, so hardly any'} rows were put together (${validRows} rows, ${groupCount} groups). ${next}; for the total and mean of each column use type summary with columns ${JSON.stringify(columns)}.`;
 }
