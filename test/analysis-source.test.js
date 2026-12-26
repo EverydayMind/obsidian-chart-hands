@@ -23,7 +23,7 @@ test('aggregate fields, units, shares and invalid fields', () => {
     assert.equal(count.series[0].name, 'Count');
     assert.equal(count.y_title, 'Count');
     assert.throws(() => resolve(aggregate, 'scatter'), /chart type/);
-    assert.throws(() => resolve(aggregate, 'bar', [{ column: 'other' }]), /value, share/);
+    assert.throws(() => resolve(aggregate, 'bar', [{ column: 'other' }]), /value\(amount\), share\(percentage\)/);
 });
 
 test('compare coordinates, axes, waterfall constraints and duplicate labels', () => {
@@ -184,9 +184,9 @@ test('WP-1: analysis source rejection examples round-trip through build_chart wi
             expected: { type: 'bar', source: { path: 'sales.csv', analysis: { type: 'compare', columns: ['부서', '실적', '목표'], filter: [{ column: '연도', op: 'eq', value: '2025' }] } }, series: [{ column: 'value' }, { column: 'ratio', secondary: true }] }
         },
         {
-            name: 'compare with period defaults to target when series is empty',
+            name: 'compare with period shows both periods when series is empty',
             bad: { type: 'bar', source: { path: 'sales.csv', analysis: period }, series: [] },
-            expected: { type: 'bar', source: { path: 'sales.csv', analysis: period }, series: [{ column: 'target' }] }
+            expected: { type: 'bar', source: { path: 'sales.csv', analysis: period }, series: [{ column: 'base' }, { column: 'target' }] }
         },
         {
             name: 'compare period + waterfall replaces caller target with difference',
@@ -272,8 +272,8 @@ test('WP-1: analysis source rejection examples round-trip through build_chart wi
         // 501 wording check for analysis path
         const missingSeries = await p.callTool('build_chart', { type: 'bar', source: { path: 'sales.csv', analysis: aggregate }, series: [] });
         assert.match(missingSeries.content[0].text, locale === 'ko'
-            ? /series\[\]\.column에 분석 결과 필드\(value, share\)를 주세요\./
-            : /Provide an analysis result field \(value, share\) in series\[\]\.column\./);
+            ? /series\[\]\.column에 그릴 결과 필드를 주세요: value\(값\), share\(비율\)\./
+            : /Give the result field to draw in series\[\]\.column: value\(amount\), share\(percentage\)\./);
         assert.doesNotMatch(missingSeries.content[0].text, /\blabels\b/);
 
         // Filter overflow (>8 combined): do not merge, append guidance

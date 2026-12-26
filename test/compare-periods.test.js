@@ -225,7 +225,9 @@ test('both tools infer period compare, build the chart in one call and expose lo
         const { tools } = await provider.describe();
         const edaPeriod = tools.find(tool => tool.name === 'eda_analyze').inputSchema.properties.analysis.properties.period;
         const sourceAnalysis = tools.find(tool => tool.name === 'build_chart').inputSchema.properties.source.properties.analysis;
-        assert.equal(edaPeriod.description, sourceAnalysis.properties.period.description);
+        // The keys are explained once, where the analysis is tried out; the chart takes the same ones.
+        assert.match(edaPeriod.description, /2025-01~2025-10/);
+        assert.deepEqual([Object.keys(sourceAnalysis.properties.period.properties), sourceAnalysis.properties.period.required], [Object.keys(edaPeriod.properties), edaPeriod.required]);
         assert.match(sourceAnalysis.description, /base_share, target_share, share_change/);
         for (const tool of tools) assert.ok(tool.description.length <= 1024, tool.name);
         const analyzed = await provider.callTool('eda_analyze', { path: 'data.csv', analysis });

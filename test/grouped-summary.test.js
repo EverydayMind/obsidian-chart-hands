@@ -176,11 +176,8 @@ test('D2c: summary takes up to 20 columns; build_chart bar 20, pie 8', async () 
     assert.equal(bar.isError, undefined, text(bar));
     const pie = await p.callTool('build_chart', { type: 'pie', source: { path: 'data.csv', analysis: { type: 'summary', columns: names.slice(0, 9) } }, series: [{ column: 'value' }] });
     assert.match(text(pie), /2–8/);
-    const descriptor = await p.describe();
-    const eda = descriptor.tools.find(tool => tool.name === 'eda_analyze');
-    assert.equal(eda.inputSchema.properties.analysis.properties.columns.maxItems, 20);
-    const build = descriptor.tools.find(tool => tool.name === 'build_chart');
-    assert.equal(build.inputSchema.properties.source.properties.analysis.properties.columns.maxItems, 20);
+    const wide = await p.callTool('build_chart', { type: 'bar', source: { path: 'data.csv', analysis: { type: 'summary', columns: names } }, series: [{ column: 'value' }] });
+    assert.match(text(wide), /summary에 서로 다른 열 이름을 2–20개 주세요/);
 });
 
 test('D2d: build_chart draws a grouped summary as bar, barh or heatmap with a static block', async () => {
@@ -227,8 +224,8 @@ test('D2f: descriptor strings', async () => {
     const eda = descriptor.tools.find(tool => tool.name === 'eda_analyze');
     assert.ok(eda.description.includes("summary: stats and shares for 1–20 numeric columns, ranked by function when they share a unit; with by (a category column), the function's value for each column in each group, ranked within each group (e.g. mean rating per respondent type)."));
     const props = eda.inputSchema.properties.analysis.properties;
-    assert.equal(props.by.description, 'summary only. Category column: rank the listed columns by function within each group.');
-    assert.equal(props.function.description, 'aggregate or pivot reducer; for summary, the value that ranks the columns and is charted (summary also returns all statistics without by).');
+    assert.equal(props.by.description, 'summary only: category column; ranks the listed columns within each group.');
+    assert.equal(props.function.description, 'aggregate or pivot reducer; in summary, the value that ranks and charts the columns.');
     assert.ok(descriptor.instructions.includes('summary with by to compare several columns across groups'));
 });
 

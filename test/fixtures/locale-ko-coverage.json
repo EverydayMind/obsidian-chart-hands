@@ -21,15 +21,11 @@
           "properties": {
             "path": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 4096,
-              "description": "Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1)."
+              "description": "Vault-relative path of a CSV or a Markdown note with a table."
             },
             "table": {
               "type": "integer",
-              "minimum": 1,
-              "maximum": 1000,
-              "description": "Markdown notes only: which pipe table to read, 1-based; default 1."
+              "description": "Markdown note: which table, default 1."
             },
             "from": {
               "type": "integer",
@@ -98,15 +94,11 @@
           "properties": {
             "path": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 4096,
-              "description": "Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1)."
+              "description": "Vault-relative path of a CSV or a Markdown note with a table."
             },
             "table": {
               "type": "integer",
-              "minimum": 1,
-              "maximum": 1000,
-              "description": "Markdown notes only: which pipe table to read, 1-based; default 1."
+              "description": "Markdown note: which table, default 1."
             },
             "join": {
               "type": "object",
@@ -115,41 +107,30 @@
                 "path",
                 "on"
               ],
-              "description": "다른 CSV나 노트 표의 열을, 키가 같은 행끼리 이 표에 이어 붙입니다. 두 파일의 값을 한 차트나 한 분석에 쓸 때 줍니다. analysis에는 붙은 열도 쓸 수 있습니다. 예: {\"path\":\"b.csv\",\"on\":\"연월\",\"columns\":[\"가격\"]}.",
+              "description": "다른 CSV나 노트 표의 열을 키가 같은 행에 붙입니다. 예: {\"path\":\"b.csv\",\"on\":\"연월\",\"columns\":[\"가격\"]}.",
               "properties": {
                 "path": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 4096,
-                  "description": "볼트 기준 CSV 또는 Markdown 노트 경로."
+                  "type": "string"
                 },
                 "table": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 1000,
-                  "description": "Markdown 표 번호(1부터, 기본값 1)."
+                  "type": "integer"
                 },
                 "on": {
-                  "type": "string",
-                  "description": "이 표의 키 열(기간·지역·품목 등)."
+                  "type": "string"
                 },
                 "right_on": {
                   "type": "string",
-                  "description": "붙이는 표의 키 열. 이름이 같으면 생략합니다."
+                  "description": "붙이는 표의 키 열(이름이 다를 때)."
                 },
                 "columns": {
                   "type": "array",
-                  "minItems": 1,
-                  "maxItems": 20,
                   "items": {
                     "type": "string"
-                  },
-                  "description": "붙일 열. 생략하면 키를 뺀 모든 열."
+                  }
                 },
                 "filter": {
                   "type": "array",
-                  "maxItems": 8,
-                  "description": "붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.",
+                  "description": "붙이는 표에서 키마다 한 행만 남길 조건.",
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -203,24 +184,21 @@
                     "states",
                     "check"
                   ],
-                  "description": "생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. check: [키, 값…]과 written. compare는 period가 있으면 [그룹, 값], 또는 그룹마다 열이 따로 있으면 그 값 열들을 받고, period가 없으면 [그룹, 값, 기준값]을 받습니다. histogram은 열 하나, correlation은 열 두 개가 필요합니다."
+                  "description": "compare: 두 기간(period)을 견줍니다. 열은 [그룹, 값], 또는 그룹마다 따로 있는 값 열들. period가 없으면 [그룹, 값, 기준값]. states: [집단, 기간, 상태]. check: [키, 값…]과 written. histogram: 열 하나. correlation: 열 둘."
                 },
                 "columns": {
                   "type": "array",
-                  "minItems": 1,
-                  "maxItems": 20,
                   "items": {
                     "type": "string"
                   }
                 },
                 "by": {
                   "type": "string",
-                  "description": "summary only. Category column: rank the listed columns by function within each group."
+                  "description": "summary only: category column; ranks the listed columns within each group."
                 },
                 "filter": {
                   "type": "array",
-                  "description": "Conditions combined with AND before analysis. Several eq on one column select rows with any of those values, and so does one contains with \"A|B\".",
-                  "maxItems": 8,
+                  "description": "All must hold; several eq on one column, or one contains \"A|B\", pick any of those values.",
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -231,8 +209,7 @@
                     ],
                     "properties": {
                       "column": {
-                        "type": "string",
-                        "description": "CSV column to compare."
+                        "type": "string"
                       },
                       "op": {
                         "type": "string",
@@ -249,8 +226,7 @@
                         ]
                       },
                       "value": {
-                        "type": "string",
-                        "description": "Value to compare against the cell."
+                        "type": "string"
                       }
                     }
                   }
@@ -263,7 +239,7 @@
                     "base",
                     "target"
                   ],
-                  "description": "base와 target에는 열의 기간 값(\"2025\"), 범위(\"2025-01~2025-10\"), 더 큰 기간(월별 행의 \"2025\")을 줄 수 있습니다.",
+                  "description": "base·target: 기간 값, 범위(\"2025-01~2025-10\"), 월별 행의 \"2025\".",
                   "properties": {
                     "column": {
                       "type": "string"
@@ -283,7 +259,7 @@
                     "rate",
                     "ratio"
                   ],
-                  "description": "For compare, rank by difference or the relative rate or ratio. Leave it out with sort label or original."
+                  "description": "compare: what to rank by; not with sort label or original."
                 },
                 "method": {
                   "type": "string",
@@ -293,9 +269,7 @@
                 },
                 "bins": {
                   "type": "integer",
-                  "minimum": 1,
-                  "maximum": 50,
-                  "description": "Histogram bin count, default 10; intervals are left-closed, right-open except the last."
+                  "description": "histogram, default 10."
                 },
                 "function": {
                   "type": "string",
@@ -307,7 +281,7 @@
                     "max",
                     "median"
                   ],
-                  "description": "aggregate or pivot reducer; for summary, the value that ranks the columns and is charted (summary also returns all statistics without by)."
+                  "description": "aggregate or pivot reducer; in summary, the value that ranks and charts the columns."
                 },
                 "sort": {
                   "type": "string",
@@ -317,32 +291,25 @@
                     "label",
                     "original"
                   ],
-                  "description": "aggregate and compare: desc (default), asc, label, original (keeps the given order, e.g. stages); rows: asc (default) or desc with sort_by."
+                  "description": "aggregate, compare: desc (default), asc, label, original (keeps the given order, e.g. stages). rows: only with sort_by, asc (default) or desc."
                 },
                 "sort_by": {
                   "type": "string",
-                  "description": "rows only. Sort by this CSV column before pagination."
+                  "description": "rows: column to sort by."
                 },
                 "limit": {
                   "type": "integer",
-                  "minimum": 1,
-                  "maximum": 1000,
-                  "description": "aggregate: default 60, maximum 100 groups (larger values are rejected). rows: default 50; requests above 100 are capped at 100 with limitApplied and offset guidance. states: default 20, maximum 50 groups."
+                  "description": "aggregate: default 60, maximum 100 groups. rows: default 50, maximum 100. states: default 20, maximum 50 groups."
                 },
                 "offset": {
                   "type": "integer",
-                  "minimum": 0,
-                  "description": "rows or states. Zero-based row or group offset, default 0."
+                  "description": "rows, states: rows or groups to skip."
                 },
                 "written": {
                   "type": "array",
-                  "minItems": 1,
-                  "maxItems": 200,
                   "description": "check only. The values as they stand in the document, one array per row in the order of columns; columns[0] is the key (period, item). \"\" for a cell that is not written.",
                   "items": {
                     "type": "array",
-                    "minItems": 2,
-                    "maxItems": 20,
                     "items": {
                       "type": "string"
                     }
@@ -465,14 +432,10 @@
           "properties": {
             "path": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 4096,
               "description": "Vault-relative path of a Markdown note."
             },
             "from": {
               "type": "integer",
-              "minimum": 1,
-              "maximum": 100000,
               "description": "First chart to list, default 1."
             },
             "chart": {
@@ -491,14 +454,10 @@
               "properties": {
                 "path": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 4096,
                   "description": "Vault-relative data path."
                 },
                 "table": {
                   "type": "integer",
-                  "minimum": 1,
-                  "maximum": 1000,
                   "description": "Markdown table number, default 1."
                 },
                 "labels": {
@@ -649,9 +608,10 @@
                 "violin",
                 "heatmap",
                 "radar",
-                "indicator"
+                "indicator",
+                "gauge"
               ],
-              "description": "차트 유형. from_chart가 있으면 무시합니다. source.analysis와 함께 생략하면 eda_analyze의 chartArgs와 같은 유형을 씁니다."
+              "description": "source.analysis가 있으면 생략할 수 있습니다(eda_analyze의 chartArgs와 같은 유형)."
             },
             "from_chart": {
               "type": "object",
@@ -664,8 +624,6 @@
               "properties": {
                 "path": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 4096,
                   "description": "Vault-relative note path."
                 },
                 "chart": {
@@ -677,8 +635,7 @@
             },
             "title": {
               "type": "string",
-              "maxLength": 200,
-              "description": "Chart title."
+              "maxLength": 200
             },
             "title_from": {
               "type": "string",
@@ -696,15 +653,11 @@
               "properties": {
                 "path": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 4096,
-                  "description": "Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1)."
+                  "description": "Vault-relative path of a CSV or a Markdown note with a table."
                 },
                 "table": {
                   "type": "integer",
-                  "minimum": 1,
-                  "maximum": 1000,
-                  "description": "Markdown notes only: which pipe table to read, 1-based; default 1."
+                  "description": "Markdown note: which table, default 1."
                 },
                 "join": {
                   "type": "object",
@@ -713,41 +666,30 @@
                     "path",
                     "on"
                   ],
-                  "description": "다른 CSV나 노트 표의 열을, 키가 같은 행끼리 이 표에 이어 붙입니다. 두 파일의 값을 한 차트나 한 분석에 쓸 때 줍니다. labels·filter·sort·analysis와 series[].column에는 붙은 열도 쓸 수 있습니다. 예: {\"path\":\"b.csv\",\"on\":\"연월\",\"columns\":[\"가격\"]}.",
+                  "description": "다른 CSV나 노트 표의 열을 키가 같은 행에 붙입니다. 예: {\"path\":\"b.csv\",\"on\":\"연월\",\"columns\":[\"가격\"]}.",
                   "properties": {
                     "path": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 4096,
-                      "description": "볼트 기준 CSV 또는 Markdown 노트 경로."
+                      "type": "string"
                     },
                     "table": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 1000,
-                      "description": "Markdown 표 번호(1부터, 기본값 1)."
+                      "type": "integer"
                     },
                     "on": {
-                      "type": "string",
-                      "description": "이 표의 키 열(기간·지역·품목 등)."
+                      "type": "string"
                     },
                     "right_on": {
                       "type": "string",
-                      "description": "붙이는 표의 키 열. 이름이 같으면 생략합니다."
+                      "description": "붙이는 표의 키 열(이름이 다를 때)."
                     },
                     "columns": {
                       "type": "array",
-                      "minItems": 1,
-                      "maxItems": 20,
                       "items": {
                         "type": "string"
-                      },
-                      "description": "붙일 열. 생략하면 키를 뺀 모든 열."
+                      }
                     },
                     "filter": {
                       "type": "array",
-                      "maxItems": 8,
-                      "description": "붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.",
+                      "description": "붙이는 표에서 키마다 한 행만 남길 조건.",
                       "items": {
                         "type": "object",
                         "additionalProperties": false,
@@ -787,7 +729,7 @@
                   "required": [
                     "columns"
                   ],
-                  "description": "eda_analyze의 chartArgs를 쓰세요. summary는 bar 또는 barh에 2~20열, 그 외에 2~8열(indicator는 1열)을 받으며 필드는 value 또는 share입니다. by를 쓰면 value 계열 하나를 지정하세요(bar, barh, line, area, heatmap). pivot은 [x, 계열, 값?]과 value 계열 하나를 받습니다. count일 때는 value(건수) 또는 share(계열 내 비중)를 지정하세요. compare 필드는 base, target, value, reference, difference, rate, ratio, base_share, target_share, share_change입니다.",
+                  "description": "eda_analyze가 준 chartArgs를 그대로 쓰세요. series[].column은 결과 필드입니다. aggregate·summary·pivot: value(값·건수), share(비율; aggregate는 합계·건수, pivot은 건수일 때. by와 indicator에는 없음). by나 pivot [가로축, 계열, 값?]이면 계열은 하나만 줍니다. compare: base와 target(두 기간의 값), difference, rate, value, reference, ratio, base_share, target_share, share_change.",
                   "properties": {
                     "type": {
                       "type": "string",
@@ -796,24 +738,19 @@
                         "compare",
                         "summary",
                         "pivot"
-                      ],
-                      "description": "생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다."
+                      ]
                     },
                     "columns": {
                       "type": "array",
-                      "minItems": 1,
-                      "maxItems": 20,
                       "items": {
                         "type": "string"
                       }
                     },
                     "by": {
-                      "type": "string",
-                      "description": "summary only: category column; one series per group."
+                      "type": "string"
                     },
                     "filter": {
                       "type": "array",
-                      "maxItems": 8,
                       "items": {
                         "type": "object",
                         "additionalProperties": false,
@@ -854,8 +791,7 @@
                         "min",
                         "max",
                         "median"
-                      ],
-                      "description": "summary/pivot use the unit to choose a default; count can omit the pivot value column."
+                      ]
                     },
                     "sort": {
                       "type": "string",
@@ -867,10 +803,7 @@
                       ]
                     },
                     "limit": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 100,
-                      "description": "For aggregate or compare. Narrow summary or pivot with filter."
+                      "type": "integer"
                     },
                     "period": {
                       "type": "object",
@@ -880,7 +813,6 @@
                         "base",
                         "target"
                       ],
-                      "description": "base와 target에는 열의 기간 값(\"2025\"), 범위(\"2025-01~2025-10\"), 더 큰 기간(월별 행의 \"2025\")을 줄 수 있습니다.",
                       "properties": {
                         "column": {
                           "type": "string"
@@ -909,12 +841,10 @@
                 },
                 "x": {
                   "type": "string",
-                  "description": "Scatter/bubble x column: source.x; y: series[].column; point names: source.labels. No top-level x. Also an alias for category labels."
+                  "description": "scatter, bubble only: the x column (y: series[].column, point names: source.labels). No top-level x."
                 },
                 "filter": {
                   "type": "array",
-                  "maxItems": 8,
-                  "description": "Same conditions as eda_analyze; applied before charting, without pagination.",
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -955,8 +885,7 @@
                   ],
                   "properties": {
                     "column": {
-                      "type": "string",
-                      "description": "Numeric or period column."
+                      "type": "string"
                     },
                     "order": {
                       "type": "string",
@@ -964,39 +893,33 @@
                         "desc",
                         "asc"
                       ],
-                      "description": "Default desc for numbers, asc for periods. desc with limit picks the latest periods and draws them in time order."
+                      "description": "Default desc for numbers, asc for periods. desc with limit takes the latest periods."
                     }
                   }
                 },
                 "limit": {
                   "type": "integer",
-                  "minimum": 1,
-                  "maximum": 200,
-                  "description": "Maximum rows after filtering and sorting."
+                  "description": "Rows kept after filter and sort."
                 }
               }
             },
             "labels": {
               "type": "array",
-              "maxItems": 200,
               "items": {
                 "type": "string",
                 "maxLength": 100
               },
-              "description": "Category names (x axis; y axis for barh and funnel stages), slice or node names (pie, donut, treemap, sunburst), heatmap columns or radar axes. Not used by scatter, bubble, histogram, box, violin or indicator."
+              "description": "Without source: category, stage, slice or node names, heatmap columns or radar axes."
             },
             "parents": {
               "type": "array",
-              "maxItems": 200,
               "items": {
-                "type": "string",
-                "maxLength": 100
+                "type": "string"
               },
-              "description": "treemap and sunburst: the parent label of each label, \"\" for a top-level item."
+              "description": "treemap, sunburst: the parent of each label, \"\" at the top."
             },
             "measure": {
               "type": "array",
-              "maxItems": 200,
               "items": {
                 "type": "string",
                 "enum": [
@@ -1005,64 +928,56 @@
                   "absolute"
                 ]
               },
-              "description": "waterfall: per label, relative (a change, the default), total (running total; its value is ignored) or absolute (sets the level)."
+              "description": "waterfall, per label: absolute (a starting level), relative (a change, the default) or total (the level reached so far, whatever value is given)."
             },
             "series": {
               "type": "array",
               "minItems": 1,
               "maxItems": 12,
-              "description": "Data series.",
+              "description": "What to draw. With source: one entry per column, [{\"column\":\"…\"}].",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
                   "column": {
                     "type": "string",
-                    "description": "Numeric CSV column; required with source. Without source provide values instead."
+                    "description": "Only with source: a numeric column, or a result field of analysis."
                   },
                   "sizeColumn": {
                     "type": "string",
-                    "description": "Numeric CSV size column; required for bubble with source."
+                    "description": "bubble with source: size column."
                   },
                   "name": {
                     "type": "string",
-                    "maxLength": 100,
-                    "description": "Series name, shown in the legend."
+                    "maxLength": 100
                   },
                   "values": {
                     "type": "array",
-                    "minItems": 1,
-                    "maxItems": 2000,
                     "items": {
                       "type": "number"
                     },
-                    "description": "Per label or x; raw for histogram, box, violin. Indicator: [value, reference?]."
+                    "description": "Only without source: per label or x; raw for histogram, box, violin. Indicator: [value, reference?]."
                   },
                   "x": {
                     "type": "array",
-                    "maxItems": 2000,
                     "items": {
                       "type": "number"
                     },
-                    "description": "scatter and bubble: the x value of each point."
+                    "description": "scatter, bubble: the x value of each point; y goes in values."
                   },
                   "size": {
                     "type": "array",
-                    "maxItems": 2000,
                     "items": {
-                      "type": "number",
-                      "minimum": 0
+                      "type": "number"
                     },
-                    "description": "bubble: the size measure of each point (drawn as area)."
+                    "description": "bubble: the size of each point."
                   },
                   "text": {
                     "type": "array",
-                    "maxItems": 2000,
                     "items": {
-                      "type": "string",
-                      "maxLength": 100
+                      "type": "string"
                     },
-                    "description": "Point labels, one per point; override source.labels."
+                    "description": "scatter, bubble: the name of each point."
                   },
                   "kind": {
                     "type": "string",
@@ -1071,11 +986,11 @@
                       "line",
                       "area"
                     ],
-                    "description": "combo: how to draw this series. Defaults to bar for the first series and line for the others."
+                    "description": "combo: default bar for the first series, line for the others."
                   },
                   "secondary": {
                     "type": "boolean",
-                    "description": "line, area, bar, combo: draw this series against a right-hand y axis (a different unit)."
+                    "description": "Right-hand axis, for a different unit."
                   }
                 }
               }
@@ -1083,31 +998,29 @@
             "x_title": {
               "type": "string",
               "maxLength": 100,
-              "description": "Horizontal axis title. Include the unit."
+              "description": "Include the unit."
             },
             "y_title": {
               "type": "string",
               "maxLength": 100,
-              "description": "Vertical axis title. Include the unit."
+              "description": "Include the unit."
             },
             "y2_title": {
               "type": "string",
               "maxLength": 100,
-              "description": "Right-hand axis title, for series with secondary. Include the unit."
+              "description": "Right-hand axis. Include the unit."
             },
             "stacked": {
               "type": "boolean",
-              "description": "Stack several bar, area or histogram series instead of grouping or overlaying them."
+              "description": "Stack the bar, area or histogram series. A pivot share then adds up to 100% within each bar."
             },
             "bins": {
               "type": "integer",
-              "minimum": 1,
-              "maximum": 200,
-              "description": "histogram: the maximum number of bins."
+              "description": "histogram."
             },
             "range_slider": {
               "type": "boolean",
-              "description": "line, area, bar, combo, scatter, bubble: add a range slider under the x axis for long series."
+              "description": "A slider under a long x axis."
             },
             "style": {
               "type": "string",
@@ -1117,12 +1030,11 @@
                 "report",
                 "print",
                 "slides"
-              ],
-              "description": "Chart presentation style."
+              ]
             },
             "gauge": {
               "type": "boolean",
-              "description": "Show an indicator gauge."
+              "description": "Same as type gauge."
             },
             "target": {
               "type": "object",
@@ -1148,24 +1060,19 @@
             "highlight": {
               "type": "object",
               "additionalProperties": false,
+              "description": "Bars to color: labels (names on the axis; the column names when one row is drawn), a rank or a side of the target.",
               "properties": {
                 "labels": {
                   "type": "array",
-                  "minItems": 1,
-                  "maxItems": 50,
                   "items": {
                     "type": "string"
                   }
                 },
                 "top": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 50
+                  "type": "integer"
                 },
                 "bottom": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 50
+                  "type": "integer"
                 },
                 "below_target": {
                   "type": "boolean"
@@ -1177,13 +1084,12 @@
             },
             "unit": {
               "type": "string",
-              "maxLength": 12,
-              "description": "Display unit."
+              "maxLength": 12
             },
             "caption": {
               "type": "string",
               "maxLength": 200,
-              "description": "Source or other caption below the chart."
+              "description": "Source line below the chart."
             }
           }
         },
@@ -1235,15 +1141,11 @@
           "properties": {
             "path": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 4096,
-              "description": "Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1)."
+              "description": "Vault-relative path of a CSV or a Markdown note with a table."
             },
             "table": {
               "type": "integer",
-              "minimum": 1,
-              "maximum": 1000,
-              "description": "Markdown notes only: which pipe table to read, 1-based; default 1."
+              "description": "Markdown note: which table, default 1."
             },
             "goal": {
               "type": "string",
@@ -1262,37 +1164,30 @@
             },
             "request": {
               "type": "string",
-              "minLength": 1,
               "maxLength": 500,
-              "description": "User request text to parse goal, periods, target value and highlight."
+              "description": "The user's words: goal, periods, target value and highlight are read from them."
             },
             "label": {
               "type": "string",
-              "description": "Override category or period column."
+              "description": "Category or period column."
             },
             "values": {
               "type": "array",
-              "minItems": 1,
-              "maxItems": 12,
               "items": {
                 "type": "string"
               },
-              "description": "Override numeric value columns (1–12)."
+              "description": "Numeric columns."
             },
             "reference": {
               "type": "string",
-              "description": "target goal: reference numeric column."
+              "description": "target goal: column to compare with."
             },
             "top": {
               "type": "integer",
-              "minimum": 1,
-              "maximum": 50,
-              "description": "rank goal: number of items (default 10)."
+              "description": "rank goal, default 10."
             },
             "filter": {
               "type": "array",
-              "maxItems": 8,
-              "description": "Same conditions as eda_analyze, applied before classification and charting.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -1331,7 +1226,7 @@
                 "base",
                 "target"
               ],
-              "description": "change or compare goal: explicit period column and base/target values.",
+              "description": "change or compare goal.",
               "properties": {
                 "column": {
                   "type": "string"
@@ -1346,30 +1241,23 @@
             },
             "target_value": {
               "type": "number",
-              "description": "Explicit numeric target line value."
+              "description": "Value of the target line."
             },
             "highlight": {
               "type": "object",
               "additionalProperties": false,
-              "description": "Explicit bar highlight selector.",
               "properties": {
                 "labels": {
                   "type": "array",
-                  "minItems": 1,
-                  "maxItems": 50,
                   "items": {
                     "type": "string"
                   }
                 },
                 "top": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 50
+                  "type": "integer"
                 },
                 "bottom": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 50
+                  "type": "integer"
                 },
                 "below_target": {
                   "type": "boolean"
@@ -5404,7 +5292,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-9f42eff8\". 노트에는 번호가 아니라 블록을 넣습니다.\n좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n인자를 이렇게 읽었습니다: labels의 이름을 점 이름(series[].text)으로 붙였습니다: A, B.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-cbdd033a\". 노트에는 번호가 아니라 블록을 넣습니다.\n좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5414,11 +5302,11 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
-          "chartId": "chart-9f42eff8",
-          "staticBlock": "```chart-hands-static\n{\"type\":\"scatter\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2],\"x\":[1,2]}]}\n```",
+          "chartId": "chart-cbdd033a",
+          "staticBlock": "```chart-hands-static\n{\"type\":\"scatter\",\"series\":[{\"name\":\"Series\",\"values\":[1,2],\"x\":[1,2],\"text\":[\"A\",\"B\"]}]}\n```",
           "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
-          "ignoredArgs": [
-            "labels"
+          "normalizedArgs": [
+            "labels → series[].text"
           ],
           "facts": {
             "type": "scatter",
@@ -5463,7 +5351,7 @@
           "factLines": [
             "좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목"
           ],
-          "reportSnippet": "```plotly\n{\n  \"data\": [\n    {\n      \"x\": [\n        1,\n        2\n      ],\n      \"y\": [\n        1,\n        2\n      ],\n      \"type\": \"scatter\",\n      \"mode\": \"markers\",\n      \"name\": \"Series\",\n      \"marker\": {\n        \"size\": 8,\n        \"color\": \"#2563EB\",\n        \"symbol\": \"circle\"\n      }\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"yaxis\": {\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 50,\n      \"autoexpand\": true,\n      \"t\": 24\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목"
+          "reportSnippet": "```plotly\n{\n  \"data\": [\n    {\n      \"x\": [\n        1,\n        2\n      ],\n      \"y\": [\n        1,\n        2\n      ],\n      \"type\": \"scatter\",\n      \"mode\": \"markers+text\",\n      \"text\": [\n        \"A\",\n        \"B\"\n      ],\n      \"textposition\": \"top center\",\n      \"name\": \"Series\",\n      \"marker\": {\n        \"size\": 8,\n        \"color\": \"#2563EB\",\n        \"symbol\": \"circle\"\n      }\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"yaxis\": {\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 50,\n      \"autoexpand\": true,\n      \"t\": 24\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목"
         }
       }
     },
@@ -5497,7 +5385,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-0e1f2e04\". 노트에는 번호가 아니라 블록을 넣습니다.\n좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 값 축 제목(단위)이 없습니다.\n  - 제목이 없습니다.\n인자를 이렇게 읽었습니다: labels의 이름을 점 이름(series[].text)으로 붙였습니다: A, B.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-f6ec50de\". 노트에는 번호가 아니라 블록을 넣습니다.\n좌표 범위: x 1~2, y 1~2, 원 크기 2~3 · 표시 2항목 중 유효 2항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -5507,11 +5395,11 @@
             "값 축 제목(단위)이 없습니다.",
             "제목이 없습니다."
           ],
-          "chartId": "chart-0e1f2e04",
-          "staticBlock": "```chart-hands-static\n{\"type\":\"bubble\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2],\"x\":[1,2],\"size\":[2,3]}]}\n```",
+          "chartId": "chart-f6ec50de",
+          "staticBlock": "```chart-hands-static\n{\"type\":\"bubble\",\"series\":[{\"name\":\"Series\",\"values\":[1,2],\"x\":[1,2],\"size\":[2,3],\"text\":[\"A\",\"B\"]}]}\n```",
           "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
-          "ignoredArgs": [
-            "labels"
+          "normalizedArgs": [
+            "labels → series[].text"
           ],
           "facts": {
             "type": "bubble",
@@ -5545,6 +5433,14 @@
                     "min": "1",
                     "max": "2"
                   }
+                },
+                "size": {
+                  "min": 2,
+                  "max": 3,
+                  "display": {
+                    "min": "2",
+                    "max": "3"
+                  }
                 }
               }
             ],
@@ -5554,9 +5450,9 @@
             }
           },
           "factLines": [
-            "좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목"
+            "좌표 범위: x 1~2, y 1~2, 원 크기 2~3 · 표시 2항목 중 유효 2항목"
           ],
-          "reportSnippet": "```plotly\n{\n  \"data\": [\n    {\n      \"x\": [\n        1,\n        2\n      ],\n      \"y\": [\n        1,\n        2\n      ],\n      \"type\": \"scatter\",\n      \"mode\": \"markers\",\n      \"marker\": {\n        \"size\": [\n          2,\n          3\n        ],\n        \"sizemode\": \"area\",\n        \"sizeref\": 0.00375,\n        \"sizemin\": 4,\n        \"color\": \"#2563EB\",\n        \"symbol\": \"circle\",\n        \"opacity\": 0.7,\n        \"line\": {\n          \"color\": \"#FFFFFF\",\n          \"width\": 1\n        }\n      },\n      \"name\": \"Series\"\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"yaxis\": {\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 50,\n      \"autoexpand\": true,\n      \"t\": 24\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 좌표 범위: x 1~2, y 1~2 · 표시 2항목 중 유효 2항목"
+          "reportSnippet": "```plotly\n{\n  \"data\": [\n    {\n      \"x\": [\n        1,\n        2\n      ],\n      \"y\": [\n        1,\n        2\n      ],\n      \"type\": \"scatter\",\n      \"mode\": \"markers+text\",\n      \"text\": [\n        \"A\",\n        \"B\"\n      ],\n      \"textposition\": \"top center\",\n      \"marker\": {\n        \"size\": [\n          2,\n          3\n        ],\n        \"sizemode\": \"area\",\n        \"sizeref\": 0.00375,\n        \"sizemin\": 4,\n        \"color\": \"#2563EB\",\n        \"symbol\": \"circle\",\n        \"opacity\": 0.7,\n        \"line\": {\n          \"color\": \"#FFFFFF\",\n          \"width\": 1\n        }\n      },\n      \"name\": \"Series\"\n    }\n  ],\n  \"layout\": {\n    \"xaxis\": {\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"yaxis\": {\n      \"automargin\": true,\n      \"showgrid\": true,\n      \"gridcolor\": \"#E2E8F0\",\n      \"griddash\": \"dot\",\n      \"showline\": false,\n      \"zeroline\": false\n    },\n    \"margin\": {\n      \"l\": 50,\n      \"r\": 30,\n      \"b\": 50,\n      \"autoexpand\": true,\n      \"t\": 24\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 좌표 범위: x 1~2, y 1~2, 원 크기 2~3 · 표시 2항목 중 유효 2항목"
         }
       }
     },
@@ -6435,6 +6331,71 @@
             "지표값 1, 기준값 2, 차이 −1, 기준 대비 50% · 표시 1항목 중 유효 1항목"
           ],
           "reportSnippet": "```plotly\n{\n  \"data\": [\n    {\n      \"type\": \"indicator\",\n      \"mode\": \"number+delta\",\n      \"value\": 1,\n      \"delta\": {\n        \"reference\": 2,\n        \"relative\": true,\n        \"valueformat\": \".1%\",\n        \"increasing\": {\n          \"color\": \"#0F766E\"\n        },\n        \"decreasing\": {\n          \"color\": \"#C2410C\"\n        }\n      },\n      \"title\": {\n        \"text\": \"Series\"\n      },\n      \"number\": {\n        \"valueformat\": \",\",\n        \"font\": {\n          \"color\": \"#0F172A\"\n        }\n      }\n    }\n  ],\n  \"layout\": {\n    \"margin\": {\n      \"l\": 20,\n      \"r\": 20,\n      \"t\": 20,\n      \"b\": 20,\n      \"autoexpand\": true\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 지표값 1, 기준값 2, 차이 −1, 기준 대비 50% · 표시 1항목 중 유효 1항목"
+        }
+      }
+    },
+    {
+      "name": "build_chart",
+      "args": {
+        "type": "gauge",
+        "labels": [
+          "A",
+          "B"
+        ],
+        "series": [
+          {
+            "name": "Series",
+            "values": [
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock에는 계기판이 없고 숫자와 목표 차이만 그려집니다. 계기판을 남기려면 HWPX로 내보낼 노트에도 staticBlock 대신 reportSnippet을 넣으세요.\n쓰이지 않아 무시한 인자: labels\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-f69beeb8\". 노트에는 번호가 아니라 블록을 넣습니다.\n지표값 1, 기준값 2, 차이 −1, 기준 대비 50% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+          }
+        ],
+        "structuredContent": {
+          "valid": true,
+          "problems": 0,
+          "advice": [
+            "제목이 없습니다."
+          ],
+          "chartId": "chart-f69beeb8",
+          "staticBlock": "```chart-hands-static\n{\"type\":\"indicator\",\"labels\":[\"A\",\"B\"],\"series\":[{\"name\":\"Series\",\"values\":[1,2]}]}\n```",
+          "staticBlockUse": "renders in notes too; put it in place of reportSnippet in a note an agent will export to HWPX; for PPTX pass chartId instead, to create_deck as slides[].chart",
+          "ignoredArgs": [
+            "labels"
+          ],
+          "normalizedArgs": [
+            "type gauge → indicator"
+          ],
+          "facts": {
+            "type": "indicator",
+            "place": false,
+            "scope": {
+              "shown": 1,
+              "valid": 1
+            },
+            "value": 1,
+            "display": {
+              "value": "1",
+              "reference": "2",
+              "difference": "−1",
+              "ratio": "50%"
+            },
+            "reference": 2,
+            "difference": -1,
+            "ratio": 0.5
+          },
+          "factLines": [
+            "지표값 1, 기준값 2, 차이 −1, 기준 대비 50% · 표시 1항목 중 유효 1항목"
+          ],
+          "reportSnippet": "```plotly\n{\n  \"data\": [\n    {\n      \"type\": \"indicator\",\n      \"mode\": \"gauge+number+delta\",\n      \"value\": 1,\n      \"delta\": {\n        \"reference\": 2,\n        \"relative\": true,\n        \"valueformat\": \".1%\",\n        \"increasing\": {\n          \"color\": \"#0F766E\"\n        },\n        \"decreasing\": {\n          \"color\": \"#C2410C\"\n        }\n      },\n      \"gauge\": {\n        \"axis\": {\n          \"range\": [\n            0,\n            2\n          ]\n        },\n        \"threshold\": {\n          \"value\": 2\n        }\n      },\n      \"title\": {\n        \"text\": \"Series\"\n      },\n      \"number\": {\n        \"valueformat\": \",\",\n        \"font\": {\n          \"color\": \"#0F172A\"\n        }\n      }\n    }\n  ],\n  \"layout\": {\n    \"margin\": {\n      \"l\": 20,\n      \"r\": 20,\n      \"t\": 20,\n      \"b\": 20,\n      \"autoexpand\": true\n    },\n    \"font\": {\n      \"color\": \"#334155\"\n    }\n  },\n  \"config\": {\n    \"responsive\": true,\n    \"displaylogo\": false\n  }\n}\n```\n\n- 지표값 1, 기준값 2, 차이 −1, 기준 대비 50% · 표시 1항목 중 유효 1항목"
         }
       }
     },
@@ -8410,7 +8371,7 @@
         "content": [
           {
             "type": "text",
-            "text": "분석 결과 필드는 value, share 중 하나여야 합니다. 예: source:{\"path\":\"data.csv\",\"analysis\":{\"type\":\"aggregate\",\"columns\":[\"month\",\"value\"]}},series:[{\"column\":\"value\"}]"
+            "text": "series[].column은 결과 필드 중 하나여야 합니다: value(값), share(비율). 예: source:{\"path\":\"data.csv\",\"analysis\":{\"type\":\"aggregate\",\"columns\":[\"month\",\"value\"]}},series:[{\"column\":\"value\"}]"
           }
         ],
         "structuredContent": {
@@ -17230,7 +17191,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-ebddf37d\". 노트에는 번호가 아니라 블록을 넣습니다.\n지표값 14.3%, 기준값 30.0%, 차이 −15.7%p, 기준 대비 47.7% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
+            "text": "Built a plotly block. Basic checks found no problems; call check_chart for full Plotly schema validation.\n참고(사용자에게 알릴 선택 사항입니다. 차트는 완성됐으니 이것만을 위해 다시 만들거나 다시 검사하지 마세요):\n  - 제목이 없습니다.\nstaticBlock에는 계기판이 없고 숫자와 목표 차이만 그려집니다. 계기판을 남기려면 HWPX로 내보낼 노트에도 staticBlock 대신 reportSnippet을 넣으세요.\nstaticBlock도 노트에서 차트로 그려집니다. HWPX로 내보낼 노트에는 staticBlock을 넣으세요. 짧아서 그대로 옮기기 쉽습니다. plotly 블록도 HWPX Exporter가 그림으로 담습니다(check_export로 확인). PPTX의 create_deck·check_deck에는 차트 내용을 옮겨 적지 않고 번호만 줍니다: slides[].chart = \"chart-ebddf37d\". 노트에는 번호가 아니라 블록을 넣습니다.\n지표값 14.3%, 기준값 30.0%, 차이 −15.7%p, 기준 대비 47.7% · 표시 1항목 중 유효 1항목\n다음 단계: 노트에 넣으라는 요청이면 편집 도구로 그 노트에 넣으세요. 그 노트를 HWPX로 내보낼 계획이면 staticBlock을, 아니면 reportSnippet을 넣습니다. 답에만 보인 차트는 노트에 저장되지 않습니다."
           }
         ],
         "structuredContent": {
@@ -19423,7 +19384,7 @@
         "content": [
           {
             "type": "text",
-            "text": "series[].column에 분석 결과 필드(value, share)를 주세요. 예: source:{\"path\":\"data.csv\",\"analysis\":{\"type\":\"aggregate\",\"columns\":[\"month\",\"value\"]}},series:[{\"column\":\"value\"}]"
+            "text": "series[].column에 그릴 결과 필드를 주세요: value(값), share(비율). 예: source:{\"path\":\"data.csv\",\"analysis\":{\"type\":\"aggregate\",\"columns\":[\"month\",\"value\"]}},series:[{\"column\":\"value\"}]"
           }
         ],
         "structuredContent": {
@@ -21323,7 +21284,7 @@
         "content": [
           {
             "type": "text",
-            "text": "type이 없습니다. 차트 유형을 type에 주세요: line, area, bar, barh, combo, scatter, bubble, pie, donut, treemap, sunburst, waterfall, funnel, histogram, box, violin, heatmap, radar, indicator. 예: {\"type\":\"bar\",\"labels\":[\"A\"],\"series\":[{\"values\":[1]}]}"
+            "text": "type이 없습니다. 차트 유형을 type에 주세요: line, area, bar, barh, combo, scatter, bubble, pie, donut, treemap, sunburst, waterfall, funnel, histogram, box, violin, heatmap, radar, indicator, gauge. 예: {\"type\":\"bar\",\"labels\":[\"A\"],\"series\":[{\"values\":[1]}]}"
           }
         ],
         "structuredContent": {

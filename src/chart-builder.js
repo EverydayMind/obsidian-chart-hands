@@ -3,6 +3,7 @@ import { PALETTE } from './chart-guide.js';
 import { chartDisplay, displayGroup, highlightIndices, joinUnit, unitParts } from './chart-facts.js';
 import { labelAxis, looksNumeric } from './axis-format.js';
 import { slicesAcross } from './pie-slices.js';
+import { pointsShape } from './plain-readings.js';
 import { fitRows, fitValueLabels, isKoreanChart, labelHighlighted, padNegativeHorizontalBars, padPointNames, showUnit, targetSide, titlePlace, topMargin } from './chart-look.js';
 
 export const CHART_TYPES = [
@@ -10,6 +11,8 @@ export const CHART_TYPES = [
     'pie', 'donut', 'treemap', 'sunburst', 'waterfall', 'funnel',
     'histogram', 'box', 'violin', 'heatmap', 'radar', 'indicator'
 ];
+/** The names a caller can give. A gauge is what an indicator with its dial is called. */
+export const CHART_TYPE_NAMES = [...CHART_TYPES, 'gauge'];
 // Data shape of each type: labels plus one value per label, raw observations, or x/y points.
 const PER_LABEL = ['line', 'area', 'bar', 'barh', 'combo', 'pie', 'donut', 'treemap', 'sunburst', 'waterfall', 'funnel', 'heatmap', 'radar'];
 const POINTS = ['scatter', 'bubble'];
@@ -36,12 +39,38 @@ const highlightPair = style => (style === 'print' ? ['#111827', '#D1D5DB'] : [PA
 const fail = (message) => {
     throw new Error(message);
 };
-export function checkSeriesInputs(series, locale) {
+export function checkSeriesInputs(series, locale, type) {
     if (!Array.isArray(series)) return;
+    const shape = POINTS.includes(type) ? ` ${pointsShape(type, locale)}` : '';
     series.forEach((entry, i) => {
         if (entry && Object.hasOwn(entry, 'column') && Object.hasOwn(entry, 'values')) fail(locale === 'ko'
-            ? `series[${i}]에 column과 values가 함께 있습니다. CSV 값이면 values를 빼고 source를 주세요. 숫자를 직접 주면 column을 빼세요.`
-            : `series[${i}] has both column and values. For CSV values, remove values and provide source. For direct numbers, remove column.`);
+            ? `series[${i}]에 column과 values가 함께 있습니다. CSV 값이면 values를 빼고 source를 주세요. 숫자를 직접 주면 column을 빼세요.${shape}`
+            : `series[${i}] has both column and values. For CSV values, remove values and provide source. For direct numbers, remove column.${shape}`);
+    });
+}
+
+/** The most categories a call lists, and the most bins of a histogram. */
+const MOST_ITEMS = 200;
+const MOST_VALUES = 2000, NAME_LENGTH = 100, MOST_NAMES_SHOWN = 30;
+
+/** The lists that stand in the call itself. What a file gives has bounds of its own, and a chart that is stored is drawn as it is. */
+export function checkGivenLists(args, locale = 'ko') {
+    const ko = locale === 'ko', count = value => value.toLocaleString('en-US');
+    const short = (key, list, most, instead) => {
+        if (Array.isArray(list) && list.length > most) fail(ko ? `${key}에는 ${count(most)}개까지 줄 수 있습니다(받은 것: ${count(list.length)}개). ${instead[0]}`
+            : `${key} takes up to ${count(most)} items (given: ${count(list.length)}). ${instead[1]}`);
+    };
+    for (const key of ['labels', 'parents', 'measure']) short(key, args[key], MOST_ITEMS, ['묶거나 상위 항목만 고르세요.', 'Group them or pick the largest ones.']);
+    (Array.isArray(args.series) ? args.series : []).forEach((entry, i) => {
+        if (!entry || typeof entry !== 'object') return;
+        for (const key of ['values', 'x', 'size', 'text']) short(`series[${i}].${key}`, entry[key], MOST_VALUES, ['파일에 있는 값이면 source로 읽게 하세요.', 'Let source read values that are in a file.']);
+        if (!POINTS.includes(args.type) || !Array.isArray(entry.text)) return;
+        const long = entry.text.find(name => String(name).length > NAME_LENGTH);
+        if (long !== undefined) fail(ko ? `series[${i}].text의 이름은 ${NAME_LENGTH}자까지입니다: ${String(long).slice(0, 40)}…` : `A name in series[${i}].text has up to ${NAME_LENGTH} characters: ${String(long).slice(0, 40)}…`);
+        // Names that do not match the points one by one stand at the wrong ones.
+        if (args.source === undefined && Array.isArray(entry.values) && entry.text.length !== entry.values.length) fail(ko
+            ? `series[${i}].text의 이름 ${entry.text.length}개가 점 ${entry.values.length}개와 맞지 않습니다. 점마다 이름 하나를 같은 순서로 주고, 이름을 붙이지 않을 점에는 ""를 주세요.`
+            : `series[${i}].text has ${entry.text.length} name(s) for ${entry.values.length} points. Give one name for each point, in the same order, and "" for a point without a name.`);
     });
 }
 
@@ -80,10 +109,11 @@ export function validateBuildArgs(args, locale = 'ko') {
     const stop = (message) => fail(joined([...domainErrors, message]));
     const error = (ko, en) => stop(text(ko, en));
     const reject = (key, allowed) => { domainErrors.push(text(`${key}은 ${allowed}에만 쓸 수 있습니다. 해당 유형으로 바꾸거나 인자를 빼세요.`, `${key} is only supported for ${allowed}; change the type or omit it.`)); };
-    checkSeriesInputs(series, locale);
+    checkSeriesInputs(series, locale, args.source === undefined ? type : undefined);
     if (PER_LABEL.includes(type) && Array.isArray(args.labels)) checkDuplicateLabels(args.labels, locale);
     if (args.style !== undefined && !['clean', 'plain', 'report', 'print', 'slides'].includes(args.style)) reject('style', 'clean, plain, report, print, slides');
     for (const [key, types] of [['parents', ['treemap', 'sunburst']], ['measure', ['waterfall']], ['bins', ['histogram']]]) if (args[key] !== undefined && !types.includes(type)) reject(key, types.join(', '));
+    if (type === 'histogram' && args.bins !== undefined && !(Number.isInteger(args.bins) && args.bins >= 1 && args.bins <= MOST_ITEMS)) error(`bins는 1~${MOST_ITEMS}의 정수여야 합니다.`, `bins must be an integer from 1 to ${MOST_ITEMS}.`);
     if (args.range_slider && !RANGE_SLIDER.includes(type)) reject('range_slider', RANGE_SLIDER.join(', '));
     if (args.gauge !== undefined && (type !== 'indicator' || typeof args.gauge !== 'boolean')) reject('gauge', 'indicator (boolean)');
     const expandsSeries = args.source?.analysis?.type === 'pivot';
@@ -127,7 +157,8 @@ export function validateBuildArgs(args, locale = 'ko') {
         const bar = type === 'combo' ? series.findIndex((s, i) => (s?.kind || (i ? 'line' : 'bar')) === 'bar') : 0;
         const ok = k === 'labels'
             ? (['bar', 'barh'].includes(type) || type === 'combo' && bar >= 0)
-            : (type === 'combo' && bar >= 0 || ['bar', 'barh'].includes(type) && series.length === 1);
+            // The rows of a file may leave one category, and then its series are the bars. The chart itself is checked once they are read.
+            : (type === 'combo' && bar >= 0 || ['bar', 'barh'].includes(type) && (series.length === 1 || args.source !== undefined && !args.source.analysis));
         if (!ok) {
             if (!['bar', 'barh'].includes(type) && !(type === 'combo' && bar >= 0)) error(`highlight은 bar, barh, 또는 막대가 있는 combo에만 쓸 수 있습니다(지금 type: ${type}). type을 bar나 barh로 바꾸거나 highlight를 빼세요.`, `highlight is only supported for bar, barh, or combo with a bar (type is ${type}); change type to bar or barh, or omit highlight.`);
             error('top·bottom·below_target·above_target은 단일 계열 막대에만 쓸 수 있습니다. 여러 계열이면 highlight.labels로 범주를 지정하세요.', 'top, bottom, below_target and above_target are only supported for a single bar series. With several series, use highlight.labels to pick categories.');
@@ -172,7 +203,7 @@ const checkTree = (labels, parents, values) => {
     }
 };
 
-const checkSeries = (args, labels) => {
+const checkSeries = (args, labels, locale) => {
     const { type, series } = args;
     if (!Array.isArray(series) || !series.length) {
         fail('series needs at least one entry with a values array.');
@@ -183,10 +214,12 @@ const checkSeries = (args, labels) => {
             fail(`${where}.values must be a non-empty array of numbers.`);
         }
         if (POINTS.includes(type) && (!isNumberList(entry.x) || entry.x.length !== entry.values.length)) {
-            fail(`${where}.x must be an array of numbers with the same length as values for a ${type} chart.`);
+            fail(locale === 'ko' ? `${where}.x에 values와 같은 개수(${entry.values.length})의 숫자를 주세요. ${pointsShape(type, locale)}`
+                : `${where}.x must be an array of numbers with the same length as values (${entry.values.length}). ${pointsShape(type, locale)}`);
         }
         if (type === 'bubble' && (!isNumberList(entry.size) || entry.size.length !== entry.values.length || entry.size.some(size => size < 0))) {
-            fail(`${where}.size must be an array of non-negative numbers with the same length as values for a bubble chart.`);
+            fail(locale === 'ko' ? `${where}.size에 values와 같은 개수(${entry.values.length})의 0 이상인 숫자를 주세요. ${pointsShape(type, locale)}`
+                : `${where}.size must be an array of non-negative numbers with the same length as values (${entry.values.length}). ${pointsShape(type, locale)}`);
         }
         if (PER_LABEL.includes(type) && entry.values.length !== labels.length) {
             fail(`${where}.values has ${entry.values.length} items but labels has ${labels.length}.`);
@@ -246,7 +279,8 @@ const buildTrace = (args, labels, entry, index, count, clean) => {
         Object.assign(trace, { x: entry.x, y: entry.values, type: 'scatter', mode: 'markers' });
         if (Array.isArray(entry.text) && entry.text.length) {
             trace.text = entry.text.map(String);
-            if (args.sourcePointLabels && entry.values.length <= 30) {
+            // More names than this cover each other; the text is then shown when a point is pointed at.
+            if (args.series.reduce((sum, item) => sum + (item.text?.filter(name => String(name).trim()).length ?? 0), 0) <= MOST_NAMES_SHOWN) {
                 trace.mode = 'markers+text';
                 trace.textposition = 'top center';
             }
@@ -835,7 +869,7 @@ export const buildChartDefinition = (args, { mode = 'strict', locale = 'ko' } = 
     if (PER_LABEL.includes(type) && !labels.length) {
         fail('labels is required for this chart type (categories, slice or node names, heatmap columns or radar axes).');
     }
-    checkSeries(args, labels);
+    checkSeries(args, labels, locale);
     const series = SINGLE_SERIES_TYPES.includes(type) ? args.series.slice(0, 1) : args.series;
     const config = clean ? { responsive: true, displaylogo: false } : { responsive: true };
     let data;

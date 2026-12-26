@@ -399,7 +399,7 @@ test('Part 4: horizontal bars with negative outside labels pad xaxis via autoran
 });
 
 test('the names of the outermost points fit inside the plot', () => {
-    const scatter = (names, x = [36, 50, 71]) => buildChartDefinition({ type: 'scatter', sourcePointLabels: true, series: [{ values: [44, 60, 46], x, text: names }] }, { locale: 'ko' });
+    const scatter = (names, x = [36, 50, 71]) => buildChartDefinition({ type: 'scatter', series: [{ values: [44, 60, 46], x, text: names }] }, { locale: 'ko' });
     const { include } = scatter(['제논', '형석', '실리콘 웨이퍼(300mm)']).layout.xaxis.autorangeoptions;
     assert.equal(include.length, 1);
     assert.ok(include[0] > 73 && include[0] < 80, String(include));
@@ -419,7 +419,7 @@ test('padding counts only what is drawn and keeps close coordinates apart', () =
     const withTarget = restyleChart({ data: [bar([-5, 3])], layout: { yaxis: { type: 'category' } } }, { style: 'report', target: { value: 40 } }, 'ko');
     assert.ok(withTarget.layout.xaxis.autorangeoptions.include[0] < report([bar([-5, 3])])[0]);
 
-    const far = buildChartDefinition({ type: 'scatter', sourcePointLabels: true, series: [{ values: [1, 2], x: [953540, 953541], text: ['긴 지점 이름 하나입니다', '긴 지점 이름 둘입니다'] }] }, { locale: 'ko' });
+    const far = buildChartDefinition({ type: 'scatter', series: [{ values: [1, 2], x: [953540, 953541], text: ['긴 지점 이름 하나입니다', '긴 지점 이름 둘입니다'] }] }, { locale: 'ko' });
     const [low, high] = far.layout.xaxis.autorangeoptions.include;
     assert.ok(low < 953540 && low > 953539 && high > 953541 && high < 953542, `${low} ${high}`);
 });

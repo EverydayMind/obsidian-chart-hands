@@ -27,7 +27,10 @@ export function rebuildComment(args, expandedPeriod = false) {
     return json.length <= REBUILD_LIMIT[version] ? `# chart-hands build ${version}: ${json}` : '';
 }
 
-export function readRebuild(source, normalizePath, locale) {
+// Several bar series with one category between them.
+const oneCategory = traces => Array.isArray(traces) && traces.length > 1 && traces.every(trace => trace?.type === 'bar' && new Set(tracePoints(trace)[0]).size === 1);
+
+export function readRebuild(source, normalizePath, locale, traces) {
     let marker;
     for (const line of source.split('\n')) {
         const text = line.trim();
@@ -54,6 +57,8 @@ export function readRebuild(source, normalizePath, locale) {
         const analysis = recipe.source.analysis;
         if (isRecord(analysis) && analysis.type === 'compare' && ['sort', 'rank_by', 'limit'].every(key => analysis[key] === undefined)
             && recipe.series.every(series => ['base', 'target'].includes(series.column))) analysis.sort = 'desc';
+        // Left out, stacked lets a build put the columns of one row on the axis. This chart was drawn with a series for each.
+        if (!isRecord(analysis) && ['bar', 'barh'].includes(recipe.type) && recipe.stacked === undefined && oneCategory(traces)) recipe.stacked = false;
         if (recipe.source.join !== undefined) {
             validateJoinSpec(recipe.source.join, locale);
             recipe.source.join.path = normalizePath(recipe.source.join.path);

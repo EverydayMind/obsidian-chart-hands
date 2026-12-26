@@ -239,6 +239,23 @@ test('every authored Korean source literal is exercised by the Korean output fix
         files['arguments.md'] = type === 'bar' ? `\`\`\`plotly\n${JSON.stringify({ data: [block] })}\n\`\`\`` : `\`\`\`${type}\n${JSON.stringify(block)}\n\`\`\``;
         await call('read_charts', { path: 'arguments.md' });
     }
+    // Arguments with one sensible reading, and the refusals that say how points are given.
+    files['stack.csv'] = '집단,답\nA,가\nA,나\nB,가';
+    await call('build_chart', { type: 'bar', stacked: true, source: { path: 'stack.csv', analysis: { type: 'pivot', columns: ['집단', '답'], function: 'count' } }, series: [{ column: 'share' }] });
+    const [firstArea, secondArea] = ['가', '나'].map(column => ({ column }));
+    await call('build_chart', { type: 'bar', source: { path: 'areas.csv', labels: '월', filter: [{ column: '월', op: 'eq', value: '2026-01' }] }, series: [firstArea, secondArea] });
+    const twoMonths = { type: 'compare', columns: ['가', '나'], period: { column: '월', base: '2026-01', target: '2026-02' } };
+    for (const series of [[firstArea, secondArea], [{ ...firstArea, name: 'A' }, secondArea], [{ column: '다' }]]) await call('build_chart', { type: 'bar', source: { path: 'areas.csv', analysis: twoMonths }, series });
+    await call('build_chart', { type: 'line', source: { path: 'areas.csv', analysis: twoMonths }, series: [firstArea, secondArea] });
+    await call('build_chart', { type: 'bar', source: { path: 'areas.csv', sort: { column: 'rate' }, analysis: twoMonths }, series: [{ column: 'rate' }] });
+    await call('build_chart', { type: 'waterfall', labels: ['처음', '입고', '끝'], measure: ['total', 'relative', 'total'], series: [{ values: [10, 5, 14] }] });
+    for (const series of [[{ x: [1, 2], values: [3], size: [1, 2] }], [{ x: [1], values: [3], size: [1, 2] }], [{ x: [1], values: [3], size: [1], text: ['가', '나'] }], [{ column: '가' }], [{ column: '가', values: [1] }]]) await call('build_chart', { type: 'bubble', series });
+    await call('build_chart', { type: 'bar', labels: Array.from({ length: 201 }, (_, i) => String(i)), series: [{ values: [1] }] });
+    await call('build_chart', { type: 'histogram', series: [{ values: Array.from({ length: 2001 }, (_, i) => i) }] });
+    await call('build_chart', { type: 'scatter', series: [{ x: [1], values: [2], text: ['가'.repeat(101)] }] });
+    await call('build_chart', { type: 'histogram', bins: 0, series: [{ values: [1, 2] }] });
+    files['years.csv'] = '월,값\n2025-11,1\n2025-12,2\n2026-01,3';
+    await call('build_chart', { type: 'line', source: { path: 'years.csv', labels: '월', filter: [{ column: '월', op: 'prefix', value: '2025' }] }, series: [{ column: '값' }] });
     const longPeriod = 'x'.repeat(1000);
     files['long.csv'] = `group,value,year\nA,1,${longPeriod}a\nA,2,${longPeriod}b`;
     await call('build_chart', { type: 'bar', source: { path: 'long.csv', analysis: { type: 'compare', columns: ['group', 'value'], period: { column: 'year', base: `${longPeriod}a`, target: `${longPeriod}b` } } }, series: [{ column: 'difference' }] });

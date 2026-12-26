@@ -169,6 +169,43 @@ export function rangeLines(dataset, filter, locale, filterName) {
     });
 }
 
+/**
+ * A year or a month taken by its text ends with it. Where a column of periods goes on after the last of several that were
+ * taken so, that is said with the condition that takes them all: "from 2025" given as the text 2025 left out all of 2026
+ * without a word of it. A text that is no period, as the Q1 of every year, has no such condition, and nothing is said.
+ */
+export function laterPeriodLines(dataset, filter, locale, filterName) {
+    const conditions = (Array.isArray(filter) ? filter : []).map(condition => ({ condition, index: indexOf(dataset, condition.column, locale) }));
+    const alone = conditions.filter(({ condition, index }) => condition.op === 'prefix' && conditions.filter(other => other.index === index).length === 1);
+    const select = given => selectRows(dataset, given, locale, filterName);
+    let chosen;
+    return alone.flatMap(({ condition, index }) => {
+        const [period] = periodsOf(dataset, [index]);
+        if (!period) return [];
+        /** The periods of these rows as they are written, from the first to the last. */
+        const written = rows => {
+            const starts = new Map();
+            for (const { row } of rows) {
+                const cell = row[index].trim();
+                if (!starts.has(cell)) starts.set(cell, period.start(cell));
+            }
+            return [...starts].filter(([, start]) => start !== undefined).sort((a, b) => a[1] - b[1]);
+        };
+        chosen ??= select(conditions.map(item => item.condition));
+        const taken = written(chosen);
+        if (taken.length < 2) return [];
+        const whole = { ...condition, op: 'gte' }, [last, until] = taken.at(-1);
+        let open;
+        try { open = written(select(conditions.map(item => item.condition === condition ? whole : item.condition))); } catch { return []; }
+        // The open range is what was taken and later periods. Another spelling of a period that was taken is no later one.
+        const names = new Set(taken.map(([cell]) => cell)), more = open.filter(([cell]) => !names.has(cell));
+        if (!more.length || open.length - more.length !== taken.length || more.some(([, start]) => start <= until)) return [];
+        const name = dataset.headers[index], end = more.at(-1)[0];
+        return [locale === 'ko' ? `${name}은(는) ${short(last)}까지만 골랐습니다. 자료는 ${short(end)}까지 있고, 끝까지 고르는 조건은 ${JSON.stringify(whole)}입니다.`
+            : `${name} was selected only up to ${short(last)}. The data goes on to ${short(end)}; the condition ${JSON.stringify(whole)} selects all of it to the end.`];
+    });
+}
+
 /** That contains "A|B" picked the rows with one of the texts, and how many hold each of them. */
 export function eitherLines(dataset, filter, locale, filterName) {
     return (Array.isArray(filter) ? filter : []).flatMap(condition => {

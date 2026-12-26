@@ -12,6 +12,7 @@ import { between, meanOf, minus, sumOf, tidy } from './exact.js';
 import { groupSpread } from './group-spread.js';
 import { columnMoneyUnit, columnStatedUnit } from './unit-check.js';
 import { sliceColumns, slicesAcross, slicesChange } from './pie-slices.js';
+import { readPlainly } from './plain-readings.js';
 // Small, bounded CSV analysis engine. Analysis results contain no renderer-specific values.
 const MAX_ROWS = 100000;
 const MAX_COLUMNS = 100;
@@ -387,9 +388,11 @@ function rejectTextSummary(spec, facts, rowCount, locale, path) {
     const helpEn = grouped
         ? `To count responses by ${spec.by}, give pivot [response column, group column] and function count. It returns counts and shares within each group.`
         : 'For counts and shares by response, give aggregate [response column] and function count.';
+    // The example is taken as it stands, also for a chart with a bar for each group, where the order is the other way round.
+    const stack = grouped ? `"analysis":${JSON.stringify({ ...JSON.parse(example), columns: [spec.by, textColumns[0].name] })}, series:[{"column":"share"}], stacked:true` : '';
     throw edaError(locale,
-        `${path}.columns: ${ko}${mixed ? ' summary의 columns에서 이 응답 열을 빼세요.' : ''} ${helpKo} 예: ${example}`,
-        `${path}.columns: Summary cannot count these categorical response columns: ${en}.${mixed ? ' Leave these response columns out of summary columns.' : ''} ${helpEn} Example: ${example}`);
+        `${path}.columns: ${ko}${mixed ? ' summary의 columns에서 이 응답 열을 빼세요.' : ''} ${helpKo} 예: ${example}${stack ? `. build_chart로 집단마다 응답 비율을 쌓은 막대를 그릴 때는 순서가 반대입니다: ${stack}` : ''}`,
+        `${path}.columns: Summary cannot count these categorical response columns: ${en}.${mixed ? ' Leave these response columns out of summary columns.' : ''} ${helpEn} Example: ${example}${stack ? `. For build_chart with a bar for each group, its response shares stacked, the order is the other way round: ${stack}` : ''}`);
 }
 
 function groupedSummary(dataset, spec, locale, path, chartType) {
@@ -465,7 +468,7 @@ function pivot(dataset, spec, locale, chartType = 'heatmap', path = 'analysis') 
         const value = facts?.parsed[i];
         if (value != null) cell.values.push(value);
     });
-    const seriesLimit = chartType === 'heatmap' ? 30 : 12;
+    const seriesLimit = chartType === 'heatmap' ? 30 : MOST_SERIES;
     const cellLimit = chartType === 'heatmap' ? 1500 : 7500;
     const cellCount = xNames.size * cells.size;
     if (cells.size > seriesLimit || cellCount > cellLimit) {
@@ -1178,6 +1181,18 @@ export function normalizeChartAnalysis(args) {
             ko: `pivot의 analysis.sort ${sort}은 뺐습니다(기간은 시간순, 그 밖은 이름순으로 놓습니다)`,
             en: `dropped pivot analysis.sort ${sort} (periods are ordered chronologically and other labels by name)` });
     }
+    // An order named by a field of the result is the order of the analysis.
+    if (['aggregate', 'compare'].includes(type) && plainObject(source.sort) && Object.keys(source.sort).every(key => ['column', 'order'].includes(key)) && [undefined, 'asc', 'desc'].includes(source.sort.order)) {
+        const { column, order = 'desc' } = source.sort, ranked = type === 'compare' && ['difference', 'rate'].includes(column);
+        if ((ranked || type === 'aggregate' && column === 'value') && [undefined, order].includes(analysis.sort) && (!ranked || [undefined, column].includes(analysis.rank_by))) {
+            delete source.sort;
+            Object.assign(analysis, { sort: order }, ranked ? { rank_by: column } : {});
+            const moved = ranked ? `sort ${JSON.stringify(order)}, rank_by ${JSON.stringify(column)}` : `sort ${JSON.stringify(order)}`;
+            changes.push({ entry: 'source.sort → source.analysis.sort',
+                ko: `source.sort는 분석 결과의 순서라 source.analysis로 옮겼습니다: ${moved}`,
+                en: `moved source.sort, which orders the result, into source.analysis: ${moved}` });
+        }
+    }
     const value = type === 'pivot' ? columns[2] : type === 'aggregate' ? columns[1]
         : type === 'summary' && columns.length === 1 ? columns[0] : undefined;
     const chartType = args.type ?? (type === 'summary' && columns.length === 1 && analysis.by === undefined ? 'indicator' : undefined);
@@ -1231,6 +1246,17 @@ export function analysisChartDefaults(result, spec) {
     }
 }
 
+/** The result fields with what each one holds: a caller that is shown bare names copies the field of the example. */
+function fieldMeanings(fields, spec, locale) {
+    const ko = locale === 'ko', counts = spec?.function === 'count' || spec?.type === 'aggregate' && spec.columns?.length === 1;
+    const words = {
+        value: counts ? ['건수', 'count'] : ['값', 'amount'], share: ['비율', 'percentage'], base: ['앞 기간의 값', 'value of the first period'], target: ['뒤 기간의 값', 'value of the second period'],
+        difference: ['증감', 'change'], rate: ['증감률', 'change rate'], reference: ['기준값', 'reference value'], ratio: ['기준 대비 비율', 'ratio to the reference'],
+        base_share: ['앞 기간의 비중', 'share in the first period'], target_share: ['뒤 기간의 비중', 'share in the second period'], share_change: ['비중 변화', 'change of the share']
+    };
+    return fields.map(field => `${field}(${words[field][ko ? 0 : 1]})`).join(', ');
+}
+
 function analysisSourceExample(args, locale, resolvedFields) {
     const source = args.source;
     const path = typeof source.path === 'string' && source.path.trim() ? source.path : 'data.csv';
@@ -1262,11 +1288,12 @@ function analysisSourceExample(args, locale, resolvedFields) {
     }
     const analysisType = analysis.type;
     const chartType = args.type;
-    let fields, singleSeries, defaultField;
+    let fields, singleSeries, defaultField, defaultSides;
     if (analysisType === 'summary' || analysisType === 'pivot') {
         fields = matrixFields(analysis, chartType);
         singleSeries = true;
-        defaultField = 'value';
+        // Counts of groups of different sizes are compared as shares, which is also what is drawn when the type is left out.
+        defaultField = analysisType === 'pivot' && fields.includes('share') ? 'share' : 'value';
     } else if (chartType === 'waterfall') {
         fields = ['difference'];
         singleSeries = true;
@@ -1282,6 +1309,8 @@ function analysisSourceExample(args, locale, resolvedFields) {
         fields = periodMode ? ['base', 'target', 'difference', 'rate', ...compareShareFields] : ['value', 'reference', 'difference', 'ratio'];
         singleSeries = false;
         defaultField = periodMode ? 'target' : 'value';
+        // One side alone compares nothing.
+        if (SIDE_BY_SIDE_TYPES.includes(chartType)) defaultSides = periodMode ? ['base', 'target'] : ['value', 'reference'];
     } else {
         fields = ['value'];
         singleSeries = true;
@@ -1299,7 +1328,7 @@ function analysisSourceExample(args, locale, resolvedFields) {
     const matching = Array.isArray(args.series)
         ? args.series.filter(s => isObj(s) && typeof s.column === 'string' && fields.includes(s.column)).map(cleanSeries)
         : [];
-    const series = matching.length ? (singleSeries ? [matching[0]] : matching) : [{ column: defaultField }];
+    const series = matching.length ? (singleSeries ? [matching[0]] : matching) : (defaultSides ?? [defaultField]).map(column => ({ column }));
     const demoSource = { path, ...(source.table !== undefined ? { table: source.table } : {}), ...(source.join ? { join: source.join } : {}), analysis };
     const overflowNote = filterOverflow
         ? (locale === 'ko'
@@ -1482,14 +1511,14 @@ export function validateChartSource(args, locale = 'ko') {
     if (source.sort !== undefined && (!source.sort || typeof source.sort !== 'object' || Array.isArray(source.sort) || typeof source.sort.column !== 'string' || !source.sort.column || Object.keys(source.sort).some(k => !['column', 'order'].includes(k)) || (source.sort.order !== undefined && !['desc', 'asc'].includes(source.sort.order)))) collect('source.sort는 column과 선택적 order(desc 또는 asc)가 필요합니다.', 'source.sort requires column and an optional order (desc or asc).');
     if (source.limit !== undefined && (!Number.isInteger(source.limit) || source.limit < 1 || source.limit > 200)) collect('source.limit은 1~200의 정수여야 합니다.', 'source.limit must be an integer from 1 to 200.');
     if (hasAnalysis && (Object.hasOwn(args, 'labels') || !Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || typeof s !== 'object' || ['values', 'x', 'size'].some(k => Object.hasOwn(s, k))))) {
-        const { fields, text } = analysisSourceExample(args, locale);
+        const { fields, text } = analysisSourceExample(args, locale), meanings = fieldMeanings(fields, source.analysis, locale);
         if (Object.hasOwn(args, 'labels')) collect(
-            `범주는 분석 결과에서 오므로 labels를 주지 말고 series[].column에 분석 결과 필드(${fields.join(', ')})를 주세요. 예: ${text}`,
-            `Categories come from the analysis result; omit labels and provide an analysis result field (${fields.join(', ')}) in series[].column. Example: ${text}`
+            `범주는 분석 결과에서 오므로 labels를 주지 말고 series[].column에 그릴 결과 필드를 주세요: ${meanings}. 예: ${text}`,
+            `Categories come from the analysis result; omit labels and give the result field to draw in series[].column: ${meanings}. Example: ${text}`
         );
         else collect(
-            `series[].column에 분석 결과 필드(${fields.join(', ')})를 주세요. 예: ${text}`,
-            `Provide an analysis result field (${fields.join(', ')}) in series[].column. Example: ${text}`
+            `series[].column에 그릴 결과 필드를 주세요: ${meanings}. 예: ${text}`,
+            `Give the result field to draw in series[].column: ${meanings}. Example: ${text}`
         );
     }
     if (errors.length) throw new Error(errors.slice(0, 10).join('\n'));
@@ -1637,6 +1666,29 @@ export function pivotItems(dataset, args, locale) {
     return { ...read, change: { entry: 'series → source.analysis.filter',
         ko: `계열 이름(${names.join(', ')})이 ${column} 열의 항목이라 그 항목만 골랐습니다: source.analysis.filter ${JSON.stringify(filter)}`,
         en: `the series names ${names.join(', ')} are items of ${column}, so only those items are drawn: source.analysis.filter ${JSON.stringify(filter)}` } };
+}
+
+const SIDE_BY_SIDE_TYPES = ['bar', 'barh', 'line', 'area', 'radar'];
+
+/** A comparison of two periods whose series name the compared columns or groups, not fields of the result, asks for the two periods side by side for each of them. */
+export function comparedItems(dataset, args, locale) {
+    const { source, series, type } = args, spec = source?.analysis;
+    // On top of each other they would be parts of a period, which is another chart.
+    if (!plainObject(spec) || spec.type !== 'compare' || !Object.hasOwn(spec, 'period') || !SIDE_BY_SIDE_TYPES.includes(type) || args.stacked || !Array.isArray(series) || !series.length
+        || !series.every(entry => plainObject(entry) && typeof entry.column === 'string' && Object.keys(entry).every(key => ['column', 'name'].includes(key)))) return null;
+    const named = series.map(entry => entry.column), sides = [{ column: 'base' }, { column: 'target' }];
+    if (named.some(name => ['base', 'target', 'difference', 'rate', ...compareShareFields].includes(name)) || new Set(named).size !== named.length) return null;
+    const details = { sidesOnly: true };
+    let result;
+    try { result = analyzeSource(dataset, spec, locale, type, 'analysis', false, details); } catch { return null; }
+    const groups = result.groups.map(({ group }) => group);
+    const all = groups.length === named.length && named.every(name => groups.includes(name));
+    if (!all && (details.wide || named.length !== 1 || named[0] !== spec.columns[1])) return null;
+    const beside = ['bar', 'barh'].includes(type) ? ['나란히', 'side by side'] : ['계열 둘로', 'as two series'];
+    const unused = series.filter(entry => typeof entry.name === 'string' && entry.name.trim() && entry.name.trim() !== entry.column).map(entry => entry.name.trim());
+    return { series: sides, change: { entry: 'series → base, target',
+        ko: `series에 적은 ${named.join(', ')}은(는) 비교하는 항목이라, 항목마다 두 기간(${spec.period.base}, ${spec.period.target})의 값을 ${beside[0]} 그렸습니다${unused.length ? `(series[].name ${unused.join(', ')}은(는) 쓰지 않았습니다)` : ''}. 증감이나 증감률을 그리려면 series[].column에 difference나 rate를 주세요`,
+        en: `${named.join(', ')} in series are what is compared, so the values of both periods (${spec.period.base}, ${spec.period.target}) are drawn ${beside[1]} for each${unused.length ? ` (series[].name ${unused.join(', ')} is not used)` : ''}. For the change or the change rate give difference or rate in series[].column` } };
 }
 
 /**
@@ -1884,8 +1936,8 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     args.series.forEach((entry, i) => {
         if (entry.text !== undefined && entry.text.length !== selected.length) {
             const example = `source:${JSON.stringify({ path: 'data.csv', ...(points ? { x: source.x ?? 'x' } : {}), labels: source.labels ?? 'name' })}`;
-            fail(`series[${i}].text의 이름 ${entry.text.length}개가 점 ${selected.length}개와 맞지 않습니다. 열에서 점 이름을 가져오려면 series[].text를 빼고 source.labels에 그 열을 주세요. 예: ${example}.`,
-                `series[${i}].text has ${entry.text.length} label(s) for ${selected.length} points. To name points from a column, omit series[].text and set source.labels to that column, e.g. ${example}.`);
+            fail(`series[${i}].text의 이름 ${entry.text.length}개가 점 ${selected.length}개와 맞지 않습니다. 열에서 점 이름을 가져오려면 series[].text를 빼고 source.labels에 그 열을 주세요. 예: ${example}. 몇 점에만 이름을 붙이려면 나머지에는 ""를 주세요.`,
+                `series[${i}].text has ${entry.text.length} label(s) for ${selected.length} points. To name points from a column, omit series[].text and set source.labels to that column, e.g. ${example}. To name only some points, give "" for the others.`);
         }
     });
     const column = (i, numeric = false) => selected.map(({ row }) => numeric ? number(row[i]) : row[i]);
@@ -1962,6 +2014,12 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
         changes.push(slicesChange(resolved.labels[0], slices.labels));
         Object.assign(resolved, slices);
     }
+    const plain = readPlainly(resolved, { columns: args.series.map(entry => entry.column), labelColumn });
+    // The labels are column names then, and one row is drawn.
+    const turned = Boolean(slices) || plain.args.labels !== resolved.labels;
+    for (const key of Object.keys(resolved)) if (!Object.hasOwn(plain.args, key)) delete resolved[key];
+    Object.assign(resolved, plain.args);
+    changes.push(...plain.changes);
     const filter = conditionText(dataset, source.filter, locale);
     const sourceCaption = source.join ? joinedSourceLine(source, selected.length, locale, { filter })
         : normalize(`${locale === 'ko' ? '자료' : 'Source'}: ${source.path}${dataset.table ? ` ${locale === 'ko' ? '표' : 'table'} ${dataset.table.index}` : ''} · ${selected.length}${locale === 'ko' ? '행' : ' rows'}${filter ? ` · ${locale === 'ko' ? '조건' : 'filter'} ${filter}` : ''}`, 200);
@@ -1969,11 +2027,10 @@ export function resolveChartSource(dataset, args, locale = 'ko') {
     Object.defineProperties(resolved, {
         sourceCaption: { value: sourceCaption },
         seriesUnits: { value: seriesUnits },
-        beforeLimit: { value: selectedRows.length },
-        sourcePointLabels: { value: points && Boolean(sourceLabels) },
-        // The labels are column names then, and one row is drawn.
-        labelColumn: { value: slices ? '' : labelColumn },
-        ...(slices ? { drawnRows: { value: 1 } } : {}),
+        // The columns of the one row are on the axis then, and all of them are drawn.
+        beforeLimit: { value: turned ? resolved.labels.length : selectedRows.length },
+        labelColumn: { value: turned ? '' : labelColumn },
+        ...(turned ? { drawnRows: { value: 1 } } : {}),
         sortOrder: { value: sortOrder },
         valueSorted: { value: valueSorted },
         normalizedArgs: { value: alias ? ['source.x → source.labels'] : [] },
@@ -2006,6 +2063,12 @@ function orderHorizontal(resolved, ordered) {
 const WIDE_CHARACTER = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/u;
 const captionUnits = text => [...text].reduce((units, character) => units + (WIDE_CHARACTER.test(character) ? 2 : 1), 0);
 
+const MOST_STACKS_TOLD = 8, MOST_SERIES = 12;
+/** The other way round each item on the axis is a series, and a chart has only so many. */
+const wholesChange = ([axis, split], items) => ({ entry: 'share → of each stack',
+    ko: `누적이라서 비율은 ${axis}마다 합이 100%가 되게 계산했습니다${items > MOST_SERIES ? '' : `. ${split}마다 합이 100%인 그래프로 바꾸려면 source.analysis.columns를 ${JSON.stringify([split, axis])} 순서로 주세요`}`,
+    en: `stacked, so the shares add up to 100% for each ${axis}${items > MOST_SERIES ? '' : `. For a chart in which each ${split} adds up to 100%, give source.analysis.columns as ${JSON.stringify([split, axis])}`}` });
+
 function resolveMatrixSource(dataset, args, locale) {
     const fail = (ko, en) => { throw edaError(locale, ko, en); };
     const spec = args.source.analysis;
@@ -2024,7 +2087,7 @@ function resolveMatrixSource(dataset, args, locale) {
             `series: ${spec.type} needs one series with column ${fields.join(' or ')}. Example: ${example}`);
     }
     const { column, ...entry } = args.series[0];
-    let result, labels, series, unit;
+    let result, labels, series, unit, stackedChange, stacks;
     if (isPivot || grouped) {
         result = analyzeSource(dataset, spec, locale, args.type, path);
         ({ labels, series } = result.chart);
@@ -2036,7 +2099,14 @@ function resolveMatrixSource(dataset, args, locale) {
             checkDuplicateLabels(series.map(entry => entry.name), locale);
         }
         unit = column === 'share' ? '%' : result.unit ?? '';
-        series = series.map(({ name, values, shares }) => ({ ...entry, name, values: column === 'share' ? shares.map(value => value * 100) : values, quantity: column }));
+        // Parts on top of each other add up to a whole, so their shares are of the bar. Shares of different wholes add up to nothing.
+        const wholes = isPivot && column === 'share' && args.stacked === true ? labels.map((_, i) => sumOf(series.map(item => item.values[i]))) : null;
+        series = series.map(({ name, values, shares }) => ({ ...entry, name, values: column === 'share' ? (wholes ? values.map((value, i) => value / wholes[i]) : shares).map(value => value * 100) : values, quantity: column }));
+        if (wholes) {
+            stackedChange = wholesChange(spec.columns, labels.length);
+            // What is said of such a chart is said of each bar with its parts, which is the same count with the columns the other way round.
+            if (labels.length <= MOST_STACKS_TOLD) stacks = analyzeSource(dataset, { ...spec, columns: [spec.columns[1], spec.columns[0]] }, locale, 'heatmap', path);
+        }
     } else {
         const min = args.type === 'indicator' ? 1 : 2;
         const max = args.type === 'indicator' ? 1 : ['bar', 'barh'].includes(args.type) ? 20 : 8;
@@ -2112,6 +2182,8 @@ function resolveMatrixSource(dataset, args, locale) {
         sourceCaption: { value: sourceCaption },
         analysisResult: { value: result },
         calculatedValues: { value: true },
+        argumentChanges: { value: stackedChange ? [stackedChange] : [] },
+        ...(stacks ? { stacks: { value: stacks } } : {}),
         labelColumn: { value: groupCategories ? spec.by : isPivot ? spec.columns[0] : '' }
     });
     return resolved;
@@ -2132,9 +2204,9 @@ function resolveAnalysisSource(dataset, args, locale) {
     const fields = result.type === 'aggregate' ? (['sum', 'count'].includes(result.function) ? ['value', 'share'] : ['value'])
         : result.mode === 'period' ? ['base', 'target', 'difference', 'rate', ...(result.shareTotals ? compareShareFields : [])] : ['value', 'reference', 'difference', 'ratio'];
     if (args.series.some(s => !fields.includes(s.column))) {
-        const example = analysisSourceExample(args, locale, fields).text;
-        fail(`분석 결과 필드는 ${fields.join(', ')} 중 하나여야 합니다. 예: ${example}`,
-            `Analysis result field must be one of: ${fields.join(', ')}. Example: ${example}`);
+        const example = analysisSourceExample(args, locale, fields).text, meanings = fieldMeanings(fields, spec, locale);
+        fail(`series[].column은 결과 필드 중 하나여야 합니다: ${meanings}. 예: ${example}`,
+            `series[].column must be one of the result fields: ${meanings}. Example: ${example}`);
     }
     if (args.type === 'waterfall' && (result.mode !== 'period' || result.function !== 'sum' || ['%', '%p', 'pp'].includes(result.unit) || result.truncated || args.series.length !== 1 || args.series[0].column !== 'difference' || Object.hasOwn(args, 'measure'))) fail('waterfall은 더할 수 있는 증감(합계 기준, 잘리지 않은 결과)에만 씁니다. 평균이나 비율의 변화는 barh로 그리세요.', 'Use waterfall only for additive changes (sum, untruncated results). Use barh for changes in averages or ratios.');
     const percentFields = ['share', 'rate', 'ratio', 'base_share', 'target_share'];

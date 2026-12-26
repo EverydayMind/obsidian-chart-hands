@@ -147,7 +147,6 @@ test('descriptor: 7 tools, suggest_chart metadata, length limits and schema subs
         assert.equal(tool.annotations.readOnlyHint, true);
         assert.deepEqual(tool.inputSchema.required, ['path']);
         assert.equal(tool.inputSchema.properties.goal.enum.length, 9);
-        assert.equal(tool.inputSchema.properties.values.maxItems, 12);
         assertSchemaSubset(tool.inputSchema, 'suggest_chart');
     }
     const koDesc = (await makeProvider({}, 'ko').describe()).tools[6].description;

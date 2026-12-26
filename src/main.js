@@ -1,15 +1,15 @@
 import * as obsidian from 'obsidian';
-import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotItems, missingLabels, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, placedForAnalysis, placedForChart, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
-import { WRITTEN_ROW_LIMIT, checkCall, checkCallLine, checkLines } from './written-check.js';
-import { containsLines, eitherLines, emptySelectionLines, rangeLines, rowBeforeLine } from './selection-context.js';
+import { FILTER_LIMIT, axisTitleUnit, parseCell, parseDataset, profile, analyze, analysisChartDefaults, inferAnalysisType, normalizeChartAnalysis, defaultAnalysisSeries, itemSeries, pivotItems, comparedItems, missingLabels, missingSeries, sameColumnError, splitItemLists, pivotSharePercent, pivotSizeError, rankOrder, joinedSourceLine, placedForAnalysis, placedForChart, resolveChartSource, validateChartSource, AGGREGATE_FUNCTIONS, AGGREGATE_SORTS, ANALYSIS_TYPES, CHART_ANALYSIS_TYPES } from './eda.js';
+import { checkCall, checkCallLine, checkLines } from './written-check.js';
+import { containsLines, eitherLines, emptySelectionLines, laterPeriodLines, rangeLines, rowBeforeLine } from './selection-context.js';
 import { statesPresentation } from './eda-states.js';
 import { splitLines, fenceOpen, fenceClose, tableDataset } from './markdown-table.js';
 import { createChartIds } from './chart-ids.js';
 import { GUIDE_TOPICS } from './chart-guide.js';
-import { CHART_TYPES, SINGLE_SERIES_TYPES, buildChartDefinition, dropIgnoredKinds, findBuiltTarget, restyleChart, titleText, validateBuildArgs } from './chart-builder.js';
+import { CHART_TYPE_NAMES, SINGLE_SERIES_TYPES, buildChartDefinition, checkGivenLists, dropIgnoredKinds, findBuiltTarget, restyleChart, titleText, validateBuildArgs } from './chart-builder.js';
 import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, tracePoints } from './note-charts.js';
 import { joinDatasets, validateJoinSpec } from './join.js';
-import { analysisPresentation, chartDisplay, chartFacts, courseLines, factLines, inFull, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
+import { analysisPresentation, askedLines, chartDisplay, chartFacts, courseLines, factLines, inFull, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
 import { aggregateAlongLabels, amountGroups, amountGroupsLine, amountGroupsText } from './amount-groups.js';
 import { namesFromHeader } from './column-names.js';
 import { averagedPeriodLines } from './averaged-periods.js';
@@ -18,6 +18,7 @@ import { pivotCourseLines, rowsCourseLines } from './course-lines.js';
 import { tidy } from './exact.js';
 import { spreadLine } from './group-spread.js';
 import { oneSliceText, slicesAcross, slicesChange, twiceInSlices } from './pie-slices.js';
+import { pointsShape, readPlainly, totalsApart, valuesDrawn } from './plain-readings.js';
 import { narrowedChange, titlePeriodGap, titlePeriodQuestion } from './title-period.js';
 import { formatConditions } from './source-line.js';
 import { placeSecondAxis } from './second-axis.js';
@@ -641,36 +642,50 @@ const edaMeta = () => ({ ...agentMeta('read', DATA_MAX_RESULT_CHARS), 'dev.agent
 const GUIDE_TOPIC_NAMES = Object.keys(GUIDE_TOPICS);
 // Both readings side by side: with one of them alone, models took "from 2025" for the year 2025, or the other way round.
 const filterOpDescription = locale => locale === 'ko' ? 'prefix "2025" = 2025년만. gte "2025-01" = 2025년부터 끝까지.' : 'prefix "2025" = 2025 only. gte "2025-01" = from 2025 to the end.';
-const joinSchema = (locale, chart) => ({
+// The definitions go to the model with every request, so they keep each argument's name and only the words needed to choose it.
+// The limits of the values are checked where the arguments are read, with a message that says what to change.
+const PATH_TEXT = 'Vault-relative path of a CSV or a Markdown note with a table.';
+const TABLE_TEXT = 'Markdown note: which table, default 1.';
+const FILTER_OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'];
+const filterSchema = (description, opDescription) => ({
+    type: 'array', ...(description ? { description } : {}), items: {
+        type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: {
+            column: { type: 'string' }, op: { type: 'string', ...(opDescription ? { description: opDescription } : {}), enum: FILTER_OPS }, value: { type: 'string' }
+        }
+    }
+});
+const periodSchema = (required, description) => ({
+    type: 'object', additionalProperties: false, required, ...(description ? { description } : {}),
+    properties: { column: { type: 'string' }, base: { type: 'string' }, target: { type: 'string' } }
+});
+const highlightSchema = description => ({
+    type: 'object', additionalProperties: false, ...(description ? { description } : {}),
+    properties: { labels: { type: 'array', items: { type: 'string' } }, top: { type: 'integer' }, bottom: { type: 'integer' }, below_target: { type: 'boolean' }, above_target: { type: 'boolean' } }
+});
+const joinSchema = locale => ({
     type: 'object', additionalProperties: false, required: ['path', 'on'],
     description: locale === 'ko'
-        ? `다른 CSV나 노트 표의 열을, 키가 같은 행끼리 이 표에 이어 붙입니다. 두 파일의 값을 한 차트나 한 분석에 쓸 때 줍니다. ${chart ? 'labels·filter·sort·analysis와 series[].column에는' : 'analysis에는'} 붙은 열도 쓸 수 있습니다. 예: {"path":"b.csv","on":"연월","columns":["가격"]}.`
-        : `Adds the columns of another CSV or note table to this one, row by row where the key is equal. Use it for one chart or analysis of two files. ${chart ? 'labels, filter, sort, analysis and series[].column' : 'analysis'} can use the added columns. Example: {"path":"b.csv","on":"month","columns":["price"]}.`,
+        ? '다른 CSV나 노트 표의 열을 키가 같은 행에 붙입니다. 예: {"path":"b.csv","on":"연월","columns":["가격"]}.'
+        : 'Adds columns of another CSV or note table to the rows with the same key. Example: {"path":"b.csv","on":"month","columns":["price"]}.',
     properties: {
-        path: { type: 'string', minLength: 1, maxLength: 4096, description: locale === 'ko' ? '볼트 기준 CSV 또는 Markdown 노트 경로.' : 'Vault-relative path to a CSV or Markdown note.' },
-        table: { type: 'integer', minimum: 1, maximum: 1000, description: locale === 'ko' ? 'Markdown 표 번호(1부터, 기본값 1).' : 'Markdown table number (1-based, default 1).' },
-        on: { type: 'string', description: locale === 'ko' ? '이 표의 키 열(기간·지역·품목 등).' : 'Key column of this table (period, region, item …).' },
-        right_on: { type: 'string', description: locale === 'ko' ? '붙이는 표의 키 열. 이름이 같으면 생략합니다.' : 'Key column of the joined table; omit it when the name is the same.' },
-        columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' }, description: locale === 'ko' ? '붙일 열. 생략하면 키를 뺀 모든 열.' : 'Columns to add; default all but the key.' },
-        filter: { type: 'array', maxItems: FILTER_LIMIT, description: locale === 'ko' ? '붙이는 표에 먼저 적용합니다. 키마다 한 행만 남겨야 합니다.' : 'Applied to the joined table first. It must leave one row per key.', items: {
-            type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: {
-                column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' }
-            }
-        } }
+        path: { type: 'string' }, table: { type: 'integer' }, on: { type: 'string' },
+        right_on: { type: 'string', description: locale === 'ko' ? '붙이는 표의 키 열(이름이 다를 때).' : 'Key column of the joined table, if named differently.' },
+        columns: { type: 'array', items: { type: 'string' } },
+        filter: filterSchema(locale === 'ko' ? '붙이는 표에서 키마다 한 행만 남길 조건.' : 'Leaves one row per key in the joined table.')
     }
 });
 const createAgentTools = (locale) => {
 const period = locale === 'en' ? 'year_month' : '연월';
 const comparePeriodDescription = locale === 'ko'
-    ? 'base와 target에는 열의 기간 값("2025"), 범위("2025-01~2025-10"), 더 큰 기간(월별 행의 "2025")을 줄 수 있습니다.'
-    : 'base and target: a period in the column ("2025"), a range ("2025-01~2025-10") or a larger period ("2025" over monthly rows).';
+    ? 'base·target: 기간 값, 범위("2025-01~2025-10"), 월별 행의 "2025".'
+    : 'base, target: a period, a range ("2025-01~2025-10") or "2025" over monthly rows.';
 const tools = [
     {
         name: 'eda_profile', title: 'Profile a CSV dataset',
         description: 'Read a vault CSV and infer columns, missing rates, distinct counts, frequent values and numeric descriptive statistics. Blank or whitespace-only cells are missing; a numeric column needs every nonblank value to be a number in one unit (1,234, 12%, ₩5, △5 negative; a unitless 0 takes the column unit). Returns ten columns per page. CSV must have unique headers and at most 100000 rows, 100 columns and 5 MiB. Does not modify files or load Plotly.',
         inputSchema: { type: 'object', additionalProperties: false, required: ['path'], properties: {
-            path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1).' },
-            table: { type: 'integer', minimum: 1, maximum: 1000, description: 'Markdown notes only: which pipe table to read, 1-based; default 1.' },
+            path: { type: 'string', description: PATH_TEXT },
+            table: { type: 'integer', description: TABLE_TEXT },
             from: { type: 'integer', minimum: 1, description: '1-based first column of this page; defaults to 1. When more columns remain, the result gives nextFrom: call again with from set to it.' }
         } }, annotations: { readOnlyHint: true }, _meta: edaMeta()
     },
@@ -678,24 +693,24 @@ const tools = [
         name: 'eda_analyze', title: 'Analyze a CSV dataset',
         description: `summary: stats and shares for 1–20 numeric columns, ranked by function when they share a unit; with by (a category column), the function's value for each column in each group, ranked within each group (e.g. mean rating per respondent type). aggregate groups by columns[0], reduces columns[1] (sum, mean, count, min, max, median); count may omit columns[1]. For mean/min/max/median overall reduces all matching rows. Sort label or original for change from the previous group. pivot: [x, series, value?]; count may omit value and returns shares and ranks within each series. states: [group, period, state] shows how each group's category changed across periods. rows: paginated cells and row numbers. check: finds the values of a document, slide or web page (written) that differ from this data. Period filter: {"column":"${period}","op":"gte","value":"2025-01"}.`,
         inputSchema: { type: 'object', additionalProperties: false, required: ['path', 'analysis'], properties: {
-            path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1).' },
-            table: { type: 'integer', minimum: 1, maximum: 1000, description: 'Markdown notes only: which pipe table to read, 1-based; default 1.' },
-            join: joinSchema(locale, false),
+            path: { type: 'string', description: PATH_TEXT },
+            table: { type: 'integer', description: TABLE_TEXT },
+            join: joinSchema(locale),
             analysis: { type: 'object', additionalProperties: false, required: ['columns'], properties: {
-                type: { type: 'string', enum: ANALYSIS_TYPES, description: locale === 'ko' ? '생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다. states: [집단, 기간, 상태]. check: [키, 값…]과 written. compare는 period가 있으면 [그룹, 값], 또는 그룹마다 열이 따로 있으면 그 값 열들을 받고, period가 없으면 [그룹, 값, 기준값]을 받습니다. histogram은 열 하나, correlation은 열 두 개가 필요합니다.' : 'If omitted, uses the only type that accepts these keys and columns. states: [group, period, state]. check: [key, value…] with written. compare: with period, [group, value], or the value columns when each group is its own column. Without period, [group, value, reference]. histogram needs one column, correlation two.' },
-                columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' } },
-                by: { type: 'string', description: 'summary only. Category column: rank the listed columns by function within each group.' },
-                filter: { type: 'array', description: 'Conditions combined with AND before analysis. Several eq on one column select rows with any of those values, and so does one contains with "A|B".', maxItems: FILTER_LIMIT, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string', description: 'CSV column to compare.' }, op: { type: 'string', description: filterOpDescription(locale), enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string', description: 'Value to compare against the cell.' } } } },
-                period: { type: 'object', additionalProperties: false, required: ['column', 'base', 'target'], description: comparePeriodDescription, properties: { column: { type: 'string' }, base: { type: 'string' }, target: { type: 'string' } } },
-                rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'], description: 'For compare, rank by difference or the relative rate or ratio. Leave it out with sort label or original.' },
+                type: { type: 'string', enum: ANALYSIS_TYPES, description: locale === 'ko' ? 'compare: 두 기간(period)을 견줍니다. 열은 [그룹, 값], 또는 그룹마다 따로 있는 값 열들. period가 없으면 [그룹, 값, 기준값]. states: [집단, 기간, 상태]. check: [키, 값…]과 written. histogram: 열 하나. correlation: 열 둘.' : 'compare: two periods (period) side by side; columns [group, value], or the value columns when each group is its own column. Without period, [group, value, reference]. states: [group, period, state]. check: [key, value…] with written. histogram: one column. correlation: two.' },
+                columns: { type: 'array', items: { type: 'string' } },
+                by: { type: 'string', description: 'summary only: category column; ranks the listed columns within each group.' },
+                filter: filterSchema('All must hold; several eq on one column, or one contains "A|B", pick any of those values.', filterOpDescription(locale)),
+                period: periodSchema(['column', 'base', 'target'], comparePeriodDescription),
+                rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'], description: 'compare: what to rank by; not with sort label or original.' },
                 method: { type: 'string', enum: ['pearson'] },
-                bins: { type: 'integer', minimum: 1, maximum: 50, description: 'Histogram bin count, default 10; intervals are left-closed, right-open except the last.' },
-                function: { type: 'string', enum: AGGREGATE_FUNCTIONS, description: 'aggregate or pivot reducer; for summary, the value that ranks the columns and is charted (summary also returns all statistics without by).' },
-                sort: { type: 'string', enum: AGGREGATE_SORTS, description: 'aggregate and compare: desc (default), asc, label, original (keeps the given order, e.g. stages); rows: asc (default) or desc with sort_by.' },
-                sort_by: { type: 'string', description: 'rows only. Sort by this CSV column before pagination.' },
-                limit: { type: 'integer', minimum: 1, maximum: 1000, description: 'aggregate: default 60, maximum 100 groups (larger values are rejected). rows: default 50; requests above 100 are capped at 100 with limitApplied and offset guidance. states: default 20, maximum 50 groups.' },
-                offset: { type: 'integer', minimum: 0, description: 'rows or states. Zero-based row or group offset, default 0.' },
-                written: { type: 'array', minItems: 1, maxItems: WRITTEN_ROW_LIMIT, description: 'check only. The values as they stand in the document, one array per row in the order of columns; columns[0] is the key (period, item). "" for a cell that is not written.', items: { type: 'array', minItems: 2, maxItems: 20, items: { type: 'string' } } }
+                bins: { type: 'integer', description: 'histogram, default 10.' },
+                function: { type: 'string', enum: AGGREGATE_FUNCTIONS, description: 'aggregate or pivot reducer; in summary, the value that ranks and charts the columns.' },
+                sort: { type: 'string', enum: AGGREGATE_SORTS, description: 'aggregate, compare: desc (default), asc, label, original (keeps the given order, e.g. stages). rows: only with sort_by, asc (default) or desc.' },
+                sort_by: { type: 'string', description: 'rows: column to sort by.' },
+                limit: { type: 'integer', description: 'aggregate: default 60, maximum 100 groups. rows: default 50, maximum 100. states: default 20, maximum 50 groups.' },
+                offset: { type: 'integer', description: 'rows, states: rows or groups to skip.' },
+                written: { type: 'array', description: 'check only. The values as they stand in the document, one array per row in the order of columns; columns[0] is the key (period, item). "" for a cell that is not written.', items: { type: 'array', items: { type: 'string' } } }
             } }
         } }, annotations: { readOnlyHint: true }, _meta: edaMeta()
     },
@@ -724,12 +739,12 @@ const tools = [
             additionalProperties: false,
             required: ['path'],
             properties: {
-                path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative path of a Markdown note.' },
-                from: { type: 'integer', minimum: 1, maximum: 100000, description: 'First chart to list, default 1.' },
+                path: { type: 'string', description: 'Vault-relative path of a Markdown note.' },
+                from: { type: 'integer', description: 'First chart to list, default 1.' },
                 chart: { type: 'integer', minimum: 1, description: '1-based chart number.' },
                 compare: { type: 'object', additionalProperties: false, required: ['path', 'labels'], description: 'With chart, compare raw values to a CSV or Markdown table.', properties: {
-                    path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative data path.' },
-                    table: { type: 'integer', minimum: 1, maximum: 1000, description: 'Markdown table number, default 1.' },
+                    path: { type: 'string', description: 'Vault-relative data path.' },
+                    table: { type: 'integer', description: 'Markdown table number, default 1.' },
                     labels: { type: 'string', description: 'Label column.' },
                     columns: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'Numeric columns in trace order. Omit only for unique trace-name matches.' },
                     tolerance: { type: 'number', minimum: 0, description: 'Absolute tolerance, default 0.' }
@@ -764,67 +779,64 @@ const tools = [
             type: 'object',
             additionalProperties: false,
             properties: {
-                type: { type: 'string', enum: CHART_TYPES, description: locale === 'ko' ? '차트 유형. from_chart가 있으면 무시합니다. source.analysis와 함께 생략하면 eda_analyze의 chartArgs와 같은 유형을 씁니다.' : 'Chart type, ignored with from_chart. With source.analysis it may be omitted: the type eda_analyze gives in chartArgs is used.' },
+                type: { type: 'string', enum: CHART_TYPE_NAMES, description: locale === 'ko' ? 'source.analysis가 있으면 생략할 수 있습니다(eda_analyze의 chartArgs와 같은 유형).' : 'May be omitted with source.analysis (the type in the chartArgs of eda_analyze).' },
                 from_chart: { type: 'object', additionalProperties: false, required: ['path', 'chart'], description: 'Edit an existing chart using style, target, title or caption.', properties: {
-                    path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative note path.' },
+                    path: { type: 'string', description: 'Vault-relative note path.' },
                     chart: { type: 'integer', minimum: 1, description: '1-based chart number.' }
                 } },
-                title: { type: 'string', maxLength: 200, description: 'Chart title.' },
+                title: { type: 'string', maxLength: 200 },
                 title_from: { type: 'string', enum: ['facts'], description: 'facts: use the returned titleDraft as the chart title.' },
                 source: { type: 'object', additionalProperties: false, required: ['path'], properties: {
-                    path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1).' },
-                    table: { type: 'integer', minimum: 1, maximum: 1000, description: 'Markdown notes only: which pipe table to read, 1-based; default 1.' },
-                    join: joinSchema(locale, true),
-                    analysis: { type: 'object', additionalProperties: false, required: ['columns'], description: locale === 'ko' ? 'eda_analyze의 chartArgs를 쓰세요. summary는 bar 또는 barh에 2~20열, 그 외에 2~8열(indicator는 1열)을 받으며 필드는 value 또는 share입니다. by를 쓰면 value 계열 하나를 지정하세요(bar, barh, line, area, heatmap). pivot은 [x, 계열, 값?]과 value 계열 하나를 받습니다. count일 때는 value(건수) 또는 share(계열 내 비중)를 지정하세요. compare 필드는 base, target, value, reference, difference, rate, ratio, base_share, target_share, share_change입니다.' : 'Use eda_analyze chartArgs. summary: 2–20 columns for bar or barh, 2–8 for other types (indicator 1), value or share; with by, one series with column value (bar, barh, line, area, heatmap). pivot: [x, series, value?], one series with column value; with count, value (count) or share (percent within each series). compare fields: base, target, value, reference, difference, rate, ratio, base_share, target_share, share_change.', properties: {
-                        type: { type: 'string', enum: CHART_ANALYSIS_TYPES, description: locale === 'ko' ? '생략하면 이 키와 열을 받는 형식이 하나뿐일 때 그 형식으로 읽습니다.' : 'If omitted, uses the only type that accepts these keys and columns.' }, columns: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string' } }, by: { type: 'string', description: 'summary only: category column; one series per group.' },
-                        filter: { type: 'array', maxItems: FILTER_LIMIT, items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' } } } },
-                        function: { type: 'string', enum: AGGREGATE_FUNCTIONS, description: 'summary/pivot use the unit to choose a default; count can omit the pivot value column.' }, sort: { type: 'string', enum: AGGREGATE_SORTS }, limit: { type: 'integer', minimum: 1, maximum: 100, description: 'For aggregate or compare. Narrow summary or pivot with filter.' },
-                        period: { type: 'object', additionalProperties: false, required: ['column', 'base', 'target'], description: comparePeriodDescription, properties: { column: { type: 'string' }, base: { type: 'string' }, target: { type: 'string' } } }, rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'] }
+                    path: { type: 'string', description: PATH_TEXT },
+                    table: { type: 'integer', description: TABLE_TEXT },
+                    join: joinSchema(locale),
+                    analysis: { type: 'object', additionalProperties: false, required: ['columns'], description: locale === 'ko' ? 'eda_analyze가 준 chartArgs를 그대로 쓰세요. series[].column은 결과 필드입니다. aggregate·summary·pivot: value(값·건수), share(비율; aggregate는 합계·건수, pivot은 건수일 때. by와 indicator에는 없음). by나 pivot [가로축, 계열, 값?]이면 계열은 하나만 줍니다. compare: base와 target(두 기간의 값), difference, rate, value, reference, ratio, base_share, target_share, share_change.' : 'Use the chartArgs of eda_analyze as they are. series[].column is a result field. aggregate, summary, pivot: value (value or count), share (aggregate: of sums and counts, pivot: of counts; not with by or an indicator); with by or pivot [x, series, value?] give one series. compare: base and target (the values of both periods), difference, rate, value, reference, ratio, base_share, target_share, share_change.', properties: {
+                        type: { type: 'string', enum: CHART_ANALYSIS_TYPES }, columns: { type: 'array', items: { type: 'string' } }, by: { type: 'string' }, filter: filterSchema(),
+                        function: { type: 'string', enum: AGGREGATE_FUNCTIONS }, sort: { type: 'string', enum: AGGREGATE_SORTS }, limit: { type: 'integer' },
+                        period: periodSchema(['column', 'base', 'target']), rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'] }
                     } },
                     labels: { type: 'string', description: 'Category column, or point names for scatter and bubble.' },
-                    x: { type: 'string', description: 'Scatter/bubble x column: source.x; y: series[].column; point names: source.labels. No top-level x. Also an alias for category labels.' },
-                    filter: { type: 'array', maxItems: FILTER_LIMIT, description: 'Same conditions as eda_analyze; applied before charting, without pagination.', items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: {
-                        column: { type: 'string' }, op: { type: 'string', description: filterOpDescription(locale), enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' }
-                    } } },
-                    sort: { type: 'object', additionalProperties: false, required: ['column'], properties: { column: { type: 'string', description: 'Numeric or period column.' }, order: { type: 'string', enum: ['desc', 'asc'], description: 'Default desc for numbers, asc for periods. desc with limit picks the latest periods and draws them in time order.' } } },
-                    limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Maximum rows after filtering and sorting.' }
+                    x: { type: 'string', description: 'scatter, bubble only: the x column (y: series[].column, point names: source.labels). No top-level x.' },
+                    filter: filterSchema(undefined, filterOpDescription(locale)),
+                    sort: { type: 'object', additionalProperties: false, required: ['column'], properties: { column: { type: 'string' }, order: { type: 'string', enum: ['desc', 'asc'], description: 'Default desc for numbers, asc for periods. desc with limit takes the latest periods.' } } },
+                    limit: { type: 'integer', description: 'Rows kept after filter and sort.' }
                 } },
-                labels: { type: 'array', maxItems: 200, items: { type: 'string', maxLength: 100 }, description: 'Category names (x axis; y axis for barh and funnel stages), slice or node names (pie, donut, treemap, sunburst), heatmap columns or radar axes. Not used by scatter, bubble, histogram, box, violin or indicator.' },
-                parents: { type: 'array', maxItems: 200, items: { type: 'string', maxLength: 100 }, description: 'treemap and sunburst: the parent label of each label, "" for a top-level item.' },
-                measure: { type: 'array', maxItems: 200, items: { type: 'string', enum: ['relative', 'total', 'absolute'] }, description: 'waterfall: per label, relative (a change, the default), total (running total; its value is ignored) or absolute (sets the level).' },
+                labels: { type: 'array', items: { type: 'string', maxLength: 100 }, description: 'Without source: category, stage, slice or node names, heatmap columns or radar axes.' },
+                parents: { type: 'array', items: { type: 'string' }, description: 'treemap, sunburst: the parent of each label, "" at the top.' },
+                measure: { type: 'array', items: { type: 'string', enum: ['relative', 'total', 'absolute'] }, description: 'waterfall, per label: absolute (a starting level), relative (a change, the default) or total (the level reached so far, whatever value is given).' },
                 series: {
                     type: 'array',
                     minItems: 1,
                     maxItems: 12,
-                    description: 'Data series.',
+                    description: 'What to draw. With source: one entry per column, [{"column":"…"}].',
                     items: {
                         type: 'object',
                         additionalProperties: false,
                         properties: {
-                            column: { type: 'string', description: 'Numeric CSV column; required with source. Without source provide values instead.' },
-                            sizeColumn: { type: 'string', description: 'Numeric CSV size column; required for bubble with source.' },
-                            name: { type: 'string', maxLength: 100, description: 'Series name, shown in the legend.' },
-                            values: { type: 'array', minItems: 1, maxItems: 2000, items: { type: 'number' }, description: 'Per label or x; raw for histogram, box, violin. Indicator: [value, reference?].' },
-                            x: { type: 'array', maxItems: 2000, items: { type: 'number' }, description: 'scatter and bubble: the x value of each point.' },
-                            size: { type: 'array', maxItems: 2000, items: { type: 'number', minimum: 0 }, description: 'bubble: the size measure of each point (drawn as area).' },
-                            text: { type: 'array', maxItems: 2000, items: { type: 'string', maxLength: 100 }, description: 'Point labels, one per point; override source.labels.' },
-                            kind: { type: 'string', enum: ['bar', 'line', 'area'], description: 'combo: how to draw this series. Defaults to bar for the first series and line for the others.' },
-                            secondary: { type: 'boolean', description: 'line, area, bar, combo: draw this series against a right-hand y axis (a different unit).' }
+                            column: { type: 'string', description: 'Only with source: a numeric column, or a result field of analysis.' },
+                            sizeColumn: { type: 'string', description: 'bubble with source: size column.' },
+                            name: { type: 'string', maxLength: 100 },
+                            values: { type: 'array', items: { type: 'number' }, description: 'Only without source: per label or x; raw for histogram, box, violin. Indicator: [value, reference?].' },
+                            x: { type: 'array', items: { type: 'number' }, description: 'scatter, bubble: the x value of each point; y goes in values.' },
+                            size: { type: 'array', items: { type: 'number' }, description: 'bubble: the size of each point.' },
+                            text: { type: 'array', items: { type: 'string' }, description: 'scatter, bubble: the name of each point.' },
+                            kind: { type: 'string', enum: ['bar', 'line', 'area'], description: 'combo: default bar for the first series, line for the others.' },
+                            secondary: { type: 'boolean', description: 'Right-hand axis, for a different unit.' }
                         }
                     }
                 },
-                x_title: { type: 'string', maxLength: 100, description: 'Horizontal axis title. Include the unit.' },
-                y_title: { type: 'string', maxLength: 100, description: 'Vertical axis title. Include the unit.' },
-                y2_title: { type: 'string', maxLength: 100, description: 'Right-hand axis title, for series with secondary. Include the unit.' },
-                stacked: { type: 'boolean', description: 'Stack several bar, area or histogram series instead of grouping or overlaying them.' },
-                bins: { type: 'integer', minimum: 1, maximum: 200, description: 'histogram: the maximum number of bins.' },
-                range_slider: { type: 'boolean', description: 'line, area, bar, combo, scatter, bubble: add a range slider under the x axis for long series.' },
-                style: { type: 'string', enum: ['clean', 'plain', 'report', 'print', 'slides'], description: 'Chart presentation style.' },
-                gauge: { type: 'boolean', description: 'Show an indicator gauge.' },
+                x_title: { type: 'string', maxLength: 100, description: 'Include the unit.' },
+                y_title: { type: 'string', maxLength: 100, description: 'Include the unit.' },
+                y2_title: { type: 'string', maxLength: 100, description: 'Right-hand axis. Include the unit.' },
+                stacked: { type: 'boolean', description: 'Stack the bar, area or histogram series. A pivot share then adds up to 100% within each bar.' },
+                bins: { type: 'integer', description: 'histogram.' },
+                range_slider: { type: 'boolean', description: 'A slider under a long x axis.' },
+                style: { type: 'string', enum: ['clean', 'plain', 'report', 'print', 'slides'] },
+                gauge: { type: 'boolean', description: 'Same as type gauge.' },
                 target: { type: 'object', additionalProperties: false, required: ['value'], description: 'Indicator reference or axis target line.', properties: { value: { type: 'number' }, label: { type: 'string', maxLength: 100 }, series: { type: 'integer', minimum: 0 } } },
-                highlight: { type: 'object', additionalProperties: false, properties: { labels: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'string' } }, top: { type: 'integer', minimum: 1, maximum: 50 }, bottom: { type: 'integer', minimum: 1, maximum: 50 }, below_target: { type: 'boolean' }, above_target: { type: 'boolean' } } },
-                unit: { type: 'string', maxLength: 12, description: 'Display unit.' },
-                caption: { type: 'string', maxLength: 200, description: 'Source or other caption below the chart.' }
+                highlight: highlightSchema('Bars to color: labels (names on the axis; the column names when one row is drawn), a rank or a side of the target.'),
+                unit: { type: 'string', maxLength: 12 },
+                caption: { type: 'string', maxLength: 200, description: 'Source line below the chart.' }
             }
         },
         annotations: { readOnlyHint: true },
@@ -839,18 +851,18 @@ const tools = [
             additionalProperties: false,
             required: ['path'],
             properties: {
-                path: { type: 'string', minLength: 1, maxLength: 4096, description: 'Vault-relative CSV path, or a Markdown note (.md); its pipe table is read (table picks which, 1-based, default 1).' },
-                table: { type: 'integer', minimum: 1, maximum: 1000, description: 'Markdown notes only: which pipe table to read, 1-based; default 1.' },
+                path: { type: 'string', description: PATH_TEXT },
+                table: { type: 'integer', description: TABLE_TEXT },
                 goal: { type: 'string', enum: SUGGEST_GOALS, description: 'Charting goal. Optional when request states one.' },
-                request: { type: 'string', minLength: 1, maxLength: 500, description: 'User request text to parse goal, periods, target value and highlight.' },
-                label: { type: 'string', description: 'Override category or period column.' },
-                values: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'string' }, description: 'Override numeric value columns (1–12).' },
-                reference: { type: 'string', description: 'target goal: reference numeric column.' },
-                top: { type: 'integer', minimum: 1, maximum: 50, description: 'rank goal: number of items (default 10).' },
-                filter: { type: 'array', maxItems: FILTER_LIMIT, description: 'Same conditions as eda_analyze, applied before classification and charting.', items: { type: 'object', additionalProperties: false, required: ['column', 'op', 'value'], properties: { column: { type: 'string' }, op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'prefix', 'contains'] }, value: { type: 'string' } } } },
-                period: { type: 'object', additionalProperties: false, required: ['base', 'target'], description: 'change or compare goal: explicit period column and base/target values.', properties: { column: { type: 'string' }, base: { type: 'string' }, target: { type: 'string' } } },
-                target_value: { type: 'number', description: 'Explicit numeric target line value.' },
-                highlight: { type: 'object', additionalProperties: false, description: 'Explicit bar highlight selector.', properties: { labels: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'string' } }, top: { type: 'integer', minimum: 1, maximum: 50 }, bottom: { type: 'integer', minimum: 1, maximum: 50 }, below_target: { type: 'boolean' }, above_target: { type: 'boolean' } } }
+                request: { type: 'string', maxLength: 500, description: 'The user\'s words: goal, periods, target value and highlight are read from them.' },
+                label: { type: 'string', description: 'Category or period column.' },
+                values: { type: 'array', items: { type: 'string' }, description: 'Numeric columns.' },
+                reference: { type: 'string', description: 'target goal: column to compare with.' },
+                top: { type: 'integer', description: 'rank goal, default 10.' },
+                filter: filterSchema(),
+                period: periodSchema(['base', 'target'], 'change or compare goal.'),
+                target_value: { type: 'number', description: 'Value of the target line.' },
+                highlight: highlightSchema()
             }
         },
         annotations: { readOnlyHint: true },
@@ -1161,6 +1173,7 @@ const analyzeChart = (source, locale = getLocale(), plotly = Plotly) => {
     // A problem of a trace already says which values it lacks.
     if (emptyChart(json) && !result.problems.some(problem => problem.startsWith('Trace '))) result.problems.push(emptyChartMessage(json, locale));
     else if (toolArguments) result.problems.push(toolArguments);
+    Object.defineProperty(result, 'data', { value: json.data });
     const validator = plotly && typeof plotly.validate === 'function' ? plotly : null;
     if (validator && Array.isArray(json.data)
         && (!json.layout || (typeof json.layout === 'object' && !Array.isArray(json.layout)))) {
@@ -1570,7 +1583,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         }
         let definition = closedChart(block);
         const provenance = extractProvenance(block.source);
-        const { rebuild, version } = readRebuild(block.source, normalizeAgentPath, locale);
+        const { rebuild, version } = readRebuild(block.source, normalizeAgentPath, locale, definition.data);
         const notes = [];
         let editedArgs = args, unit = rebuild?.unit ?? '';
         let replacement, units;
@@ -1738,7 +1751,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const equals = (args.analysis.filter ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column), read = placedForAnalysis(dataset, args.analysis);
             const anyOf = new Set(equals).size < equals.length ? [locale === 'ko' ? `같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: ${formatConditions(args.analysis.filter, locale)}.`
                 : `Several eq on one column select rows with any of those values: ${formatConditions(args.analysis.filter, locale)}.`] : [];
-            const text = [selected, ...[named, lists].filter(Boolean).map(({ change }) => `${change[locale === 'ko' ? 'ko' : 'en']}.`), ...anyOf, ...containsLines(read, result, args.analysis.filter, locale), ...rangeLines(read, args.analysis.filter, locale), ...emptySelectionLines(read, result, args.analysis.filter, locale), rowBeforeLine(read, result, args.analysis.filter, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
+            const text = [selected, ...[named, lists].filter(Boolean).map(({ change }) => `${change[locale === 'ko' ? 'ko' : 'en']}.`), ...anyOf, ...containsLines(read, result, args.analysis.filter, locale), ...rangeLines(read, args.analysis.filter, locale), ...laterPeriodLines(read, args.analysis.filter, locale), ...emptySelectionLines(read, result, args.analysis.filter, locale), rowBeforeLine(read, result, args.analysis.filter, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
             const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
                 ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'
                 : 'Computed as summary instead of aggregate, because there is one column and no group column. For values per group, give columns as [group column, value column].\n'
@@ -2010,7 +2023,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 const provenance = isStatic ? extractStaticCaption(block.source) : extractProvenance(block.source);
                 const item = {
                     chart: next, language: block.language, startLine: block.startLine, endLine: block.endLine, closed: block.closed,
-                    snippet: block.snippet, ...(isStatic ? { rebuild: null } : readRebuild(block.source, normalizeAgentPath, locale)),
+                    snippet: block.snippet, ...(isStatic ? { rebuild: null } : readRebuild(block.source, normalizeAgentPath, locale, chart.data)),
                     ...(chart.hints ? { hints: chart.hints } : {}),
                     ...(chart.advice.length ? { advice: chart.advice } : {})
                 };
@@ -2157,12 +2170,16 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         if (titleFrom !== undefined && titleFrom !== 'facts') {
             throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'title_from은 facts만 받습니다.' : 'title_from only accepts facts.', true);
         }
+        const alias = args.type === 'gauge' ? ['type gauge → indicator'] : [];
+        if (alias.length) args = { ...args, type: 'indicator', gauge: true };
+        try { checkGivenLists(args, locale); }
+        catch (error) { throw new AgentToolError('INVALID_ARGUMENT', error.message, true); }
         const filled = {};
         const missingType = () => {
             const example = JSON.stringify(Object.assign({ type: 'bar' }, args, { type: 'bar' }));
             return new AgentToolError('INVALID_ARGUMENT', locale === 'ko'
-                ? `type이 없습니다. 차트 유형을 type에 주세요: ${CHART_TYPES.join(', ')}. 예: ${example}`
-                : `type is missing. Set type to a chart type: ${CHART_TYPES.join(', ')}. Example: ${example}`, true);
+                ? `type이 없습니다. 차트 유형을 type에 주세요: ${CHART_TYPE_NAMES.join(', ')}. 예: ${example}`
+                : `type is missing. Set type to a chart type: ${CHART_TYPE_NAMES.join(', ')}. Example: ${example}`, true);
         };
         let input;
         let changes;
@@ -2264,6 +2281,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const questions = [];
         let periodLines = [], averagedLines = [];
         let limitArg = 'labels·series';
+        if (!Object.hasOwn(args, 'source')) {
+            const plain = readPlainly(args);
+            args = plain.args;
+            changes.push(...plain.changes);
+        }
         const validationArgs = args.source && Array.isArray(args.series)
             ? { ...args, series: args.series.map(s => isRecord(s) ? { ...s, sizeColumn: undefined } : s) }
             : args;
@@ -2280,7 +2302,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             joinInfo = info;
             resource = sourceResource ?? chartResource(path, []);
             resolvedBasename = path !== normalizeAgentPath(args.source.path);
-            const items = itemSeries(dataset, args, locale, { stored: !ctx }) ?? pivotItems(dataset, args, locale);
+            const items = itemSeries(dataset, args, locale, { stored: !ctx }) ?? pivotItems(dataset, args, locale) ?? comparedItems(dataset, args, locale);
             if (items) {
                 const { change, ...read } = items;
                 args = { ...args, ...read };
@@ -2317,7 +2339,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             unitLines = unitCheckLines(dataset, callerArgs, args, locale);
             const conditions = [[requestedSource.filter, 'source.filter'], [requestedSource.analysis?.filter, 'source.analysis.filter']];
             const read = placedForChart(dataset, { ...args, source: requestedSource });
-            selectionLines = [eitherLines, rangeLines].flatMap(lines => conditions.flatMap(([filter, name]) => lines(read, filter, locale, name)));
+            selectionLines = [eitherLines, rangeLines, laterPeriodLines].flatMap(lines => conditions.flatMap(([filter, name]) => lines(read, filter, locale, name)));
             const askOnce = (key, message) => questions.push(() => {
                 if (!firstQuestion(JSON.stringify([ctx.caller?.conversationId, path, ...key]))) return;
                 const toolError = new AgentToolError('INVALID_ARGUMENT', message, true);
@@ -2348,7 +2370,9 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 valueSorted: args.valueSorted,
                 sortOrder: args.sortOrder,
                 sortedSeries: requestedSource.sort ? callerArgs.series.findIndex(entry => entry.column === requestedSource.sort.column) : -1,
-                xUnit: args.sourceUnits?.[requestedSource.x]
+                xUnit: args.sourceUnits?.[requestedSource.x],
+                pointColumns: ['scatter', 'bubble'].includes(args.type) ? callerArgs.series.map(({ column, sizeColumn }) => [requestedSource.x, column, sizeColumn]) : undefined,
+                sizeUnits: callerArgs.series.map(({ sizeColumn }) => args.sourceUnits?.[sizeColumn])
             };
             const labels = args.labels ?? args.series[0].x ?? [];
             const bounds = args.horizontalReversed ? { first: labels.at(-1), last: labels[0] } : { first: labels[0], last: labels.at(-1) };
@@ -2375,9 +2399,13 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             }
             else provenance = !matrix && !resolvedBasename && line.length > 300 ? `${line.slice(0, 299)}…` : line;
         } else if (Array.isArray(args.series) && args.series.some(s => s && (Object.hasOwn(s, 'column') || Object.hasOwn(s, 'sizeColumn')))) {
-            throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'series[].column/sizeColumn에는 source가 필요합니다. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. 직접 입력하려면 column 대신 values:[1,2]를 주세요.' : 'series[].column/sizeColumn requires source. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. For direct input use values:[1,2] instead of column.', true);
+            const shape = ['scatter', 'bubble'].includes(args.type) && pointsShape(args.type, locale);
+            throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? `series[].column/sizeColumn에는 source가 필요합니다. 예: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. 직접 입력하려면 ${shape ? `column과 sizeColumn을 빼세요. ${shape}` : 'column 대신 values:[1,2]를 주세요.'}`
+                : `series[].column/sizeColumn requires source. Example: source:{path:"data.csv",labels:"month"},series:[{column:"value"}]. For direct input ${shape ? `leave out column and sizeColumn. ${shape}` : 'use values:[1,2] instead of column.'}`, true);
         } else if (!Array.isArray(args.series) || !args.series.length || args.series.some(s => !s || !Array.isArray(s.values) || !s.values.length)) {
-            throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'source가 없으면 각 series에 values 숫자 배열이 필요합니다. 예: labels:["A"],series:[{values:[1]}]. CSV는 source와 series[].column을 주세요.' : 'Without source each series requires a numeric values array. Example: labels:["A"],series:[{values:[1]}]. For CSV use source and series[].column.', true);
+            const shape = ['scatter', 'bubble'].includes(args.type) ? pointsShape(args.type, locale) : locale === 'ko' ? '예: labels:["A"],series:[{values:[1]}].' : 'Example: labels:["A"],series:[{values:[1]}].';
+            throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? `source가 없으면 각 series에 values 숫자 배열이 필요합니다. ${shape} CSV는 source와 series[].column을 주세요.`
+                : `Without source each series requires a numeric values array. ${shape} For CSV use source and series[].column.`, true);
         }
         const across = slicesAcross(args);
         if (across) {
@@ -2390,8 +2418,16 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             toolError.resourceMeta = resource;
             throw toolError;
         }
+        let apart;
         try {
             definition = buildChartDefinition(args, { locale });
+            // The totals of a waterfall are told and stored as they are drawn. What was given for them is compared first.
+            apart = totalsApart(args, locale);
+            const drawn = valuesDrawn(args);
+            if (drawn !== args.series) {
+                args.series = drawn;
+                definition = buildChartDefinition(args, { locale });
+            }
         }
         catch (error) {
             throw new AgentToolError('INVALID_ARGUMENT', error.message, true);
@@ -2401,7 +2437,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const draft = titleDraft(facts, locale);
         // The title speaks of the values as the labels show them.
         const told = inFull(args) === args ? facts : chartFacts(inFull(args), { ...factsMeta, exact: true });
-        const lines = factLines(told, locale);
+        // A stack of shares is told bar by bar: each whole with its parts.
+        const lines = args.stacks ? [...askedLines(told, locale), ...countPivotLines(args.stacks, locale)] : factLines(told, locale);
         if (titleFrom === 'facts' && !ignoreTitleFrom) {
             if (!draft) throw new AgentToolError('INVALID_ARGUMENT', locale === 'ko' ? 'facts로 만들 제목이 없습니다: 유효한 값이 없습니다. title을 주세요.' : 'No title template is available from facts. Supply a title.', true);
             args.title = factTitle(draft);
@@ -2431,6 +2468,12 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         const staticBlockMissing = staticBlock ? undefined : staticSource.length > 2000 ? 'too_long' : 'unsupported';
         const notes = [];
         if (source && !recipe) notes.push(rebuildTooLong(locale));
+        notes.push(...apart);
+        if (gauge && staticBlock) {
+            const gap = args.target !== undefined || args.series[0].values.length > 1;
+            notes.push(locale === 'ko' ? `staticBlock에는 계기판이 없고 숫자${gap ? '와 목표 차이' : ''}만 그려집니다. 계기판을 남기려면 HWPX로 내보낼 노트에도 staticBlock 대신 reportSnippet을 넣으세요.`
+                : `staticBlock has no dial, only the number${gap ? ' and its gap to the target' : ''}. To keep the dial, insert reportSnippet in place of staticBlock, also in a note to export to HWPX.`);
+        }
         if (SINGLE_SERIES_TYPES.includes(args.type) && Array.isArray(args.series) && args.series.length > 1) {
             const [first, ...others] = args.series.map((entry, i) => entry.name || `#${i + 1}`);
             notes.push(locale === 'ko' ? `${args.type}에는 계열 하나만 들어갑니다. 첫 계열(${first})만 그렸고 ${others.join(', ')}은(는) 그리지 않았습니다.`
@@ -2466,6 +2509,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 : `Filled ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
         } else if (defaultSeries) fillLine = locale === 'ko' ? 'series를 [{column:"value"}]로 채웠습니다.' : 'Filled series with [{column:"value"}].';
         const appliedArgs = [
+            ...alias,
             ...(normalizedArgs ?? []),
             ...changes.map(change => change.entry),
             ...(filled['analysis.type'] ? [`source.analysis.type → ${filled['analysis.type']}`] : []),

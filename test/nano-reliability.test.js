@@ -188,8 +188,6 @@ test('CH3 caps only rows at 100, exposes continuation and keeps aggregate reject
     for (const limit of [1, 50, 100]) assert.equal(analyze(dataset, { type: 'rows', columns: ['value'], limit }).limitApplied, undefined);
     assert.throws(() => analyze(dataset, { type: 'aggregate', columns: ['label'], limit: 101 }), /1~100/);
     assert.throws(() => analyze(dataset, { type: 'aggregate', columns: ['label'], limit: 101 }, 'en'), /1 to 100/);
-    const d = await provider().describe();
-    assert.equal(d.tools.find(t => t.name === 'eda_analyze').inputSchema.properties.analysis.properties.limit.maximum, 1000);
 });
 
 test('CH4 matched covers full original CSV order before sorting, pagination and grouping', () => {

@@ -193,7 +193,7 @@ test('handler reports omitted static blocks and ignored arguments', async () => 
         const unsupported = await handler.callTool('build_chart', { ...base, title: 'x'.repeat(201) });
         assert.equal(unsupported.structuredContent.staticBlockMissing, 'unsupported');
     }
-    for (const [args, ignored] of [[{ ...base, type: 'pie', x_title: 'x' }, 'x_title'], [{ type: 'scatter', labels: ['x'], series: [{ x: [1], values: [2] }] }, 'labels'], [{ ...base, y2_title: 'right' }, 'y2_title']]) {
+    for (const [args, ignored] of [[{ ...base, type: 'pie', x_title: 'x' }, 'x_title'], [{ type: 'histogram', labels: ['x'], series: [{ values: [1, 2] }] }, 'labels'], [{ ...base, y2_title: 'right' }, 'y2_title']]) {
         const result = await p.callTool('build_chart', args);
         assert.ok(result.structuredContent.ignoredArgs.includes(ignored)); assert.match(resultText(result), new RegExp(`Ignored unused arguments:.*${ignored}`));
     }

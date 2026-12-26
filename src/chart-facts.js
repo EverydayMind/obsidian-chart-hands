@@ -342,14 +342,15 @@ export function chartFacts(args, meta = {}) {
         facts.series = indices.map(i => {
             const entry = entries[i], info = seriesInfo(i), { unit } = info;
             if (['scatter', 'bubble'].includes(type)) {
-                const pairs = entry.values.flatMap((y, j) => valid(y) && valid(entry.x[j]) && (type !== 'bubble' || valid(entry.size[j])) ? [[entry.x[j], y]] : []);
+                const pairs = entry.values.flatMap((y, j) => valid(y) && valid(entry.x[j]) && (type !== 'bubble' || valid(entry.size[j])) ? [[entry.x[j], y, entry.size?.[j]]] : []);
+                const columns = meta.pointColumns?.[i] ?? [];
                 const range = (axis, unit) => {
                     const values = pairs.map(pair => pair[axis]);
                     const [min, max] = [Math.min(...values), Math.max(...values)];
                     const [low, high] = displayValues([min, max], unit, 'value', values);
-                    return { min, max, display: { min: low, max: high } };
+                    return { ...(columns[axis] ? { column: columns[axis] } : {}), min, max, display: { min: low, max: high } };
                 };
-                return { ...info, scope: scope(entry.values.length, pairs.length), count: pairs.length, display: { count: countText(pairs.length) }, ...(pairs.length ? { x: range(0, meta.xUnit), y: range(1, unit) } : {}) };
+                return { ...info, scope: scope(entry.values.length, pairs.length), count: pairs.length, display: { count: countText(pairs.length) }, ...(pairs.length ? { x: range(0, meta.xUnit), y: range(1, unit), ...(type === 'bubble' ? { size: range(2, meta.sizeUnits?.[i]) } : {}) } : {}) };
             }
             const values = entry.values.filter(valid);
             const ownScope = scope(entry.values.length, values.length);
@@ -641,6 +642,19 @@ export function courseLines(facts, locale = 'ko', { extremes = false, by } = {})
         courseLine(series.course, { name: series.name, by, ...(extremes || series !== shown ? { max: series.max, min: series.min } : {}) }, locale));
 }
 
+const highlightLine = (facts, ko, number) => {
+    if (!facts.highlighted?.length) return undefined;
+    const count = number(facts.highlighted.length);
+    return `${ko ? `실제 강조 ${count}` : `${count} highlighted`}: ${rankLine(facts, ko, number) ?? facts.highlighted.slice(0, 3).join(', ')}`;
+};
+
+/** What a target or a highlight says, for a chart whose other facts are told in lines of their own. */
+export function askedLines(facts, locale = 'ko', several = undefined) {
+    const { ko, series, seriesName, number, scoped } = wording(facts, locale, several);
+    const target = targetLine(series, ko, number, { named: true }), highlight = highlightLine(facts, ko, number);
+    return [target && `${seriesName}${target}`, highlight].filter(Boolean).map(line => scoped(line).replace(/\p{Cc}/gu, ' '));
+}
+
 export function factLines(facts, locale = 'ko', several = undefined) {
     const { ko, series, seriesName, number, scoped, periods } = wording(facts, locale, several);
     const lines = [];
@@ -657,11 +671,8 @@ export function factLines(facts, locale = 'ko', several = undefined) {
         lines.push(scoped(ko ? `한쪽${periods ? ' 기간' : ''}에만 있어 비교에서 제외: ${count} (${names})` : `Excluded from comparison, present ${periods ? 'in one period' : 'on one side'}: ${count} (${names})`, true));
     }
     if (facts.excludedRows) lines.push(scoped(ko ? `유효한 값이 없어 제외한 행: ${countText(facts.excludedRows)}행` : `Rows excluded for missing or nonnumeric values: ${countText(facts.excludedRows)}`, Boolean(facts.compare)));
-    if (facts.highlighted?.length) {
-        const count = number(facts.highlighted.length);
-        const rank = rankLine(facts, ko, number);
-        lines.push(scoped(`${ko ? `실제 강조 ${count}` : `${count} highlighted`}: ${rank ?? facts.highlighted.slice(0, 3).join(', ')}`));
-    }
+    const highlight = highlightLine(facts, ko, number);
+    if (highlight) lines.push(scoped(highlight));
     if (series?.change?.display) lines.push(scoped(`${seriesName}${series.change.from}→${series.change.to} ${series.change.display}${series.change.rateDisplay ? ` (${series.change.rateDisplay})` : ''}`));
     for (const [key, label] of [['max', ko ? '최댓값' : 'Maximum'], ['min', ko ? '최솟값' : 'Minimum']]) {
         const item = series?.[key] ?? facts[key];
@@ -673,7 +684,11 @@ export function factLines(facts, locale = 'ko', several = undefined) {
     if (series?.display?.median) lines.push(scoped(ko
         ? `최솟값 ${series.display.min}, 중앙값 ${series.display.median}, 최댓값 ${series.display.max}, 평균 ${series.display.mean}`
         : `Minimum ${series.display.min}, median ${series.display.median}, maximum ${series.display.max}, mean ${series.display.mean}`));
-    if (series?.x) lines.push(scoped(`${ko ? '좌표 범위' : 'Coordinate ranges'}: x ${series.x.display.min}~${series.x.display.max}, y ${series.y.display.min}~${series.y.display.max}`));
+    if (series?.x) {
+        // The columns are named: an axis title may say one thing while another column is drawn.
+        const ranges = [['x', series.x], ['y', series.y], [ko ? '원 크기' : 'circle size', series.size]].filter(([, range]) => range);
+        lines.push(scoped(`${ko ? '좌표 범위' : 'Coordinate ranges'}: ${ranges.map(([name, { column, display }]) => `${name} ${column ? `${column} ` : ''}${display.min}~${display.max}`).join(', ')}`));
+    }
     if (facts.type === 'indicator' && facts.display.value) {
         const { value, reference, difference, ratio } = facts.display;
         const parts = [`${ko ? '지표값' : 'Indicator value'} ${value}`];
