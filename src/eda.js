@@ -1349,7 +1349,7 @@ function rawSourceShapeError(dataset, args, locale, role, { points, needsLabels 
     }
     const source = args.source;
     const demoSource = {};
-    // What is added to the call comes last. With labels between path and filter a small model copied the example up to
+    // What is added to the call comes last. With labels between path and filter the example was copied only up to
     // there and lost the filter and the series: right 1 time of 8, and 8 of 8 with labels at the end.
     for (const key of ['path', 'table', 'join', 'filter', 'sort', 'limit', 'labels', 'x']) {
         if (source[key] !== undefined) demoSource[key] = source[key];

@@ -101,7 +101,7 @@ export function amountGroupsText({ source, series: given, type }, found, locale)
     const both = alone ? alongCall(source, found, label, series) : { source: { ...place(source), analysis: { type: 'aggregate', columns: [label, value], ...reducer, ...filter } }, series: [{ column: 'value', ...look }] };
     // An aggregate as the second call was passed over even when the user had asked for just that axis. Numbers that repeat
     // cannot name the categories of a plain chart, and stand on the axis of a scatter chart. That the first call would be
-    // drawn when sent again is not offered as a third choice: with it a small model left the axis that the user had asked for.
+    // drawn when sent again is not offered as a third choice: with it the axis that the user had asked for was given up.
     const plain = oneEach(cells(group)), ranked = ['asc', 'desc'].includes(sort) ? { ...source, sort: { column: value, order: sort } } : source;
     const across = plain ? { ...alongCall(ranked, found, group), series: Array.isArray(series) && series.length === 1 && series[0].column === value ? series : [{ column: value }] }
         : { source: { ...place(source), x: group, ...filter }, series: [{ column: value, ...look }] };
