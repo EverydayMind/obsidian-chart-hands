@@ -193,6 +193,6 @@ export function checkLines(result, locale) {
         ...(notInData ? [(ko ? `자료에 없는 ${key} ${notInData.count}개: ${names(notInData)}.` : `${notInData.count} ${key} not in the data: ${names(notInData)}.`)
             + (notInData.dataHas.length ? ko ? ` 자료에는 ${notInData.dataHas.join(', ')}처럼 적혀 있습니다.` : ` The data has ${notInData.dataHas.join(', ')}.` : '')] : []),
         ...(notWritten ? [ko ? `자료에만 있는 ${key} ${notWritten.count}개: ${names(notWritten)}` : `${notWritten.count} ${key} only in the data: ${names(notWritten)}`] : []),
-        ...(moreInData ? [ko ? `적히지 않은 ${key} ${moreInData}개가 자료에 더 있습니다.` : `The data has ${moreInData} more ${key} that are not written.`] : [])
+        ...(moreInData ? [ko ? `적히지 않은 ${key} ${moreInData}개가 자료에 더 있습니다.` : `The data has ${moreInData} more ${key} ${moreInData === 1 ? 'entry that is' : 'entries that are'} not written.`] : [])
     ];
 }

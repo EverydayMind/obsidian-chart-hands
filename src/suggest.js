@@ -24,7 +24,9 @@ const PERCENT_UNITS = ['%', '%p', 'pp'];
 const DIRECTION_WORD_RE = /(?:기준|대비|비해|보다|앞|뒤|이전|이후|전년|작년|올해|금년)|\b(?:compared|against|relative|than|since|baseline|base|previous|prior|earlier|later|before|after|last\s+year|this\s+year)\b|\bfrom\b(?=[^,.;!?]*\bto\b)/i;
 const PRIOR_PERIOD_COMPARE_RE = /(?:전년\s*동기\s*대비|전년\s*대비|작년\s*대비|전월\s*대비|전기\s*대비)|\b(?:year[\s-]+over[\s-]+year|yoy|y\/y|month[\s-]+over[\s-]+month|mom|quarter[\s-]+over[\s-]+quarter|qoq|(?:from|over|versus|vs\.?|compared\s+(?:with|to)|against)\s+the\s+(?:previous|prior|last)\s+(?:year|month|quarter|period))\b/gi;
 const RELATIVE_PERIOD_RE = /(?:전년|작년|올해|금년)|\b(?:last\s+year|this\s+year|previous\s+year|prior\s+year)\b/i;
-const LIST_OR_TABLE_RE = /(?:표로|목록|따로)|\b(?:as\s+a\s+table|in\s+a\s+table|list|separately)\b/i;
+const LIST_RE = /(?:목록|따로)|\b(?:as\s+a\s+table|in\s+a\s+table|list|separately)\b/i;
+// "이 노트의 표로", "이 표로" and "아래 표로" name the source; "두 곳은 표로 표시해 줘" asks for a table.
+const wantsListOrTable = text => LIST_RE.test(text) || [...text.matchAll(/(\S*)\s*표로/g)].some(match => !/^(?:이|그|위|아래|다음)$|(?:의|있는)$/.test(match[1]));
 const HIGHLIGHT_WORD_RE = /(?:강조|색|칠|눈에\s*띄게)|\b(?:highlight(?:ed|ing)?|emphasi[sz]ed?|emphasis|call\s+out|stand\s+out|colou?r)\b/i;
 const DISPLAY_WORD_RE = /(?:차트|그래프|보여|표시)|\b(?:chart|graph|plot|show|display|visuali[sz]e)\b/i;
 
@@ -688,7 +690,7 @@ export function parseRequest(request, cols, args, locale = 'ko') {
     }
 
     // 2. Highlight & R3 rank-only parsing + H10 order words.
-    const hasListOrTable = LIST_OR_TABLE_RE.test(request);
+    const hasListOrTable = wantsListOrTable(request);
     const hasHighlightWord = HIGHLIGHT_WORD_RE.test(request);
     const hasDisplayWord = DISPLAY_WORD_RE.test(request);
     const koDeltaMatch = request.match(DELTA_HIGHLIGHT_RE);

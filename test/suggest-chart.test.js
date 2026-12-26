@@ -447,6 +447,12 @@ test('R6: 30 request examples evaluated with R1–R3 rules', async () => {
     assert.deepEqual(f11ByField.highlight.value, { labels: ['A', 'B'] });
     assert.equal(f11.structuredContent.confirm, undefined);
     assert.ok(f11.structuredContent.candidates[0].build);
+    // The table that a request names as its source is not a wish for a table.
+    for (const source of ['이 노트의 표로', '이 표로', '아래 표로', '노트에 있는 표로']) {
+        const res = await p.callTool('suggest_chart', { path: 'base.csv', request: `${source} 2025년과 2026년 부서별 실적을 비교해 줘. 전년 대비 감소가 가장 큰 세 곳을 강조한 차트를 넣어 줘.` });
+        assert.equal(res.structuredContent.confirm, undefined, source);
+        assert.deepEqual(res.structuredContent.candidates[0].build.highlight, { labels: ['A', 'B'] }, source);
+    }
     for (const phrase of ['전년 동기 대비', '작년 대비', '전월 대비', '전기 대비']) {
         const res = await p.callTool('suggest_chart', { path: 'base.csv', request: `2025년과 2026년 부서별 실적을 ${phrase} 비교해 줘.` });
         const periodEntry = res.structuredContent.readFromRequest.find(r => r.field === 'period');
