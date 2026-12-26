@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.17.0
+
+- The tool definitions are a quarter shorter. Every argument keeps its name; limits that the tools check themselves and repeated explanations are gone.
+- Calls with one sensible reading are drawn that way, and the result says so: the columns of a single row become the bars of a bar chart, a waterfall that begins with a total starts at its value, names in `labels` become the names of the points of a scatter or bubble chart, a comparison of two periods whose `series` name what is compared draws both periods, and an order given by a field of the result orders the analysis.
+- `gauge` is accepted as a chart type: an `indicator` with its dial.
+- Shares of a stacked count (`normalize`) add up to 100 % in each bar and are told bar by bar.
+- The totals of a waterfall are told and stored as they are drawn. A given total that differs from the sum of its steps is pointed out.
+- Up to 30 point names are shown in a scatter or bubble chart, also in its `chart-hands-static` form. More names are shown when a point is pointed at.
+- The coordinate ranges of scatter and bubble charts name the column of each axis and of the circles.
+- A period selected by the text it starts with ends with that text; when the column goes on, the result names the condition that selects everything after it as well.
+- Refusals name the fields of an analysis result with what each one holds, and the arguments they give work as they stand.
+- Lists given in the call are limited by the tools: 2,000 values in a series, 200 labels, 100 characters in the name of a point.
+- `rebuild` keeps the look of charts made by earlier versions, except a waterfall that began with an empty `total` bar: it now starts at the level of that bar.
+- Tool descriptions changed; tool names are unchanged.
+
 ## 0.16.0
 
 - `eda_analyze` has a type `check`: it takes the values of a document, slide or web page (`written`) row by row and returns only those that differ from the data, with the values that are the same after rounding, the keys on one side only and the values that are not one number. A short `rows` result ends with the matching `check` call.
