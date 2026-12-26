@@ -206,6 +206,8 @@ test('every authored Korean source literal is exercised by the Korean output fix
     for (const [column, value] of [['월', '8월'], ['실적', '3']]) await call('eda_analyze', { path: 'unplaced.csv', analysis: { type: 'rows', columns: ['월'], filter: [{ column, op: 'gte', value }] } });
     // Rows that months and numbers pick or order differently.
     files['mixed.csv'] = '구분,금액,개수\n가,2007.3,1\n나,2007.12,2\n다,2007.10,3';
+    // A column name with other marks than the header.
+    await call('eda_analyze', { path: 'mixed.csv', analysis: { type: 'summary', columns: ['개 수'] } });
     await call('eda_analyze', { path: 'mixed.csv', analysis: { type: 'rows', columns: ['구분'], sort_by: '금액', filter: [{ column: '금액', op: 'gte', value: '2007.3' }] } });
     await call('build_chart', { type: 'bar', source: { path: 'mixed.csv', labels: '구분', sort: { column: '금액', order: 'asc' } }, series: [{ column: '개수' }] });
     // Values that can be amounts or months, told to an agent and to a person.

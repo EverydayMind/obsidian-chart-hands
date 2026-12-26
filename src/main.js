@@ -11,6 +11,7 @@ import { compareTraces, isRecord, readRebuild, rebuildComment, snippetEndLine, t
 import { joinDatasets, validateJoinSpec } from './join.js';
 import { analysisPresentation, chartDisplay, chartFacts, courseLines, factLines, inFull, isTargetReference, legacyTargetTitle, publicFacts, titleDraft } from './chart-facts.js';
 import { aggregateAlongLabels, amountGroups, amountGroupsLine, amountGroupsText } from './amount-groups.js';
+import { namesFromHeader } from './column-names.js';
 import { averagedPeriodLines } from './averaged-periods.js';
 import { inspectColumn } from './column-roles.js';
 import { pivotCourseLines, rowsCourseLines } from './course-lines.js';
@@ -1718,6 +1719,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         },
         eda_analyze: async (args) => {
             const { path, dataset, info, join, resource = chartResource(path, []) } = await readSource(args);
+            const named = namesFromHeader(dataset.headers, { analysis: args.analysis });
+            if (named) args = { ...args, ...named.given };
             const lists = splitItemLists(dataset, args.analysis?.filter);
             if (lists) args = { ...args, analysis: { ...args.analysis, filter: lists.filter } };
             let result;
@@ -1735,7 +1738,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const equals = (args.analysis.filter ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column), read = placedForAnalysis(dataset, args.analysis);
             const anyOf = new Set(equals).size < equals.length ? [locale === 'ko' ? `같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: ${formatConditions(args.analysis.filter, locale)}.`
                 : `Several eq on one column select rows with any of those values: ${formatConditions(args.analysis.filter, locale)}.`] : [];
-            const text = [selected, ...(lists ? [`${lists.change[locale === 'ko' ? 'ko' : 'en']}.`] : []), ...anyOf, ...containsLines(read, result, args.analysis.filter, locale), ...rangeLines(read, args.analysis.filter, locale), ...emptySelectionLines(read, result, args.analysis.filter, locale), rowBeforeLine(read, result, args.analysis.filter, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
+            const text = [selected, ...[named, lists].filter(Boolean).map(({ change }) => `${change[locale === 'ko' ? 'ko' : 'en']}.`), ...anyOf, ...containsLines(read, result, args.analysis.filter, locale), ...rangeLines(read, args.analysis.filter, locale), ...emptySelectionLines(read, result, args.analysis.filter, locale), rowBeforeLine(read, result, args.analysis.filter, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
             const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
                 ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'
                 : 'Computed as summary instead of aggregate, because there is one column and no group column. For values per group, give columns as [group column, value column].\n'
@@ -2176,6 +2179,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
         let amounts = null;
         if (readable && args.source.analysis?.type === 'aggregate') {
             input ??= snapshot ?? await readSource(args.source);
+            const named = namesFromHeader(input.dataset.headers, { source: args.source, ...(Array.isArray(args.series) ? { series: args.series } : {}) });
+            if (named) {
+                args = { ...args, ...named.given };
+                split.push(named.change);
+            }
             const { change, ...read } = aggregateAlongLabels(input.dataset, args) ?? {};
             if (change) {
                 args = { ...args, ...read };

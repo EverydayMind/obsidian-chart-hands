@@ -72,7 +72,7 @@ test('a request that could mean two things is refused with what is wrong with it
     // A name selects no rows: two series of one column would be the same line twice.
     const eq = value => ({ column: '품목', op: 'eq', value }), days = (...names) => names.map(name => ({ column: '재고일수', name }));
     const twice = await build({ source: { path: 'stock.csv', labels: '주차', filter: [eq('구리')] }, series: days('재고', '비축') });
-    assert.match(twice.text, /^series\[0\]과 series\[1\]이 같은 열 재고일수이라 같은 값이 두 번 그려집니다\. .*"columns":\["주차","<계열로 나눌 열>","재고일수"\]/);
+    assert.match(twice.text, /^series\[0\]과 series\[1\]의 열이 같아\(재고일수\) 같은 값이 두 번 그려집니다\. .*"columns":\["주차","<계열로 나눌 열>","재고일수"\]/);
     // Items of the column that the filter narrows to one of them are what the names ask for.
     const named = await build({ source: { path: 'stock.csv', labels: '주차', filter: [eq('구리')] }, series: days('구리', '니켈') });
     assert.deepEqual(drawn(named), [['구리', [41, 39, 38]], ['니켈', [50, 49, 48]]]);
@@ -86,7 +86,7 @@ test('a request that could mean two things is refused with what is wrong with it
     assert.deepEqual(drawn(west), [['남', [2, 4]], ['북', [1, 3]]]);
     // Two copies on the second axis are two copies as well.
     const second = await build({ source: { path: 'stock.csv', labels: '주차', filter: [eq('구리')] }, series: [{ column: '단가' }, ...days('재고', '비축').map(entry => ({ ...entry, secondary: true }))] });
-    assert.match(second.text, /^series\[1\]과 series\[2\]이 같은 열/);
+    assert.match(second.text, /^series\[1\]과 series\[2\]의 열이 같아/);
     // A name in the title counts when it stands as a word, and 1,000 is a number before it is a list.
     const inside = await provider()({ type: 'bar', title: 'Corporate performance', source: { path: 'latin.csv', labels: '지점' } });
     assert.equal(inside.error, true);

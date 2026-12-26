@@ -53,7 +53,7 @@ export function aggregateAlongLabels(dataset, { source, series, type }) {
     if (!read || read.columns.includes(label)) return null;
     const { columns: [group, value], conditions, role, cells, reducer } = read, labels = cells(label);
     if (read.amounts) {
-        if (!oneEach(labels) || series !== undefined && !names(series, read.columns) && !(Array.isArray(series) && series.length === 1 && series[0]?.column === 'value')) return null;
+        if (!oneEach(labels) || series !== undefined && !names(series, read.columns) && !(Array.isArray(series) && series.length <= 2 && series.every(entry => entry?.column === 'value'))) return null;
         const dropped = `source.analysis ${JSON.stringify(source.analysis)}`;
         return { ...alongCall(source, read, label, series), change: { entry: 'source.analysis → (dropped)',
             ko: `${group} 열과 ${value} 열은 둘 다 숫자라 ${label}별로 계열 하나씩 그렸습니다(${dropped}는 뺐습니다)`,
@@ -87,13 +87,14 @@ export function amountGroups(dataset, source) {
  * The question before such a chart is drawn. Both readings stand side by side, each with its call: told only what is
  * wrong and how to mend it, a model gave up the axis that the user had asked for by name.
  * A call that names the result of the aggregate (value, share) knows what it draws and is not questioned; the charts
- * read from a note come with such a call. A call that names an axis or two series cannot be drawn as it is, so there is
- * nothing to repeat.
+ * read from a note come with such a call. Given that result twice, it wants two series and would draw one line twice.
+ * A call that names an axis or two series cannot be drawn as it is, so there is nothing to repeat.
  */
-export function amountGroupsText({ source, series, type }, found, locale) {
+export function amountGroupsText({ source, series: given, type }, found, locale) {
     const { columns: [group, value], cells, grouped, rows, label, alone, conditions, reducer } = found, ko = locale === 'ko';
+    const twice = Array.isArray(given) && given.length > 1 && given.every(entry => entry?.column === given[0]?.column), series = twice ? undefined : given;
     if (!TYPES.includes(type) || Array.isArray(series) && !series.every(entry => !['value', 'share'].includes(entry?.column) && found.columns.includes(entry?.column))) return null;
-    const repeatable = !found.given && !(Array.isArray(series) && series.some(entry => entry?.column === group));
+    const repeatable = !found.given && !twice && !(Array.isArray(series) && series.some(entry => entry?.column === group));
     const groups = new Set(grouped).size, each = groups === grouped.length;
     const form = call => `source:${JSON.stringify(call.source)},series:${JSON.stringify(call.series)}`, filter = conditions.length ? { filter: conditions } : {}, { sort } = source.analysis;
     const { name, color } = (Array.isArray(series) ? series : []).find(entry => entry.column === value) ?? {}, look = { ...(name === undefined ? {} : { name }), ...(color === undefined ? {} : { color }) };

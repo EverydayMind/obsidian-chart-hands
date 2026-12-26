@@ -10,6 +10,7 @@ const files = {
     'power.csv': `연도,필요전력_GW,확보전력_GW,부족_GW\n${years.map((year, i) => [year, [1.9, 2.8, 3.9, 5][i], [1.8, 2.4, 3, 3.6][i], [0.1, 0.4, 0.9, 1.4][i]].join()).join('\n')}`,
     'stock.csv': `주차,품목,단가,재고일수\n${['2026-W43', '2026-W44', '2026-W45'].flatMap((week, i) => [['구리', 41 - i, 5], ['니켈', 50 - i, 9], ['리튬', 60 + i, 13]].map(([name, days, price]) => [week, name, price, days].join())).join('\n')}`,
     'floors.csv': '층,면적\n1,120\n2,110\n3,90',
+    'alike.csv': '품목,금액 ,금_액\n가,1,2\n나,3,4\n다,5,6',
     'people.csv': '이름,나이,점수\n갑,31,70\n을,42,80\n병,55,90',
     'loads.csv': '순번,하중,변위\n1,10,0.1\n2,20,0.3\n3,30,0.7',
     'projects.csv': '과제,담당,예산\n가,갑,10\n나,을,20\n다,병,30\n라,갑,40',
@@ -52,6 +53,34 @@ test('two columns of amounts beside a label column are drawn along it, one serie
     // Only one of the two is named: whether the other is wanted is not said, and the correction shows both.
     const one = await provider()({ ...amounts({}, { labels: '연도' }), series: [{ column: '확보전력_GW' }] });
     assert.match(one.text, /"labels":"연도"\},series:\[\{"column":"필요전력_GW"\},\{"column":"확보전력_GW"\}\]$/m);
+});
+
+test('names that differ from the header in marks only are read as the header', async () => {
+    const columns = ['필요전력(GW)', '확보전력(GW)'], named = columns.map(name => ({ column: 'value', name })), call = provider();
+    for (const series of [undefined, named]) {
+        const read = await call({ ...amounts({ columns }, { labels: '연도' }), ...(series ? { series } : {}) });
+        assert.deepEqual(drawn(read), { labels: years, series: [['필요전력_GW', needed], ['확보전력_GW', secured]] });
+        assert.match(read.text, /열 이름을 표에 적힌 대로 읽었습니다: 필요전력\(GW\) → 필요전력_GW, 확보전력\(GW\) → 확보전력_GW/);
+    }
+    // The result given twice wants two series: it is asked back, also the second time, and never drawn as one line twice.
+    for (const _ of [1, 2]) {
+        const asked = await call({ ...amounts({ columns }), series: named });
+        assert.equal(asked.error, true);
+        const [both] = offered(asked.text);
+        assert.deepEqual(both.source.labels, '연도');
+        assert.deepEqual(both.series, [{ column: '필요전력_GW' }, { column: '확보전력_GW' }]);
+    }
+    const summary = await call({ path: 'stock.csv', analysis: { type: 'aggregate', columns: ['품목', '재고 일수'], function: 'max', filter: [{ column: ' 주 차', op: 'eq', value: '2026-W45' }] } }, 'eda_analyze');
+    assert.match(summary.text, /열 이름을 표에 적힌 대로 읽었습니다: 재고 일수 → 재고일수, 주 차 → 주차\./);
+    assert.equal(summary.data.groups?.length ?? summary.data.rows?.length, 3);
+    // Two headers with the same letters, or none: refused as before.
+    for (const name of ['금 액', '수량']) assert.match((await call({ path: 'alike.csv', analysis: { type: 'summary', columns: [name] } }, 'eda_analyze')).text, /모르는 열/);
+});
+
+test('one result column in two series of an aggregate is refused with the call that splits by item', async () => {
+    const twice = await provider()({ type: 'bar', source: { path: 'stock.csv', analysis: { type: 'aggregate', columns: ['품목', '재고일수'], function: 'mean' } }, series: [{ column: 'value', name: '앞' }, { column: 'value', name: '뒤' }] });
+    assert.equal(twice.error, true);
+    assert.match(twice.text, /series\[0\]과 series\[1\]의 열이 같아\(value\) 같은 값이 두 번 그려집니다.*"type":"pivot","columns":\["<가로축 열>","품목","재고일수"\]/);
 });
 
 test('where no column names the rows alone, the correction groups by one that several rows share', async () => {

@@ -1698,14 +1698,17 @@ export function itemSeries(dataset, args, locale, { stored = false } = {}) {
 /** Two series of one column draw the same values twice, whatever their names say. */
 export function sameColumnError(args, locale) {
     const { source, series, type } = args;
-    if (!ITEM_SERIES_TYPES.includes(type) || !plainObject(source) || Object.hasOwn(source, 'analysis') || !Array.isArray(series)) return null;
+    const { type: analysis, columns = [], filter: within } = source?.analysis ?? {};
+    if (!ITEM_SERIES_TYPES.includes(type) || !plainObject(source) || Object.hasOwn(source, 'analysis') && analysis !== 'aggregate' || !Array.isArray(series)) return null;
     const alike = series.findIndex((s, i) => plainObject(s) && typeof s.column === 'string' && series.slice(0, i).some(other => other?.column === s.column && Boolean(other.secondary) === Boolean(s.secondary)));
     if (alike < 0) return null;
     const { column } = series[alike], first = series.findIndex(s => s?.column === column && Boolean(s.secondary) === Boolean(series[alike].secondary));
-    const { path, table, join, filter, labels } = source;
-    const pivot = split => `source:${JSON.stringify({ path, ...(table === undefined ? {} : { table }), ...(join ? { join } : {}), analysis: { type: 'pivot', columns: [labels ?? split[0], split[1], column], ...(filter ? { filter } : {}) } })},series:[{"column":"value"}]`;
+    const { path, table, join, filter = within, labels } = source;
+    // An aggregate has a column of items and one of values already; what it lacks is the axis.
+    const [items, values] = analysis && columns.length === 2 ? columns : [undefined, column];
+    const pivot = split => `source:${JSON.stringify({ path, ...(table === undefined ? {} : { table }), ...(join ? { join } : {}), analysis: { type: 'pivot', columns: [labels ?? split[0], items ?? split[1], values], ...(filter ? { filter } : {}) } })},series:[{"column":"value"}]`;
     return new Error(locale === 'ko'
-        ? `series[${first}]과 series[${alike}]이 같은 열 ${column}이라 같은 값이 두 번 그려집니다. name은 이름만 바꾸고 행을 고르지 않습니다. 계열마다 다른 숫자 열을 주거나, 항목마다 계열 하나로 나누려면 이렇게 부르세요: ${pivot(['<가로축 열>', '<계열로 나눌 열>'])}. 일부 항목만 그리려면 filter에 항목마다 eq 조건을 하나씩 줍니다.`
+        ? `series[${first}]과 series[${alike}]의 열이 같아(${column}) 같은 값이 두 번 그려집니다. name은 이름만 바꾸고 행을 고르지 않습니다. 계열마다 다른 숫자 열을 주거나, 항목마다 계열 하나로 나누려면 이렇게 부르세요: ${pivot(['<가로축 열>', '<계열로 나눌 열>'])}. 일부 항목만 그리려면 filter에 항목마다 eq 조건을 하나씩 줍니다.`
         : `series[${first}] and series[${alike}] use the same column ${column}, so the same values would be drawn twice. name only labels a series and selects no rows. Give each series its own number column, or split one column by item: ${pivot(['<axis column>', '<column that splits the series>'])}. For some of the items only, give one eq condition for each in filter.`);
 }
 
