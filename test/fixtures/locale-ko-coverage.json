@@ -198,7 +198,7 @@
                 },
                 "filter": {
                   "type": "array",
-                  "description": "All must hold; several eq on one column, or one contains \"A|B\", pick any of those values.",
+                  "description": "All must hold; several eq on one column, or one contains \"A|B\", pick any of those values. summary: column \"*\" tests each of columns on its own, e.g. to leave out a no-answer code.",
                   "items": {
                     "type": "object",
                     "additionalProperties": false,

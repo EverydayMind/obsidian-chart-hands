@@ -19,9 +19,11 @@ function isYearOrMonth(value) {
     return month >= 1 && month <= 12;
 }
 
-export function formatConditions(filter, locale = 'ko') {
-    if (!Array.isArray(filter) || !filter.length) return '';
+export function formatConditions(conditions, locale = 'ko') {
+    if (!Array.isArray(conditions) || !conditions.length) return '';
     const ko = locale === 'ko';
+    // "*" tests each of the columns on its own.
+    const filter = conditions.map(condition => condition.column === '*' ? { ...condition, column: ko ? '열마다' : 'in each column' } : condition);
     const bounds = new Map();
     for (const condition of filter) {
         if (!RANGE_OPS.has(condition.op)) continue;

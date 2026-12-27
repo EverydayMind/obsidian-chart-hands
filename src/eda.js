@@ -10,6 +10,7 @@ import { checkWritten } from './written-check.js';
 import { formatAnalysis, formatConditions } from './source-line.js';
 import { between, meanOf, minus, sumOf, tidy } from './exact.js';
 import { groupSpread } from './group-spread.js';
+import { leaveOutCells, rowConditions, testsEveryColumn } from './every-column.js';
 import { columnMoneyUnit, columnStatedUnit } from './unit-check.js';
 import { sliceColumns, slicesAcross, slicesChange } from './pie-slices.js';
 import { readPlainly } from './plain-readings.js';
@@ -895,6 +896,7 @@ export function inferAnalysisType(dataset, spec, locale, path = 'analysis', type
     if (!spec || typeof spec !== 'object' || Array.isArray(spec) || spec.type != null) return spec;
     if (Object.hasOwn(spec, 'period') && types.includes('compare')) return { ...spec, type: 'compare' };
     if (Object.hasOwn(spec, 'written') && types.includes('check')) return { ...spec, type: 'check' };
+    if (testsEveryColumn(spec.filter)) return { ...spec, type: 'summary' };
     const selected = selectRows(dataset, spec.filter, locale, `${path}.filter`).map(item => item.row);
     const by = dataset.headers.indexOf(spec.by);
     const exampleRows = selected.length ? selected : dataset.rows;
@@ -980,7 +982,19 @@ export function analyze(dataset, spec, locale = 'ko', { meanForPercent = false, 
     return result;
 }
 
-function analyzeSource(dataset, spec, locale, chartType, path = 'analysis', meanForPercent = false, chartDetails) {
+function analyzeSource(dataset, spec, locale, ...rest) {
+    const [, path = 'analysis'] = rest;
+    if (!testsEveryColumn(spec?.filter)) return analyzeRows(dataset, spec, locale, ...rest);
+    if (spec.type !== 'summary') throw edaError(locale,
+        `filter의 column "*"는 summary에서만 씁니다(columns의 열마다 따로 견줍니다). ${spec.type}에는 열 이름을 주세요.`,
+        `A filter column of "*" is for summary only (it tests each of the columns on its own). For ${spec.type}, name a column.`);
+    const { filter, ...others } = spec, picked = rowConditions(filter), known = Array.isArray(spec.columns) && spec.columns.every(name => dataset.headers.includes(name));
+    const cells = known ? leaveOutCells(dataset, spec.columns, filter, locale, `${path}.filter`) : { dataset, left: {} };
+    const result = analyzeRows(cells.dataset, { ...others, ...(picked.length ? { filter: picked } : {}) }, locale, ...rest);
+    return Object.assign(result, { filter, leftOutCells: cells.left });
+}
+
+function analyzeRows(dataset, spec, locale, chartType, path = 'analysis', meanForPercent = false, chartDetails) {
     if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw edaError(locale,
         `${path}는 객체여야 합니다.`,
         `${path} must be an object.`);

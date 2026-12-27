@@ -28,6 +28,7 @@ import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
 import { BLOCK_IMAGE_API, createBlockImageApi, invalidStaticChartMessage } from './block-image.js';
 import { emptyChart, emptyChartMessage, toolArgumentHint } from './empty-chart.js';
+import { codesLeftLines, rowConditions } from './every-column.js';
 import { captionPlacer, captionsPlacer } from './caption-placement.js';
 import { titlePlacer } from './title-placement.js';
 import { twoReadingsText } from './two-readings.js';
@@ -700,7 +701,7 @@ const tools = [
                 type: { type: 'string', enum: ANALYSIS_TYPES, description: locale === 'ko' ? 'compare: 두 기간(period)을 견줍니다. 열은 [그룹, 값], 또는 그룹마다 따로 있는 값 열들. period가 없으면 [그룹, 값, 기준값]. states: [집단, 기간, 상태]. check: [키, 값…]과 written. histogram: 열 하나. correlation: 열 둘.' : 'compare: two periods (period) side by side; columns [group, value], or the value columns when each group is its own column. Without period, [group, value, reference]. states: [group, period, state]. check: [key, value…] with written. histogram: one column. correlation: two.' },
                 columns: { type: 'array', items: { type: 'string' } },
                 by: { type: 'string', description: 'summary only: category column; ranks the listed columns within each group.' },
-                filter: filterSchema('All must hold; several eq on one column, or one contains "A|B", pick any of those values.', filterOpDescription(locale)),
+                filter: filterSchema('All must hold; several eq on one column, or one contains "A|B", pick any of those values. summary: column "*" tests each of columns on its own, e.g. to leave out a no-answer code.', filterOpDescription(locale)),
                 period: periodSchema(['column', 'base', 'target'], comparePeriodDescription),
                 rank_by: { type: 'string', enum: ['difference', 'rate', 'ratio'], description: 'compare: what to rank by; not with sort label or original.' },
                 method: { type: 'string', enum: ['pearson'] },
@@ -1748,10 +1749,11 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (info) result.join = info;
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
             const selected = locale === 'ko' ? `${prefix}: ${result.type} 분석, 전체 ${result.totalRows}행 중 ${result.filteredRows ?? result.totalRows}행을 선택했습니다.` : `${prefix}: ${result.type} analysis selected ${result.filteredRows ?? result.totalRows} of ${result.totalRows} rows.`;
-            const equals = (args.analysis.filter ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column), read = placedForAnalysis(dataset, args.analysis);
+            const picked = rowConditions(args.analysis.filter);
+            const equals = (picked ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column), read = placedForAnalysis(dataset, args.analysis);
             const anyOf = new Set(equals).size < equals.length ? [locale === 'ko' ? `같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: ${formatConditions(args.analysis.filter, locale)}.`
                 : `Several eq on one column select rows with any of those values: ${formatConditions(args.analysis.filter, locale)}.`] : [];
-            const text = [selected, ...[named, lists].filter(Boolean).map(({ change }) => `${change[locale === 'ko' ? 'ko' : 'en']}.`), ...anyOf, ...containsLines(read, result, args.analysis.filter, locale), ...rangeLines(read, args.analysis.filter, locale), ...laterPeriodLines(read, args.analysis.filter, locale), ...emptySelectionLines(read, result, args.analysis.filter, locale), rowBeforeLine(read, result, args.analysis.filter, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
+            const text = [selected, ...[named, lists].filter(Boolean).map(({ change }) => `${change[locale === 'ko' ? 'ko' : 'en']}.`), ...anyOf, ...codesLeftLines(dataset, args.analysis, locale), ...containsLines(read, result, picked, locale), ...rangeLines(read, picked, locale), ...laterPeriodLines(read, picked, locale), ...emptySelectionLines(read, result, picked, locale), rowBeforeLine(read, result, picked, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
             const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
                 ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'
                 : 'Computed as summary instead of aggregate, because there is one column and no group column. For values per group, give columns as [group column, value column].\n'
@@ -1785,7 +1787,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (result.type === 'check') content[0].text += `\n${checkLines(result, locale).join('\n')}`;
             const addWhileRoom = lines => { for (const line of lines) if (resultLength(content, result) + line.length < DATA_RESULT_CHARS) content[0].text += `\n${line}`; };
             const amounts = result.type === 'aggregate' ? amountGroups(dataset, { analysis: args.analysis }) : null;
-            addWhileRoom([...(amounts ? [amountGroupsLine(amounts, result, locale)] : []), ...averagedPeriodLines(dataset, result, args.analysis.filter, locale), ...rowsCourseLines(dataset, result, args.analysis.filter, locale)]);
+            addWhileRoom([...(amounts ? [amountGroupsLine(amounts, result, locale)] : []), ...averagedPeriodLines(dataset, result, picked, locale), ...rowsCourseLines(dataset, result, picked, locale)]);
             if (result.type === 'rows') {
                 const call = checkCall(dataset, result, args.analysis.filter, locale);
                 const line = call && `\n${checkCallLine(call, locale)}`;
@@ -2338,7 +2340,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const listed = args.analysisResult?.type === 'compare' && args.analysisResult.sort === 'original';
             recipe = rebuildComment(listed ? { ...callerArgs, source: { ...callerArgs.source, analysis: { ...callerArgs.source.analysis, sort: 'original' } } } : callerArgs, Boolean(args.analysisResult?.basePeriods));
             unitLines = unitCheckLines(dataset, callerArgs, args, locale);
-            const conditions = [[requestedSource.filter, 'source.filter'], [requestedSource.analysis?.filter, 'source.analysis.filter']];
+            const conditions = [[requestedSource.filter, 'source.filter'], [rowConditions(requestedSource.analysis?.filter), 'source.analysis.filter']];
             const read = placedForChart(dataset, { ...args, source: requestedSource });
             selectionLines = [eitherLines, rangeLines, laterPeriodLines].flatMap(lines => conditions.flatMap(([filter, name]) => lines(read, filter, locale, name)));
             const askOnce = (key, message) => questions.push(() => {
@@ -2355,7 +2357,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (amounts) askOnce(['amount-groups', ctx.caller?.turnId, callerArgs.source.analysis.columns], amounts.text);
             if (periodGap && !periodGap.narrow) askOnce(['title-period', callerArgs.title, callerArgs.source], titlePeriodQuestion(periodGap, locale));
             periodLines = unequalPeriodLines(args.analysisResult, locale);
-            averagedLines = averagedPeriodLines(dataset, args.analysisResult, requestedSource.analysis?.filter, locale, args.target);
+            averagedLines = averagedPeriodLines(dataset, args.analysisResult, rowConditions(requestedSource.analysis?.filter), locale, args.target);
             normalizedArgs = args.normalizedArgs;
             changes.push(...(args.argumentChanges ?? []));
             const requestedRank = requestedSource.analysis?.rank_by;
