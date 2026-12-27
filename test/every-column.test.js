@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { analyze, parseDataset } from '../src/eda.js';
-import { codesLeftLines } from '../src/every-column.js';
+import { codesLeftLines, strayCodeLines } from '../src/every-column.js';
 
 const require = createRequire(import.meta.url);
 const { chartBlock } = require('./helpers/chart-block');
@@ -64,4 +64,30 @@ for (const locale of ['ko', 'en']) test(`the call that the line gives is analyze
     assert.match(drawn.structuredContent.staticBlock, locale === 'ko' ? /열마다 9 제외/ : /in each column not 9/);
     // Rows are not cells: a chart straight from the rows cannot take the condition.
     assert.equal((await p.callTool('build_chart', { type: 'bar', source: { path: 'survey.csv', labels: '번호', filter: [none] }, series: [{ column: 'Q1' }] })).isError, true);
+});
+
+test('a number apart from the scale is named when nothing leaves it out', () => {
+    const data = parseDataset(['규모,Q1,Q2,Q3,건수', '대,1,1,1,1', '대,2,2,2,2', '소,3,3,3,3', '소,5,4,9,7', '소,4,9,,9', '소,9,-9,5,4', '소,99,2,4,12'].join('\n'));
+    const line = (spec, table = data) => strayCodeLines(table, { type: 'summary', ...spec }, 'ko');
+    assert.deepEqual(line({ columns: ['Q1', 'Q2'] }), ['이어지는 점수와 떨어진 값이 함께 든 열이 있고, 아래 계산에는 그 값도 들어 있습니다: Q1 (1~5, 9 × 1, 99 × 1); Q2 (1~4, -9 × 1, 9 × 1). 무응답 같은 코드라면 filter에 {"column":"*","op":"ne","value":"9"}, {"column":"*","op":"ne","value":"99"}, {"column":"*","op":"ne","value":"-9"}을 더해 빼세요.']);
+    assert.match(line({ type: 'aggregate', columns: ['규모', 'Q1'], function: 'mean' })[0], /\{"column":"Q1","op":"ne","value":"9"\}/);
+    // Counts that go on past a gap, counts of answers, a code that a condition took out, and a table without one.
+    assert.deepEqual(line({ columns: ['건수'] }), []);
+    assert.deepEqual(line({ type: 'aggregate', columns: ['Q1'], function: 'count' }), []);
+    assert.deepEqual(line({ columns: ['Q1'], filter: [{ column: 'Q1', op: 'lte', value: '5' }] }), []);
+    assert.deepEqual(line({ columns: ['Q1', 'Q2'], filter: [none] }), []);
+    assert.deepEqual(line({ columns: ['a'] }, parseDataset('a\n1\n2\n3\n4\n5\n6\n7\n8\n9')), []);
+    assert.deepEqual(line({ columns: ['a'] }, parseDataset('a\n1.5\n2\n3\n9')), []);
+});
+
+for (const locale of ['ko', 'en']) test(`averages by group say that a code is in them (${locale})`, async () => {
+    const table = ['규모,Q1,Q2', '대,1,2', '대,2,3', '소,3,1', '소,9,4', '소,4,9'].join('\n');
+    const call = filter => provider(table, locale).callTool('eda_analyze', { path: 'survey.csv', analysis: { type: 'summary', columns: ['Q1', 'Q2'], by: '규모', function: 'mean', ...(filter ? { filter } : {}) } });
+    const { text } = (await call()).content[0];
+    assert.match(text, /Q1 \(1~4, 9 × 1\); Q2 \(1~4, 9 × 1\)/);
+    assert.ok(text.includes('{"column":"*","op":"ne","value":"9"}'));
+    assert.ok(!(await call([none])).content[0].text.includes('9 × 1'));
+    // One condition on one question: the sentence about the others is enough.
+    const one = (await call([{ column: 'Q1', op: 'ne', value: '9' }])).content[0].text;
+    assert.equal(one.split('"column":"*"').length, 2, one);
 });

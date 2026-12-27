@@ -134,6 +134,8 @@ test('every authored Korean source literal is exercised by the Korean output fix
     files['codes.csv'] = 'group,q1,q2\nA,1,2\nA,9,3\nB,4,9';
     await call('eda_analyze', { path: 'codes.csv', analysis: { type: 'summary', columns: ['q1', 'q2'], filter: [{ column: 'q1', op: 'ne', value: '9' }] } });
     await call('eda_analyze', { path: 'codes.csv', analysis: { type: 'aggregate', columns: ['group', 'q1'], function: 'mean', filter: [{ column: '*', op: 'ne', value: '9' }] } });
+    files['scale.csv'] = 'group,q1\nA,1\nA,2\nB,3\nB,9';
+    await call('eda_analyze', { path: 'scale.csv', analysis: { type: 'aggregate', columns: ['group', 'q1'], function: 'mean' } });
     files['written.csv'] = 'key,value,note\nA,-8,x\nB,20.04,\n' + Array.from({ length: 60 }, (_, i) => `K${i},${i},n${i}`).join('\n');
     for (const written of [undefined, [['A', '']], [['A', '8', 'y'], ['B', '20.0', 'z'], ['C', '1', ''], ['K1', '1~2', '']], Array.from({ length: 60 }, (_, i) => [`K${i}`, '-1', `n${i}`]),
         Array.from({ length: 12 }, (_, i) => [`K${i}`, '1~2', ''])]) {

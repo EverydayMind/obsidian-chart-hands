@@ -57,3 +57,36 @@ export function codesLeftLines(dataset, { type, columns, filter } = {}, locale) 
             : `The condition ${given} looked at ${column} only. The value it left out, ${codes.join(', ')}, is still in other columns and in the numbers below: ${others.map(({ name, count }) => `${name} ${count}`).join(', ')}. To leave it out of each column on its own, give ${instead} in place of that condition.`];
     });
 }
+
+const CODE_SHAPE = /^-?[89]+$/;
+/** The runs of a scale, such as 1 to 5, and the numbers apart from it that look like survey codes, such as 9 or 99. */
+function scaleWithCodes(cells) {
+    const values = [...new Set(cells)];
+    if (values.length > 13 || !values.every(value => /^-?\d{1,3}$/.test(value))) return undefined;
+    const sorted = values.sort((a, b) => a - b), start = sorted.findIndex(value => value >= 0);
+    let end = start;
+    while (end + 1 < sorted.length && sorted[end + 1] - sorted[end] === 1) end += 1;
+    const codes = sorted.filter((_, i) => i < start || i > end);
+    if (start < 0 || sorted[start] > 1 || end - start < 2 || !codes.length || codes.length > MOST_CODES || !codes.every(code => CODE_SHAPE.test(code))) return undefined;
+    return { from: sorted[start], to: sorted[end], codes };
+}
+
+/** Answers on a scale with a number apart from it: the numbers below count it in, and the caller tells whether it is a code. */
+export function strayCodeLines(dataset, { type, columns, filter, function: fn } = {}, locale) {
+    const values = !Array.isArray(columns) || testsEveryColumn(filter) ? [] : type === 'summary' ? columns : type === 'aggregate' && fn !== 'count' ? columns.slice(1) : [];
+    const selected = values.length ? selectRows(dataset, filter, locale) : [], ko = locale === 'ko';
+    const found = values.flatMap(name => {
+        const index = dataset.headers.indexOf(name), cells = selected.map(({ row }) => row[index]?.trim()).filter(Boolean), scale = scaleWithCodes(cells);
+        return scale ? [{ name, ...scale, cells }] : [];
+    });
+    if (!found.length) return [];
+    const list = found.map(({ name, from, to, codes, cells }) => {
+        const counts = codes.map(code => `${code} × ${cells.filter(cell => cell === code).length}`).join(', ');
+        return `${name} (${from}~${to}, ${counts})`;
+    }).join('; ');
+    const codes = [...new Set(found.flatMap(entry => entry.codes))];
+    const instead = codes.map(value => JSON.stringify({ column: type === 'summary' ? EVERY_COLUMN : values[0], op: 'ne', value })).join(', ');
+    return [ko
+        ? `이어지는 점수와 떨어진 값이 함께 든 열이 있고, 아래 계산에는 그 값도 들어 있습니다: ${list}. 무응답 같은 코드라면 filter에 ${instead}을 더해 빼세요.`
+        : `Some columns hold a scale and a number apart from it, and the numbers below count that number in: ${list}. If it is a code such as "no answer", leave it out by adding ${instead} to filter.`];
+}
