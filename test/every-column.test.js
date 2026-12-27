@@ -122,6 +122,7 @@ for (const locale of ['ko', 'en']) test(`averages that count in the code just le
         await p.callTool('eda_analyze', { path: 'survey.csv', analysis: { ...analysis, filter: first } }, ctx),
         await p.callTool('eda_analyze', { path: 'survey.csv', analysis: { columns: ['Q1', 'Q2', 'Q3', 'Q4'], function: 'mean', filter: first } }, ctx),
         await p.callTool('build_chart', { type: 'bar', source: { path: 'survey.csv', analysis: { ...analysis, filter: first } }, series: [{ column: 'value' }] }, ctx),
+        await p.callTool('build_chart', { type: 'bar', source: { path: 'survey.csv', filter: first, analysis }, series: [{ column: 'value' }] }, ctx),
     ];
     for (const { isError, content: [{ text }] } of asked) {
         assert.equal(isError, true, text);
@@ -134,5 +135,9 @@ for (const locale of ['ko', 'en']) test(`averages that count in the code just le
     assert.equal(refused({ columns: ['Q1'] }), undefined);
     assert.equal(refused({ filter: [...first, { column: 'Q2', op: 'ne', value: '9' }] }), undefined);
     assert.equal(refused({ function: 'count' }), undefined);
+    // The code stands in a row without a group only, which is in no average.
+    assert.equal(codesLeftRefusal(parseDataset(['규모,Q1,Q2', '대,1,1', '대,2,2', '소,3,3', ',4,9', '소,9,4'].join('\n')), { ...analysis, filter: first }, locale), undefined);
+    // The condition for every column leaves out what the given one left out.
+    assert.match(codesLeftRefusal(parseDataset(['Q1,Q2', '1,1', '2,2', '3,3', '4,9', '8,2', '9,3'].join('\n')), { ...analysis, by: undefined, filter: [{ column: 'Q1', op: 'lt', value: '8' }] }, locale), /\{"column":"\*","op":"lt","value":"8"\}/);
     assert.equal(codesLeftRefusal(parseDataset(['Q1,Q2', '1,6', '2,7', '3,8', '9,5', '4,9'].join('\n')), { ...analysis, by: undefined, filter: first }, locale), undefined);
 });

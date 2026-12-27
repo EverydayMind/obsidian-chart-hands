@@ -2199,10 +2199,12 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (own || inner) args = { ...args, source: { ...args.source, ...(own ? { filter: own.filter } : {}), ...(inner ? { analysis: { ...args.source.analysis, filter: inner.filter } } : {}) } };
             split.push(...[own, inner].filter(Boolean).map(({ change }) => change));
         }
-        if (ctx && readable && isRecord(args.source.analysis) && Array.isArray(args.source.analysis.filter)) {
+        if (ctx && readable && isRecord(args.source.analysis) && [args.source.filter, args.source.analysis.filter].some(Array.isArray)) {
             input ??= snapshot ?? await readSource(args.source);
             let refusal;
-            try { refusal = codesLeftRefusal(input.dataset, args.source.analysis, locale); } catch { /* The analysis itself tells what is wrong with the conditions. */ }
+            // Conditions beside the analysis go into it.
+            const filter = [args.source.filter, args.source.analysis.filter].flatMap(list => Array.isArray(list) ? list : []);
+            try { refusal = codesLeftRefusal(input.dataset, { ...args.source.analysis, filter }, locale); } catch { /* The analysis itself tells what is wrong with the conditions. */ }
             if (refusal) throw new AgentToolError('INVALID_ARGUMENT', refusal, true);
         }
         let amounts = null;
