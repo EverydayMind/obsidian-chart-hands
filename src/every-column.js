@@ -122,3 +122,32 @@ export function strayCodeLines(dataset, { type, columns, by, filter, function: f
         ? `이어지는 점수와 떨어진 값이 함께 든 열이 있고, 아래 계산에는 그 값도 들어 있습니다: ${list}. 무응답 같은 코드라면 filter에 ${instead}을 더해 빼세요.${keepApart(scored, ko)}`
         : `Some columns hold a scale and a number apart from it, and the numbers below count that number in: ${list}. If it is a code such as "no answer", leave it out by adding ${instead} to filter.${keepApart(scored, ko)}`];
 }
+
+/**
+ * The caller took a code out of one question, and the same number stands apart from the scale of another: an average that
+ * counts it in is not what was asked for. Told beside the numbers, the numbers were used all the same, so they are held back.
+ */
+export function codesLeftRefusal(dataset, { type, columns, filter, function: fn } = {}, locale) {
+    if (![undefined, 'summary'].includes(type) || ![undefined, 'mean', 'median'].includes(fn) || !Array.isArray(columns) || columns.length < 2 || !Array.isArray(filter)
+        || testsEveryColumn(filter) || !columns.every(name => dataset.headers.includes(name))) return undefined;
+    const tested = filter.filter(({ column, op }) => VALUE_OPS.includes(op) && columns.includes(column));
+    if (!tested.length) return undefined;
+    const ko = locale === 'ko', at = column => dataset.headers.indexOf(column), selected = selectRows(dataset, filter, locale);
+    const leftOut = condition => {
+        const kept = new Set(selectRows(dataset, [condition], locale).map(({ rowNumber }) => rowNumber - 1));
+        return [...new Set(dataset.rows.flatMap((row, i) => kept.has(i) || !row[at(condition.column)].trim() ? [] : [row[at(condition.column)].trim()]))];
+    };
+    const codes = tested.map(leftOut), known = [...new Set(codes.filter(list => list.length <= MOST_CODES).flat())];
+    const cells = name => selected.map(({ row }) => row[at(name)].trim()).filter(Boolean);
+    const others = columns.flatMap(name => {
+        const left = (scaleWithCodes(cells(name))?.codes ?? []).filter(code => known.includes(code));
+        return left.length ? [{ name, left, count: cells(name).filter(cell => left.includes(cell)).length }] : [];
+    });
+    if (!others.length) return undefined;
+    const left = [...new Set(others.flatMap(entry => entry.left))], given = tested.filter((_, i) => codes[i].some(code => left.includes(code))).map(({ column, op, value }) => `${column} ${op} ${value}`).join(', ');
+    const scored = columns.filter(name => left.some(code => onTheScale(cells(name), code)));
+    const instead = left.map(value => JSON.stringify({ column: EVERY_COLUMN, op: 'ne', value })).join(', ');
+    return ko
+        ? `계산하지 않았습니다. 조건 ${given}는 그 열만 보고 행을 고르므로, 이어지는 점수와 떨어진 값 ${left.join(', ')}가 다른 열에 남아 평균에 들어갑니다: ${others.map(({ name, count }) => `${name} ${count}개`).join(', ')}. 열마다 빼려면 filter에서 그 조건을 ${instead}로 바꾸세요. 그 값도 점수인 열이면 그 열만 따로 부르세요.${keepApart(scored, ko)}`
+        : `Not calculated. The condition ${given} looks at its own column when it picks rows, so ${left.join(', ')}, a value apart from the scale, stays in other columns and would be averaged: ${others.map(({ name, count }) => `${name} ${count}`).join(', ')}. To leave it out of each column, replace that condition in filter with ${instead}. For a column in which the value is an answer, make a separate call.${keepApart(scored, ko)}`;
+}

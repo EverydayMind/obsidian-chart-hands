@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { analyze, parseDataset } from '../src/eda.js';
-import { codesLeftLines, strayCodeLines } from '../src/every-column.js';
+import { codesLeftLines, codesLeftRefusal, strayCodeLines } from '../src/every-column.js';
 
 const require = createRequire(import.meta.url);
 const { chartBlock } = require('./helpers/chart-block');
@@ -90,9 +90,6 @@ for (const locale of ['ko', 'en']) test(`averages by group say that a code is in
     assert.match(text, /Q1 \(1~4, 9 × 1\); Q2 \(1~4, 9 × 1\)/);
     assert.ok(text.includes('{"column":"*","op":"ne","value":"9"}'));
     assert.ok(!(await call([none])).content[0].text.includes('9 × 1'));
-    // One condition on one question: the sentence about the others is enough.
-    const one = (await call([{ column: 'Q1', op: 'ne', value: '9' }])).content[0].text;
-    assert.equal(one.split('"column":"*"').length, 2, one);
 });
 
 test('a column where the code is an answer stays out of the advice', () => {
@@ -116,4 +113,26 @@ test('the same condition on several questions tells how many answered rows went 
     assert.deepEqual(line([{ column: 'Q1', op: 'gte', value: '2' }, { column: 'Q1', op: 'lte', value: '9' }]), []);
     const amounts = parseDataset('월,수출,수입\n1,10,40\n2,20,30\n3,30,20\n4,40,10');
     assert.deepEqual(codesLeftLines(amounts, { type: 'summary', columns: ['수출', '수입'], filter: ['수출', '수입'].map(column => ({ column, op: 'gt', value: '30' })) }, 'ko'), []);
+});
+
+for (const locale of ['ko', 'en']) test(`averages that count in the code just left out of one question are held back (${locale})`, async () => {
+    const table = ['규모,Q1,Q2,Q3,Q4', '대,1,2,1,1', '대,2,3,2,2', '소,3,1,3,3', '소,9,4,4,4', '소,4,9,5,5'].join('\n'), first = [{ column: 'Q1', op: 'ne', value: '9' }];
+    const analysis = { type: 'summary', columns: ['Q1', 'Q2'], by: '규모', function: 'mean' }, p = provider(table, locale), ctx = { runId: 'r', turnId: 't' };
+    const asked = [
+        await p.callTool('eda_analyze', { path: 'survey.csv', analysis: { ...analysis, filter: first } }, ctx),
+        await p.callTool('eda_analyze', { path: 'survey.csv', analysis: { columns: ['Q1', 'Q2', 'Q3', 'Q4'], function: 'mean', filter: first } }, ctx),
+        await p.callTool('build_chart', { type: 'bar', source: { path: 'survey.csv', analysis: { ...analysis, filter: first } }, series: [{ column: 'value' }] }, ctx),
+    ];
+    for (const { isError, content: [{ text }] } of asked) {
+        assert.equal(isError, true, text);
+        assert.match(text, locale === 'ko' ? /^계산하지 않았습니다\. 조건 Q1 ne 9는 .* 떨어진 값 9가 .*: Q2 1개\./ : /^Not calculated\. The condition Q1 ne 9 .*: Q2 1\./);
+        assert.ok(text.includes('{"column":"*","op":"ne","value":"9"}'));
+    }
+    assert.notEqual((await p.callTool('build_chart', { type: 'bar', source: { path: 'survey.csv', analysis: { ...analysis, filter: [none] } }, series: [{ column: 'value' }] }, ctx)).isError, true);
+    // One question at a time, both questions, counts, and a second question whose scale holds the value are computed.
+    const data = parseDataset(table), refused = more => codesLeftRefusal(data, { ...analysis, filter: first, ...more }, locale);
+    assert.equal(refused({ columns: ['Q1'] }), undefined);
+    assert.equal(refused({ filter: [...first, { column: 'Q2', op: 'ne', value: '9' }] }), undefined);
+    assert.equal(refused({ function: 'count' }), undefined);
+    assert.equal(codesLeftRefusal(parseDataset(['Q1,Q2', '1,6', '2,7', '3,8', '9,5', '4,9'].join('\n')), { ...analysis, by: undefined, filter: first }, locale), undefined);
 });

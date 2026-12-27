@@ -28,7 +28,7 @@ import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
 import { BLOCK_IMAGE_API, createBlockImageApi, invalidStaticChartMessage } from './block-image.js';
 import { emptyChart, emptyChartMessage, toolArgumentHint } from './empty-chart.js';
-import { codesLeftLines, rowConditions, strayCodeLines } from './every-column.js';
+import { codesLeftLines, codesLeftRefusal, rowConditions, strayCodeLines } from './every-column.js';
 import { captionPlacer, captionsPlacer } from './caption-placement.js';
 import { titlePlacer } from './title-placement.js';
 import { twoReadingsText } from './two-readings.js';
@@ -1744,6 +1744,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 if (info) toolError.resourceMeta = resource;
                 throw toolError;
             }
+            const analysis = { ...args.analysis, type: result.type, function: result.function ?? args.analysis?.function }, refusal = codesLeftRefusal(dataset, analysis, locale);
+            if (refusal) throw new AgentToolError('INVALID_ARGUMENT', refusal, true);
             const source = { path, ...(dataset.table ? { table: dataset.table.index } : {}), ...(join ? { join } : {}) };
             if (dataset.table) result.table = dataset.table;
             if (info) result.join = info;
@@ -1753,7 +1755,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const equals = (picked ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column), read = placedForAnalysis(dataset, args.analysis);
             const anyOf = new Set(equals).size < equals.length ? [locale === 'ko' ? `같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: ${formatConditions(args.analysis.filter, locale)}.`
                 : `Several eq on one column select rows with any of those values: ${formatConditions(args.analysis.filter, locale)}.`] : [];
-            const left = codesLeftLines(dataset, args.analysis, locale), codes = left.length ? left : strayCodeLines(dataset, { ...args.analysis, type: result.type, function: result.function ?? args.analysis?.function }, locale);
+            const left = codesLeftLines(dataset, analysis, locale), codes = left.length ? left : strayCodeLines(dataset, analysis, locale);
             const text = [selected, ...[named, lists].filter(Boolean).map(({ change }) => `${change[locale === 'ko' ? 'ko' : 'en']}.`), ...anyOf, ...codes, ...containsLines(read, result, picked, locale), ...rangeLines(read, picked, locale), ...laterPeriodLines(read, picked, locale), ...emptySelectionLines(read, result, picked, locale), rowBeforeLine(read, result, picked, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
             const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
                 ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'
@@ -2196,6 +2198,12 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const inner = lists[1] && splitItemLists(input.dataset, args.source.analysis.filter);
             if (own || inner) args = { ...args, source: { ...args.source, ...(own ? { filter: own.filter } : {}), ...(inner ? { analysis: { ...args.source.analysis, filter: inner.filter } } : {}) } };
             split.push(...[own, inner].filter(Boolean).map(({ change }) => change));
+        }
+        if (ctx && readable && isRecord(args.source.analysis) && Array.isArray(args.source.analysis.filter)) {
+            input ??= snapshot ?? await readSource(args.source);
+            let refusal;
+            try { refusal = codesLeftRefusal(input.dataset, args.source.analysis, locale); } catch { /* The analysis itself tells what is wrong with the conditions. */ }
+            if (refusal) throw new AgentToolError('INVALID_ARGUMENT', refusal, true);
         }
         let amounts = null;
         if (readable && args.source.analysis?.type === 'aggregate') {
