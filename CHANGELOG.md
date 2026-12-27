@@ -5,6 +5,7 @@
 - `eda_analyze` summary: a filter condition on the column `*` tests each listed column on its own and leaves out the cells that do not meet it, such as a code for "no answer" in every question of a survey. `leftOutCells` gives their number for each column. It works with `by`, with conditions that select rows, and in `source.analysis` of `build_chart`.
 - When a condition takes a code out of one listed column only, the result names the listed columns that still contain it, with the number of cells and the condition that leaves it out everywhere.
 - When the numbers of a summary or of an average by group count in a value that stands apart from a scale, such as 9 beside 1 to 5, the result names the column, the value and how often it occurs, with the condition that leaves it out.
+- When the same condition on several listed columns drops whole rows that have an answer in another of them, the result gives their number and the condition that keeps those answers. A column in which the value can be an answer, such as 9 on a scale from 0 to 10, is named so that it is asked for separately.
 - The description of `filter` changed; tool names are unchanged.
 
 ## 0.17.0

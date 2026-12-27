@@ -75,7 +75,10 @@ test('a number apart from the scale is named when nothing leaves it out', () => 
     assert.deepEqual(line({ columns: ['건수'] }), []);
     assert.deepEqual(line({ type: 'aggregate', columns: ['Q1'], function: 'count' }), []);
     assert.deepEqual(line({ columns: ['Q1'], filter: [{ column: 'Q1', op: 'lte', value: '5' }] }), []);
-    assert.deepEqual(line({ columns: ['Q1', 'Q2'], filter: [none] }), []);
+    // A condition on every column took one code out; the others stay, and a sum of small numbers is not an average of answers.
+    assert.match(line({ columns: ['Q1', 'Q2'], filter: [none] })[0], /Q1 \(1~5, 99 × 1\); Q2 \(1~4, -9 × 1\)/);
+    assert.deepEqual(line({ type: 'aggregate', columns: ['규모', 'Q1'], function: 'sum' }), []);
+    assert.deepEqual(line({ type: 'aggregate', columns: ['규모', 'Q'], function: 'mean' }, parseDataset('규모,Q\nA,1\nA,2\nA,3\n,9')), []);
     assert.deepEqual(line({ columns: ['a'] }, parseDataset('a\n1\n2\n3\n4\n5\n6\n7\n8\n9')), []);
     assert.deepEqual(line({ columns: ['a'] }, parseDataset('a\n1.5\n2\n3\n9')), []);
 });
@@ -90,4 +93,27 @@ for (const locale of ['ko', 'en']) test(`averages by group say that a code is in
     // One condition on one question: the sentence about the others is enough.
     const one = (await call([{ column: 'Q1', op: 'ne', value: '9' }])).content[0].text;
     assert.equal(one.split('"column":"*"').length, 2, one);
+});
+
+test('a column where the code is an answer stays out of the advice', () => {
+    const rows = Array.from({ length: 11 }, (_, i) => `${i < 5 ? i + 1 : i === 5 ? 9 : ''},${i === 4 ? 9 : i % 5 + 1},${i}`), data = parseDataset(['Q1,Q2,NPS', ...rows].join('\n'));
+    const spec = { type: 'summary', columns: ['Q1', 'Q2', 'NPS'], function: 'mean' };
+    assert.match(strayCodeLines(data, spec, 'ko')[0], /: Q1 \(1~5, 9 × 1\); Q2 \(1~5, 9 × 1\)\. .* NPS에서는 그 값이 점수일 수 있으니 그 열은 columns에서 빼고 따로 부르세요\.$/);
+    assert.match(codesLeftLines(data, { ...spec, filter: [{ column: 'Q1', op: 'ne', value: '9' }] }, 'en')[0], /below: Q2 1\. .* In NPS that value can be an answer/);
+    assert.deepEqual(codesLeftLines(data, { ...spec, columns: ['Q1', 'NPS'], filter: [{ column: 'Q1', op: 'ne', value: '9' }] }, 'en'), []);
+});
+
+test('cells left out are counted in the selected rows', () => {
+    const data = parseDataset(survey), summary = more => analyze(data, { type: 'summary', columns, ...more }, 'ko');
+    assert.deepEqual(summary({ filter: [none, { column: '규모', op: 'eq', value: '대' }] }).leftOutCells, { Q1: 0, Q2: 1, Q3: 0 });
+});
+
+test('the same condition on several questions tells how many answered rows went with it', () => {
+    const data = parseDataset(survey), line = (filter, locale = 'ko') => codesLeftLines(data, { type: 'summary', columns, filter }, locale), on = names => names.map(column => ({ column, op: 'ne', value: '9' }));
+    assert.deepEqual(line(on(columns)), ['ne 9 조건을 3개 열에 함께 걸어, 다른 열에는 답이 있는 행 2개가 통째로 빠졌습니다. 열마다 따로 빼려면 그 조건들 대신 {"column":"*","op":"ne","value":"9"}을 주세요.']);
+    assert.match(line(on(['Q1', 'Q2']), 'en')[0], /on 2 columns together dropped 2 whole rows/);
+    assert.deepEqual(line([{ column: 'Q1', op: 'ne', value: '7' }, { column: 'Q2', op: 'ne', value: '7' }]), []);
+    assert.deepEqual(line([{ column: 'Q1', op: 'gte', value: '2' }, { column: 'Q1', op: 'lte', value: '9' }]), []);
+    const amounts = parseDataset('월,수출,수입\n1,10,40\n2,20,30\n3,30,20\n4,40,10');
+    assert.deepEqual(codesLeftLines(amounts, { type: 'summary', columns: ['수출', '수입'], filter: ['수출', '수입'].map(column => ({ column, op: 'gt', value: '30' })) }, 'ko'), []);
 });

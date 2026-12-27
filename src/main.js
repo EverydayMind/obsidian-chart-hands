@@ -1753,7 +1753,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const equals = (picked ?? []).filter(({ op }) => op === 'eq').map(({ column }) => column), read = placedForAnalysis(dataset, args.analysis);
             const anyOf = new Set(equals).size < equals.length ? [locale === 'ko' ? `같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: ${formatConditions(args.analysis.filter, locale)}.`
                 : `Several eq on one column select rows with any of those values: ${formatConditions(args.analysis.filter, locale)}.`] : [];
-            const left = codesLeftLines(dataset, args.analysis, locale), codes = left.length ? left : strayCodeLines(dataset, { ...args.analysis, type: result.type }, locale);
+            const left = codesLeftLines(dataset, args.analysis, locale), codes = left.length ? left : strayCodeLines(dataset, { ...args.analysis, type: result.type, function: result.function ?? args.analysis?.function }, locale);
             const text = [selected, ...[named, lists].filter(Boolean).map(({ change }) => `${change[locale === 'ko' ? 'ko' : 'en']}.`), ...anyOf, ...codes, ...containsLines(read, result, picked, locale), ...rangeLines(read, picked, locale), ...laterPeriodLines(read, picked, locale), ...emptySelectionLines(read, result, picked, locale), rowBeforeLine(read, result, picked, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
             const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
                 ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'

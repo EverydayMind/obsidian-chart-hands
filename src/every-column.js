@@ -13,12 +13,12 @@ export const testsEveryColumn = filter => Array.isArray(filter) && filter.some(e
  * out cells: in each listed column, those that do not meet it count as blank.
  */
 export function leaveOutCells(dataset, columns, filter, locale, path) {
-    const tested = filter.filter(everyColumn), left = {};
+    const tested = filter.filter(everyColumn), left = {}, inUse = new Set(selectRows(dataset, rowConditions(filter), locale, path).map(({ rowNumber }) => rowNumber - 1));
     const failing = columns.map(column => {
         const index = dataset.headers.indexOf(column);
         const kept = new Set(selectRows(dataset, tested.map(condition => ({ ...condition, column })), locale, path).map(({ rowNumber }) => rowNumber - 1));
         const cells = new Set(dataset.rows.flatMap((row, i) => kept.has(i) || !row[index].trim() ? [] : [i]));
-        left[column] = cells.size;
+        left[column] = [...cells].filter(i => inUse.has(i)).length;
         return { index, cells };
     });
     const originalCells = dataset.originalCells ? new Map(dataset.originalCells) : undefined;
@@ -38,23 +38,51 @@ const VALUE_OPS = ['ne', 'lt', 'lte', 'gt', 'gte'];
 /** Codes are few. Many different values left out by a condition are a range of amounts. */
 const MOST_CODES = 2;
 
+/** A 9 that follows 6, 7 and 8 is an answer on the scale, as in a question from 0 to 10. */
+const onTheScale = (cells, code) => [1, 2, 3].every(step => cells.includes(String(Number(code) - step)));
+/** The condition on every column would take a true answer out of these columns. */
+const keepApart = (names, ko) => !names.length ? '' : ko
+    ? ` ${names.join(', ')}에서는 그 값이 점수일 수 있으니 그 열은 columns에서 빼고 따로 부르세요.`
+    : ` In ${names.join(', ')} that value can be an answer: leave it out of columns and ask for it in a separate call.`;
+
+/** The same condition on several listed columns: a row without one answer goes with its answers to the other questions. */
+function droppedAnswersLine(dataset, columns, filter, cell, ko) {
+    const tested = filter.filter(({ column, op }) => VALUE_OPS.includes(op) && columns.includes(column));
+    for (const { op, value } of tested) {
+        const names = [...new Set(tested.filter(other => other.op === op && other.value === value).map(({ column }) => column))];
+        if (names.length < 2) continue;
+        const kept = names.map(column => new Set(selectRows(dataset, [{ column, op, value }]).map(({ rowNumber }) => rowNumber - 1)));
+        const rows = dataset.rows.filter((row, i) => names.some((name, k) => cell(row, name) && !kept[k].has(i)) && names.some((name, k) => cell(row, name) && kept[k].has(i))).length;
+        const out = new Set(names.flatMap((name, k) => dataset.rows.flatMap((row, i) => kept[k].has(i) || !cell(row, name) ? [] : [cell(row, name)])));
+        if (!rows || out.size > MOST_CODES) continue;
+        const instead = JSON.stringify({ column: EVERY_COLUMN, op, value });
+        return [ko
+            ? `${op} ${value} 조건을 ${names.length}개 열에 함께 걸어, 다른 열에는 답이 있는 행 ${rows}개가 통째로 빠졌습니다. 열마다 따로 빼려면 그 조건들 대신 ${instead}을 주세요.`
+            : `The condition ${op} ${value} on ${names.length} columns together dropped ${rows} whole rows that have an answer in another of these columns. To leave the value out of each column on its own, give ${instead} in place of those conditions.`];
+    }
+    return [];
+}
+
 /** One listed column was tested for a code, and the same code is still in the numbers of the others. */
 export function codesLeftLines(dataset, { type, columns, filter } = {}, locale) {
     if (type !== 'summary' || !Array.isArray(columns) || columns.length < 2 || !Array.isArray(filter) || testsEveryColumn(filter)) return [];
     const selected = selectRows(dataset, filter, locale), ko = locale === 'ko';
     const cell = (row, column) => row[dataset.headers.indexOf(column)].trim();
+    const dropped = droppedAnswersLine(dataset, columns, filter, cell, ko);
+    if (dropped.length) return dropped;
     return filter.flatMap(condition => {
         const { column, op, value } = condition;
         if (!VALUE_OPS.includes(op) || !columns.includes(column)) return [];
         const kept = new Set(selectRows(dataset, [condition], locale).map(({ rowNumber }) => rowNumber - 1));
         const codes = [...new Set(dataset.rows.flatMap((row, i) => kept.has(i) || !cell(row, column) ? [] : [cell(row, column)]))];
         if (!codes.length || codes.length > MOST_CODES) return [];
-        const others = columns.filter(name => name !== column).map(name => ({ name, count: selected.filter(({ row }) => codes.includes(cell(row, name))).length })).filter(({ count }) => count);
+        const scored = columns.filter(name => name !== column && codes.some(code => onTheScale(dataset.rows.map(row => cell(row, name)), code)));
+        const others = columns.filter(name => name !== column && !scored.includes(name)).map(name => ({ name, count: selected.filter(({ row }) => codes.includes(cell(row, name))).length })).filter(({ count }) => count);
         if (!others.length) return [];
         const given = `${column} ${op} ${value}`, instead = codes.map(code => JSON.stringify({ column: EVERY_COLUMN, op: 'ne', value: code })).join(', ');
         return [ko
-            ? `조건 ${given}는 ${column} 열만 보고 행을 골랐습니다. 그 조건으로 뺀 값(${codes.join(', ')})이 다른 열에는 남아 아래 계산에 들어 있습니다: ${others.map(({ name, count }) => `${name} ${count}개`).join(', ')}. 열마다 따로 빼려면 그 조건 대신 ${instead}을 주세요.`
-            : `The condition ${given} looked at ${column} only. The value it left out, ${codes.join(', ')}, is still in other columns and in the numbers below: ${others.map(({ name, count }) => `${name} ${count}`).join(', ')}. To leave it out of each column on its own, give ${instead} in place of that condition.`];
+            ? `조건 ${given}는 ${column} 열만 보고 행을 골랐습니다. 그 조건으로 뺀 값(${codes.join(', ')})이 다른 열에는 남아 아래 계산에 들어 있습니다: ${others.map(({ name, count }) => `${name} ${count}개`).join(', ')}. 열마다 따로 빼려면 그 조건 대신 ${instead}을 주세요.${keepApart(scored, ko)}`
+            : `The condition ${given} looked at ${column} only. The value it left out, ${codes.join(', ')}, is still in other columns and in the numbers below: ${others.map(({ name, count }) => `${name} ${count}`).join(', ')}. To leave it out of each column on its own, give ${instead} in place of that condition.${keepApart(scored, ko)}`];
     });
 }
 
@@ -71,12 +99,16 @@ function scaleWithCodes(cells) {
     return { from: sorted[start], to: sorted[end], codes };
 }
 
-/** Answers on a scale with a number apart from it: the numbers below count it in, and the caller tells whether it is a code. */
-export function strayCodeLines(dataset, { type, columns, filter, function: fn } = {}, locale) {
-    const values = !Array.isArray(columns) || testsEveryColumn(filter) ? [] : type === 'summary' ? columns : type === 'aggregate' && fn !== 'count' ? columns.slice(1) : [];
-    const selected = values.length ? selectRows(dataset, filter, locale) : [], ko = locale === 'ko';
-    const found = values.flatMap(name => {
-        const index = dataset.headers.indexOf(name), cells = selected.map(({ row }) => row[index]?.trim()).filter(Boolean), scale = scaleWithCodes(cells);
+/** Answers on a scale with a number apart from it: the averages below count it in, and the caller tells whether it is a code. */
+export function strayCodeLines(dataset, { type, columns, by, filter, function: fn } = {}, locale) {
+    const averages = type === 'summary' ? [undefined, 'mean', 'median'].includes(fn) : type === 'aggregate' && ['mean', 'median'].includes(fn);
+    const values = !averages || !Array.isArray(columns) ? [] : type === 'summary' ? columns : columns.slice(1), group = type === 'summary' ? by : columns?.[0];
+    if (!values.length) return [];
+    const ko = locale === 'ko', data = testsEveryColumn(filter) ? leaveOutCells(dataset, values, filter, locale).dataset : dataset;
+    const selected = selectRows(data, rowConditions(filter), locale).filter(({ row }) => group === undefined || row[data.headers.indexOf(group)]?.trim());
+    const read = values.map(name => ({ name, cells: selected.map(({ row }) => row[data.headers.indexOf(name)]?.trim()).filter(Boolean) }));
+    const found = read.flatMap(({ name, cells }) => {
+        const scale = scaleWithCodes(cells);
         return scale ? [{ name, ...scale, cells }] : [];
     });
     if (!found.length) return [];
@@ -84,9 +116,9 @@ export function strayCodeLines(dataset, { type, columns, filter, function: fn } 
         const counts = codes.map(code => `${code} × ${cells.filter(cell => cell === code).length}`).join(', ');
         return `${name} (${from}~${to}, ${counts})`;
     }).join('; ');
-    const codes = [...new Set(found.flatMap(entry => entry.codes))];
+    const codes = [...new Set(found.flatMap(entry => entry.codes))], scored = read.filter(({ cells }) => codes.some(code => onTheScale(cells, code))).map(({ name }) => name);
     const instead = codes.map(value => JSON.stringify({ column: type === 'summary' ? EVERY_COLUMN : values[0], op: 'ne', value })).join(', ');
     return [ko
-        ? `이어지는 점수와 떨어진 값이 함께 든 열이 있고, 아래 계산에는 그 값도 들어 있습니다: ${list}. 무응답 같은 코드라면 filter에 ${instead}을 더해 빼세요.`
-        : `Some columns hold a scale and a number apart from it, and the numbers below count that number in: ${list}. If it is a code such as "no answer", leave it out by adding ${instead} to filter.`];
+        ? `이어지는 점수와 떨어진 값이 함께 든 열이 있고, 아래 계산에는 그 값도 들어 있습니다: ${list}. 무응답 같은 코드라면 filter에 ${instead}을 더해 빼세요.${keepApart(scored, ko)}`
+        : `Some columns hold a scale and a number apart from it, and the numbers below count that number in: ${list}. If it is a code such as "no answer", leave it out by adding ${instead} to filter.${keepApart(scored, ko)}`];
 }
