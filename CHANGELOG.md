@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0
+
+- `eda_analyze` summary: a filter condition on the column `*` tests each listed column on its own and leaves out the cells that do not meet it, such as a code for "no answer" in every question of a survey. `leftOutCells` gives their number for each column. It works with `by`, with conditions that select rows, and in `source.analysis` of `build_chart`.
+- When a condition takes a code out of one listed column only, the result names the listed columns that still contain it, with the number of cells and the condition that leaves it out everywhere.
+- The description of `filter` changed; tool names are unchanged.
+
 ## 0.17.0
 
 - The tool definitions are a quarter shorter. Every argument keeps its name; limits that the tools check themselves and repeated explanations are gone.
