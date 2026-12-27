@@ -295,6 +295,15 @@ test('rows come with the columns that name them when nothing on show does', asyn
     // Long texts that a result cuts short look the same in it.
     const long = await read(`설명,품목,값\n${['가', '나', '다'].map((item, i) => `${'글'.repeat(200)}${item},${item},${i}`).join('\n')}`, { columns: ['설명', '값'] });
     assert.deepEqual([long.columns, long.nameColumns], [['품목', '설명', '값'], ['품목']]);
+    // Names that nearly every row has for itself still leave two rows on show looking the same.
+    const same = `이름,품목,값\n${Array.from({ length: 10 }, (_, i) => `${i < 2 ? '같음' : `이름${i}`},${i % 2 ? '가' : '나'},${i}`).join('\n')}`;
+    assert.deepEqual((await read(same, { columns: ['값'], limit: 2 })).nameColumns, ['이름', '품목']);
+    assert.deepEqual((await read(same, { columns: ['이름', '값'], limit: 2 })).columns, ['품목', '이름', '값']);
+    assert.equal((await read(same, { columns: ['이름', '값'], limit: 1 })).nameColumns, undefined);
+    const codes = Array.from({ length: 9 }, (_, i) => `관리${i}번호`);
+    assert.deepEqual(await names(`${codes.join(',')},품목,집행액\n${['가', '나', '다'].map((item, i) => `${codes.map((_, k) => `K${k}${i}`).join(',')},${item},${i}`).join('\n')}`), ['품목']);
+    // One month written in two ways is one month.
+    assert.deepEqual(await names('연월,품목,집행액\n2026-01,가,1\n2026-1,나,2'), ['품목']);
     // A table in which nothing names the rows stays as it was asked for.
     const answers = `지역,만족도,점수\n${Array.from({ length: 40 }, (_, i) => `${i % 2 ? '남' : '북'},${i % 4 < 2 ? '높음' : '낮음'},${i % 5}`).join('\n')}`;
     assert.equal((await read(answers, { columns: ['점수'] })).nameColumns, undefined);
