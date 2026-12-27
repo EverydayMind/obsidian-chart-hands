@@ -145,7 +145,7 @@ export function codesLeftRefusal(dataset, { type, columns, by, filter, function:
         return left.length ? [{ name, left, count: cells(name).filter(cell => left.includes(cell)).length }] : [];
     });
     if (!others.length) return undefined;
-    const left = [...new Set(others.flatMap(entry => entry.left))], used = tested.filter((_, i) => codes[i].some(code => left.includes(code)));
+    const left = [...new Set(others.flatMap(entry => entry.left))], used = tested.filter((_, i) => codes[i].length <= MOST_CODES && codes[i].some(code => left.includes(code)));
     const given = used.map(({ column, op, value }) => `${column} ${op} ${value}`).join(', ');
     const scored = columns.filter(name => left.some(code => onTheScale(cells(name), code)));
     const instead = [...new Set(used.map(({ op, value }) => JSON.stringify({ column: EVERY_COLUMN, op, value })))].join(', ');

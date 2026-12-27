@@ -139,5 +139,8 @@ for (const locale of ['ko', 'en']) test(`averages that count in the code just le
     assert.equal(codesLeftRefusal(parseDataset(['규모,Q1,Q2', '대,1,1', '대,2,2', '소,3,3', ',4,9', '소,9,4'].join('\n')), { ...analysis, filter: first }, locale), undefined);
     // The condition for every column leaves out what the given one left out.
     assert.match(codesLeftRefusal(parseDataset(['Q1,Q2', '1,1', '2,2', '3,3', '4,9', '8,2', '9,3'].join('\n')), { ...analysis, by: undefined, filter: [{ column: 'Q1', op: 'lt', value: '8' }] }, locale), /\{"column":"\*","op":"lt","value":"8"\}/);
+    // A condition that picks a range is not one that leaves out a code.
+    const both = codesLeftRefusal(parseDataset(['Q1,Q2,Q3', '1,1,1', '2,2,2', '3,3,3', '4,4,4', '1,1,5', '2,2,9', '9,5,1', '9,6,2', '9,9,3'].join('\n')), { ...analysis, by: undefined, columns: ['Q1', 'Q2', 'Q3'], filter: [{ column: 'Q1', op: 'lt', value: '9' }, { column: 'Q2', op: 'lt', value: '5' }] }, locale);
+    assert.ok(both.includes('{"column":"*","op":"lt","value":"9"}') && !both.includes('"value":"5"'), both);
     assert.equal(codesLeftRefusal(parseDataset(['Q1,Q2', '1,6', '2,7', '3,8', '9,5', '4,9'].join('\n')), { ...analysis, by: undefined, filter: first }, locale), undefined);
 });
