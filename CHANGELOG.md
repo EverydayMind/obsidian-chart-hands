@@ -6,6 +6,7 @@
 - When a condition takes a code out of one listed column only, the result names the listed columns that still contain it, with the number of cells and the condition that leaves it out everywhere. Averages are not calculated when the code stands clearly apart from the scale of those columns: the refusal gives the condition to use instead. Charts that are already in notes are redrawn as before.
 - When the numbers of a summary or of an average by group count in a value that stands apart from a scale, such as 9 beside 1 to 5, the result names the column, the value and how often it occurs, with the condition that leaves it out.
 - When the same condition on several listed columns drops whole rows that have an answer in another of them, the result gives their number and the condition that keeps those answers. A column in which the value can be an answer, such as 9 on a scale from 0 to 10, is named so that it is asked for separately.
+- A column that holds several choices in one cell (`email;website`) is counted choice by choice: `eda_profile` gives `itemCounts` in place of `top`, and counts by that column in `eda_analyze` and `build_chart` come with the count of each choice.
 - The description of `filter` changed; tool names are unchanged.
 
 ## 0.17.0

@@ -29,6 +29,7 @@ import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-
 import { BLOCK_IMAGE_API, createBlockImageApi, invalidStaticChartMessage } from './block-image.js';
 import { emptyChart, emptyChartMessage, toolArgumentHint } from './empty-chart.js';
 import { codesLeftLines, codesLeftRefusal, rowConditions, strayCodeLines } from './every-column.js';
+import { joinedCountLines, joinedItems, joinedItemsLine } from './joined-answers.js';
 import { captionPlacer, captionsPlacer } from './caption-placement.js';
 import { titlePlacer } from './title-placement.js';
 import { twoReadingsText } from './two-readings.js';
@@ -1704,6 +1705,15 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 result.rowIssues = dataset.rowIssues;
             }
             result.from = from;
+            const joined = [];
+            for (const column of result.columns.filter(({ top }) => top)) {
+                const index = dataset.headers.indexOf(column.name), found = joinedItems(dataset.rows.map(row => row[index]));
+                if (!found) continue;
+                // The most frequent whole cells were copied into reports as the counts of the items.
+                delete column.top;
+                column.itemCounts = found.items;
+                joined.push([column.name, joinedItemsLine(column.name, found, locale)]);
+            }
             const prefix = dataset.table ? (locale === 'ko' ? `표 ${dataset.table.index}(${path}, ${dataset.table.startLine}줄)` : `Table ${dataset.table.index} in ${path} (line ${dataset.table.startLine})`) : `CSV ${path}`;
             let diagnostics = '';
             const readings = result.columns.filter(({ period, statistics }) => !period && statistics?.min > 1900 && statistics.max < 2101)
@@ -1720,7 +1730,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
                 if (!result.complete) result.nextFrom = result.to + 1;
                 const text = locale === 'ko' ? `${prefix}: ${result.rowCount}행, ${result.columnCount}열. 열 ${from}~${result.to}을 반환했습니다.` : `${prefix}: ${result.rowCount} rows, ${result.columnCount} columns. Returned columns ${from}–${result.to}.`;
                 const open = readings.filter(({ name }) => result.columns.some(column => column.name === name)).slice(0, 3).map(column => `\n${twoReadingsText(column, locale)}`).join('');
-                const content = [{ type: 'text', text: text + diagnostics + open }];
+                const several = joined.filter(([name]) => result.columns.some(column => column.name === name)).slice(0, 5).map(([, line]) => `\n${line}`).join('');
+                const content = [{ type: 'text', text: text + diagnostics + open + several }];
                 if (resultLength(content, result) <= PROFILE_RESULT_CHARS) return { content, structuredContent: result, _meta: { 'dev.agentinterop/resource': { path } } };
                 const first = result.columns[0];
                 if (result.columns.length > 1) result.columns.pop();
@@ -1756,7 +1767,7 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const anyOf = new Set(equals).size < equals.length ? [locale === 'ko' ? `같은 열의 eq 여러 개는 그중 하나와 같은 행을 고릅니다: ${formatConditions(args.analysis.filter, locale)}.`
                 : `Several eq on one column select rows with any of those values: ${formatConditions(args.analysis.filter, locale)}.`] : [];
             const left = codesLeftLines(dataset, analysis, locale), codes = left.length ? left : strayCodeLines(dataset, analysis, locale);
-            const text = [selected, ...[named, lists].filter(Boolean).map(({ change }) => `${change[locale === 'ko' ? 'ko' : 'en']}.`), ...anyOf, ...codes, ...containsLines(read, result, picked, locale), ...rangeLines(read, picked, locale), ...laterPeriodLines(read, picked, locale), ...emptySelectionLines(read, result, picked, locale), rowBeforeLine(read, result, picked, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
+            const text = [selected, ...[named, lists].filter(Boolean).map(({ change }) => `${change[locale === 'ko' ? 'ko' : 'en']}.`), ...anyOf, ...codes, ...joinedCountLines(dataset, analysis, locale), ...containsLines(read, result, picked, locale), ...rangeLines(read, picked, locale), ...laterPeriodLines(read, picked, locale), ...emptySelectionLines(read, result, picked, locale), rowBeforeLine(read, result, picked, locale), ...unequalPeriodLines(result, locale)].filter(Boolean).join('\n');
             const filled = result.filled ? args.analysis.type === 'aggregate' ? locale === 'ko'
                 ? '열 하나뿐이라 그룹별 aggregate 대신 summary로 계산했습니다. 그룹별 값이면 columns에 [그룹 열, 값 열]을 주세요.\n'
                 : 'Computed as summary instead of aggregate, because there is one column and no group column. For values per group, give columns as [group column, value column].\n'
@@ -2369,6 +2380,8 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             if (periodGap && !periodGap.narrow) askOnce(['title-period', callerArgs.title, callerArgs.source], titlePeriodQuestion(periodGap, locale));
             periodLines = unequalPeriodLines(args.analysisResult, locale);
             averagedLines = averagedPeriodLines(dataset, args.analysisResult, rowConditions(requestedSource.analysis?.filter), locale, args.target);
+            if (ctx && args.analysisResult) averagedLines.push(...joinedCountLines(dataset, { type: args.analysisResult.type, function: args.analysisResult.function, columns: args.analysisResult.columns,
+                filter: [requestedSource.filter, requestedSource.analysis?.filter].flatMap(list => Array.isArray(list) ? list : []) }, locale));
             normalizedArgs = args.normalizedArgs;
             changes.push(...(args.argumentChanges ?? []));
             const requestedRank = requestedSource.analysis?.rank_by;
