@@ -100,7 +100,7 @@ function scaleWithCodes(cells) {
 }
 
 /** Answers on a scale with a number apart from it: the averages below count it in, and the caller tells whether it is a code. */
-export function strayCodeLines(dataset, { type, columns, by, filter, function: fn } = {}, locale) {
+export function strayCodeLines(dataset, { type, columns, by, filter, function: fn } = {}, locale, inChart = false) {
     const averages = type === 'summary' ? [undefined, 'mean', 'median'].includes(fn) : type === 'aggregate' && ['mean', 'median'].includes(fn);
     const values = !averages || !Array.isArray(columns) ? [] : type === 'summary' ? columns : columns.slice(1), group = type === 'summary' ? by : columns?.[0];
     if (!values.length) return [];
@@ -119,8 +119,20 @@ export function strayCodeLines(dataset, { type, columns, by, filter, function: f
     const codes = [...new Set(found.flatMap(entry => entry.codes))], scored = read.filter(({ cells }) => codes.some(code => onTheScale(cells, code))).map(({ name }) => name);
     const instead = codes.map(value => JSON.stringify({ column: type === 'summary' ? EVERY_COLUMN : values[0], op: 'ne', value })).join(', ');
     return [ko
-        ? `이어지는 점수와 떨어진 값이 함께 든 열이 있고, 아래 계산에는 그 값도 들어 있습니다: ${list}. 무응답 같은 코드라면 filter에 ${instead}을 더해 빼세요.${keepApart(scored, ko)}`
-        : `Some columns hold a scale and a number apart from it, and the numbers below count that number in: ${list}. If it is a code such as "no answer", leave it out by adding ${instead} to filter.${keepApart(scored, ko)}`];
+        ? `이어지는 점수와 떨어진 값이 함께 든 열이 있고, ${inChart ? '그릴 평균에는' : '아래 계산에는'} 그 값도 들어 있습니다: ${list}. 무응답 같은 코드라면 ${inChart ? 'source.analysis.filter' : 'filter'}에 ${instead}을 더해 빼세요.${keepApart(scored, ko)}`
+        : `Some columns hold a scale and a number apart from it, and the ${inChart ? 'averages to be drawn' : 'numbers below'} count that number in: ${list}. If it is a code such as "no answer", leave it out by adding ${instead} to ${inChart ? 'source.analysis.filter' : 'filter'}.${keepApart(scored, ko)}`];
+}
+
+/**
+ * A chart of averages that a code went into, or that whole rows were dropped from. The analysis tells of it beside its
+ * numbers. A chart was built in silence after the right averages had been worked out, and the report took its numbers.
+ */
+export function chartCodesQuestion(dataset, analysis, locale) {
+    const dropped = codesLeftLines(dataset, analysis, locale), lines = dropped.length ? dropped : strayCodeLines(dataset, analysis, locale, true);
+    if (!lines.length) return null;
+    return locale === 'ko'
+        ? `아직 차트를 만들지 않았습니다. ${lines.join(' ')} 지금 그대로가 맞으면 같은 호출을 그대로 다시 보내세요. 그러면 차트를 만듭니다.`
+        : `The chart is not built yet. ${lines.join(' ')} If everything is right as it is, send the same call again unchanged, and the chart is built.`;
 }
 
 /**

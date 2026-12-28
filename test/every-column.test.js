@@ -144,3 +144,28 @@ for (const locale of ['ko', 'en']) test(`averages that count in the code just le
     assert.ok(both.includes('{"column":"*","op":"lt","value":"9"}') && !both.includes('"value":"5"'), both);
     assert.equal(codesLeftRefusal(parseDataset(['Q1,Q2', '1,6', '2,7', '3,8', '9,5', '4,9'].join('\n')), { ...analysis, by: undefined, filter: first }, locale), undefined);
 });
+
+for (const locale of ['ko', 'en']) test(`a chart of averages that a code went into is asked about once (${locale})`, async () => {
+    const table = ['규모,Q1,Q2', '대,1,2', '대,2,3', '소,3,1', '소,9,4', '소,4,9'].join('\n'), analysis = { type: 'summary', columns: ['Q1', 'Q2'], function: 'mean' };
+    const build = (more, conversationId = 'c', p = provider(table, locale)) => p.callTool('build_chart', { type: 'bar', source: { path: 'survey.csv', analysis: { ...analysis, ...more } }, series: [{ column: 'value' }] }, { runId: 'r', turnId: 't', conversationId });
+    const p = provider(table, locale), none = { column: '*', op: 'ne', value: '9' };
+    for (const more of [{}, { by: '규모' }]) {
+        const first = await build(more, 'c', p);
+        assert.equal(first.isError, true);
+        assert.match(first.content[0].text, locale === 'ko' ? /^아직 차트를 만들지 않았습니다\. .*그릴 평균에는 .*Q1 \(1~4, 9 × 1\).*source\.analysis\.filter에 \{"column":"\*","op":"ne","value":"9"\}/ : /^The chart is not built yet\. .*averages to be drawn .*Q1 \(1~4, 9 × 1\).*to source\.analysis\.filter/);
+        // The same call again means that the value is an answer.
+        assert.notEqual((await build(more, 'c', p)).isError, true);
+    }
+    // Conditions on each question drop whole rows with their valid answers.
+    const each = await build({ filter: ['Q1', 'Q2'].map(column => ({ column, op: 'ne', value: '9' })) });
+    assert.equal(each.isError, true);
+    assert.match(each.content[0].text, locale === 'ko' ? /행 2개가 통째로 빠졌습니다/ : /dropped 2 whole rows/);
+    assert.notEqual((await build({ filter: [none] })).isError, true);
+    assert.notEqual((await build({ function: 'count' })).isError, true);
+});
+
+test('suggest_chart tells where a condition on "*" goes', async () => {
+    const asked = await provider(survey).callTool('suggest_chart', { path: 'survey.csv', goal: 'compare', label: '규모', values: ['Q1', 'Q2'], filter: [none] }, { runId: 'r', turnId: 't' });
+    assert.equal(asked.isError, true);
+    assert.match(asked.content[0].text, /"\*" 조건은 summary 분석.*source\.analysis\.filter에 넣으세요/);
+});

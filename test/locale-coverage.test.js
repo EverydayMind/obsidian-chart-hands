@@ -212,6 +212,10 @@ test('every authored Korean source literal is exercised by the Korean output fix
     for (const path of ['amounts.csv', 'plants.csv', 'repeats.csv', 'rows.csv']) await call('eda_analyze', { path, analysis: pair });
     // A range that no value meets.
     await call('eda_analyze', { path: 'amounts.csv', analysis: { type: 'summary', columns: ['실적'], filter: [{ column: '계획', op: 'gte', value: '1000' }] } });
+    // A survey that writes 9 for no answer, drawn without leaving it out, and the condition for it where it does not apply.
+    files['survey.csv'] = '규모,Q1\n대,1\n대,2\n소,3\n소,9';
+    await call('build_chart', { type: 'bar', source: { path: 'survey.csv', analysis: { type: 'aggregate', columns: ['규모', 'Q1'], function: 'mean' } }, series: [{ column: 'value' }] });
+    await call('suggest_chart', { path: 'survey.csv', goal: 'compare', label: '규모', values: ['Q1'], filter: [{ column: '*', op: 'ne', value: '9' }] });
     // Rows that a range over months or numbers cannot place.
     files['unplaced.csv'] = '월,실적\n7월,3\n8월,별도\n9월,4\n미정,5';
     for (const [column, value] of [['월', '8월'], ['실적', '3']]) await call('eda_analyze', { path: 'unplaced.csv', analysis: { type: 'rows', columns: ['월'], filter: [{ column, op: 'gte', value }] } });

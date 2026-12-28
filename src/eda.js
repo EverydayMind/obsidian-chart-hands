@@ -187,6 +187,9 @@ function summary(values) {
 }
 export function indexOf(dataset, name, locale = 'en') {
     const index = dataset.headers.indexOf(name);
+    if (index < 0 && name === '*') throw new Error(locale === 'ko'
+        ? '"*" 조건은 summary 분석(eda_analyze, build_chart의 source.analysis)에서만 씁니다. 여기서는 그 조건을 빼고 부르고, 차트를 만들 때 source.analysis.filter에 넣으세요.'
+        : 'A condition on "*" is for a summary analysis only (eda_analyze, or source.analysis of build_chart). Leave it out here, and put it in source.analysis.filter when you build the chart.');
     if (index < 0) throw new Error(locale === 'ko' ? `모르는 열: ${name}. 사용 가능한 열: ${dataset.headers.slice(0, 30).join(', ')}. 이 열 이름 중 하나로 다시 호출하세요.` : `Unknown column: ${name}. Available columns: ${dataset.headers.slice(0, 30).join(', ')}. Use one of these column names.`);
     return index;
 }

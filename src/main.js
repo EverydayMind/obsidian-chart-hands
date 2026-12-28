@@ -28,7 +28,7 @@ import { SUGGEST_GOALS, suggestChart } from './suggest.js';
 import { STATIC_CHART_API, parseStaticChart, renderStaticChart } from './static-chart.js';
 import { BLOCK_IMAGE_API, createBlockImageApi, invalidStaticChartMessage } from './block-image.js';
 import { emptyChart, emptyChartMessage, toolArgumentHint } from './empty-chart.js';
-import { codesLeftLines, codesLeftRefusal, rowConditions, strayCodeLines } from './every-column.js';
+import { chartCodesQuestion, codesLeftLines, codesLeftRefusal, rowConditions, strayCodeLines } from './every-column.js';
 import { joinedCountLines, joinedItems, joinedItemsLine } from './joined-answers.js';
 import { captionPlacer, captionsPlacer } from './caption-placement.js';
 import { titlePlacer } from './title-placement.js';
@@ -2376,6 +2376,10 @@ const createAgentProvider = (plugin, locale = getLocale(), { now = () => new Dat
             const sliceNames = args.analysisResult?.type === 'summary' ? args.analysisResult.columns : args.drawnRows ? callerArgs.series.map(entry => entry.column) : null;
             const twiceDrawn = ctx ? twiceInSlices(args.type, dataset, sliceNames, args.analysisResult, locale) : null;
             if (twiceDrawn) askOnce(['slices', sliceNames], twiceDrawn);
+            const averaged = ctx && args.analysisResult ? { type: args.analysisResult.type, function: args.analysisResult.function, columns: args.analysisResult.columns, by: args.analysisResult.by,
+                filter: [requestedSource.filter, requestedSource.analysis?.filter].flatMap(list => Array.isArray(list) ? list : []) } : null;
+            const codes = averaged && chartCodesQuestion(dataset, averaged, locale);
+            if (codes) askOnce(['codes', averaged], codes);
             if (amounts) askOnce(['amount-groups', ctx.caller?.turnId, callerArgs.source.analysis.columns], amounts.text);
             if (periodGap && !periodGap.narrow) askOnce(['title-period', callerArgs.title, callerArgs.source], titlePeriodQuestion(periodGap, locale));
             periodLines = unequalPeriodLines(args.analysisResult, locale);
