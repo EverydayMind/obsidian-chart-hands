@@ -92,6 +92,23 @@ for (const locale of ['ko', 'en']) test(`averages by group say that a code is in
     assert.ok(!(await call([none])).content[0].text.includes('9 × 1'));
 });
 
+test('rows that do not show the whole scale take it from the column', () => {
+    // No large company answered 1, and only 2 and 3 are left of the scale of Q2.
+    const data = parseDataset(['규모,Q1,Q2', '대,2,2', '대,3,3', '대,5,9', '대,9,3', '소,1,1', '소,4,4'].join('\n'));
+    const large = [{ column: '규모', op: 'eq', value: '대' }], line = (more = {}) => strayCodeLines(data, { type: 'summary', columns: ['Q1', 'Q2'], function: 'mean', filter: large, ...more }, 'ko');
+    assert.match(line()[0], /Q1 \(1~5, 9 × 1, 9를 뺀 평균 3\.33·3개\); Q2 \(1~4, 9 × 1, 9를 뺀 평균 2\.67·3개\)/);
+    // The code is not in the rows in use, or it is left out already.
+    assert.deepEqual(line({ filter: [{ column: '규모', op: 'eq', value: '소' }] }), []);
+    assert.deepEqual(line({ filter: [...large, none] }), []);
+    // A condition on one question is held back for the code that stays in the other.
+    assert.match(codesLeftRefusal(data, { type: 'summary', columns: ['Q1', 'Q2'], filter: [...large, { column: 'Q1', op: 'ne', value: '9' }] }, 'ko'), /다른 열에 남아 평균에 들어갑니다: Q2 1개/);
+    // Rows that show a scale of their own keep it: the column holds the answers to several questions.
+    const long = parseDataset(['문항,점수', ...[1, 2, 3, 9].map(value => `가,${value}`), ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(value => `나,${value}`)].join('\n'));
+    const asked = question => strayCodeLines(long, { type: 'summary', columns: ['점수'], filter: [{ column: '문항', op: 'eq', value: question }] }, 'ko');
+    assert.match(asked('가')[0], /점수 \(1~3, 9 × 1/);
+    assert.deepEqual(asked('나'), []);
+});
+
 test('the average told without the code is the one that the condition gives', () => {
     const data = parseDataset(['Q1,Q2', '1,1', '2,8', '3,2', '4,3', '9,9', '4,'].join('\n')), spec = { type: 'summary', columns: ['Q1'] };
     assert.match(strayCodeLines(data, spec, 'ko')[0], /Q1 \(1~4, 9 × 1, 9를 뺀 평균 2\.80·5개\)/);

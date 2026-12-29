@@ -101,6 +101,18 @@ function scaleWithCodes(cells) {
     return { from: sorted[start], to: sorted[end], codes };
 }
 
+/**
+ * The scale of a column as the rows in use show it, or else as the whole column does. Among 24 large companies no one
+ * had answered 1, so 2 to 5 and 9 was taken for no scale, and an average with the 9s went out without a word.
+ */
+function scaleInUse(dataset, name, cells) {
+    const inUse = scaleWithCodes(cells);
+    if (inUse) return inUse;
+    const at = dataset.headers.indexOf(name), whole = scaleWithCodes(dataset.rows.map(row => row[at].trim()).filter(Boolean));
+    const codes = whole?.codes.filter(code => cells.includes(code)) ?? [];
+    return codes.length ? { ...whole, codes } : undefined;
+}
+
 /** The same average without the code. Told only to leave the code out, a model divided the old sum by the smaller count. */
 function averageWithout(codes, cells, median, ko) {
     const left = codes.map(Number), rest = cells.map(Number).filter(cell => !left.includes(cell)).sort((a, b) => a - b), mid = Math.floor(rest.length / 2);
@@ -119,7 +131,7 @@ export function strayCodeLines(dataset, { type, columns, by, filter, function: f
     const selected = selectRows(data, rowConditions(filter), locale).filter(({ row }) => group === undefined || row[data.headers.indexOf(group)]?.trim());
     const read = values.map(name => ({ name, cells: selected.map(({ row }) => row[data.headers.indexOf(name)]?.trim()).filter(Boolean) }));
     const found = read.flatMap(({ name, cells }) => {
-        const scale = scaleWithCodes(cells);
+        const scale = scaleInUse(data, name, cells);
         return scale ? [{ name, ...scale, cells }] : [];
     });
     if (!found.length) return [];
@@ -164,7 +176,7 @@ export function codesLeftRefusal(dataset, { type, columns, by, filter, function:
     const codes = tested.map(leftOut), known = [...new Set(codes.filter(list => list.length <= MOST_CODES).flat())];
     const cells = name => selected.map(({ row }) => row[at(name)].trim()).filter(Boolean);
     const others = columns.flatMap(name => {
-        const left = (scaleWithCodes(cells(name))?.codes ?? []).filter(code => known.includes(code));
+        const left = (scaleInUse(dataset, name, cells(name))?.codes ?? []).filter(code => known.includes(code));
         return left.length ? [{ name, left, count: cells(name).filter(cell => left.includes(cell)).length }] : [];
     });
     if (!others.length) return undefined;
