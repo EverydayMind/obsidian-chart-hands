@@ -130,6 +130,9 @@ test('every authored Korean source literal is exercised by the Korean output fix
         await call('build_chart', { type: 'bar', source: { path: sourcePath, analysis }, series: [{ column: analysis.period ? 'rate' : 'ratio' }] });
     }
     await call('build_chart', { type: 'bar', source: { path: 'plan.csv', labels: 'group', analysis: { type: 'aggregate', columns: ['value'], function: 'sum' } } });
+    // Chosen rows with nothing but a code.
+    files['only-code.csv'] = 'size,Q1\nbig,9\nbig,9\nsmall,1\nsmall,2\nsmall,3\nsmall,4';
+    await call('eda_analyze', { path: 'only-code.csv', analysis: { type: 'summary', columns: ['Q1'], filter: [{ column: 'size', op: 'eq', value: 'big' }] } });
     // Several choices in one cell.
     files['choices.csv'] = 'id,route\n1,mail\n2,mail;web\n3,web\n4,mail;web';
     await call('eda_profile', { path: 'choices.csv' });
