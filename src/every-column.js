@@ -103,14 +103,16 @@ function scaleWithCodes(cells) {
 
 /**
  * The scale of a column as the rows in use show it, or else as the whole column does. Among 24 large companies no one
- * had answered 1, so 2 to 5 and 9 was taken for no scale, and an average with the 9s went out without a word.
+ * had answered 1, so 2 to 5 and 9 was taken for no scale, and an average with the 9s went out without a word. A column
+ * can hold several questions, so the scale of the others counts only if the rows in use have answers on it and no others.
  */
 function scaleInUse(dataset, name, cells) {
     const inUse = scaleWithCodes(cells);
     if (inUse) return inUse;
-    const at = dataset.headers.indexOf(name), whole = scaleWithCodes(dataset.rows.map(row => row[at].trim()).filter(Boolean));
-    const codes = whole?.codes.filter(code => cells.includes(code)) ?? [];
-    return codes.length ? { ...whole, codes } : undefined;
+    const at = dataset.headers.indexOf(name), whole = scaleWithCodes(dataset.rows.map(row => row[at]?.trim()).filter(Boolean));
+    if (!whole) return undefined;
+    const codes = whole.codes.filter(code => cells.includes(code)), answers = cells.filter(cell => !codes.includes(cell));
+    return codes.length && answers.length && answers.every(cell => Number(cell) >= Number(whole.from) && Number(cell) <= Number(whole.to)) ? { ...whole, codes } : undefined;
 }
 
 /** The same average without the code. Told only to leave the code out, a model divided the old sum by the smaller count. */
