@@ -1,4 +1,6 @@
+import { formatNumber } from './chart-facts.js';
 import { selectRows } from './eda.js';
+import { meanOf } from './exact.js';
 
 /** In a condition of a summary, the column name that stands for each of the listed columns on its own. */
 export const EVERY_COLUMN = '*';
@@ -101,8 +103,8 @@ function scaleWithCodes(cells) {
 
 /** The same average without the code. Told only to leave the code out, a model divided the old sum by the smaller count. */
 function averageWithout(codes, cells, median, ko) {
-    const rest = cells.filter(cell => !codes.includes(cell)).map(Number).sort((a, b) => a - b), mid = Math.floor(rest.length / 2);
-    const value = (median ? rest.length % 2 ? rest[mid] : (rest[mid - 1] + rest[mid]) / 2 : rest.reduce((sum, cell) => sum + cell, 0) / rest.length).toFixed(2);
+    const left = codes.map(Number), rest = cells.map(Number).filter(cell => !left.includes(cell)).sort((a, b) => a - b), mid = Math.floor(rest.length / 2);
+    const value = formatNumber(median ? rest.length % 2 ? rest[mid] : (rest[mid - 1] + rest[mid]) / 2 : meanOf(rest), 2);
     return ko
         ? `${codes.join('·')}${codes.at(-1).endsWith('8') ? '을' : '를'} 뺀 ${median ? '중앙값' : '평균'} ${value}·${rest.length}개`
         : `${median ? 'median' : 'mean'} of the other ${rest.length}: ${value}`;

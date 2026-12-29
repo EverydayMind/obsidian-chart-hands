@@ -99,6 +99,10 @@ test('the average told without the code is the one that the condition gives', ()
     assert.match(strayCodeLines(data, { ...spec, function: 'median' }, 'ko')[0], /9를 뺀 중앙값 3\.00·5개/);
     assert.match(strayCodeLines(data, { ...spec, function: 'median' }, 'en')[0], /median of the other 5: 3\.00/);
     assert.match(strayCodeLines(data, { ...spec, columns: ['Q2'] }, 'ko')[0], /8·9를 뺀 평균 2\.00·3개/);
+    // The same rounding and the same reading of a cell as the condition: 2.675, and 09 is a 9.
+    const halfway = parseDataset(['Q1', '1', ...Array(11).fill('2'), ...Array(28).fill('3'), '9'].join('\n')), written = parseDataset(['Q1', 1, 2, 3, 4, 5, 6, 7, 8, '09', 9].join('\n'));
+    assert.match(strayCodeLines(halfway, spec, 'ko')[0], /9를 뺀 평균 2\.68·40개/);
+    assert.match(strayCodeLines(written, spec, 'ko')[0], /9를 뺀 평균 4\.50·8개/);
     // One number for all would not be the average of a group.
     assert.doesNotMatch(strayCodeLines(data, { ...spec, by: 'Q2' }, 'ko')[0] ?? '', /뺀 평균/);
 });
