@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0
+
+- `build_chart`: when the averages of `source.analysis` count in a value that stands apart from the scale, or when the same condition on several listed columns dropped rows with valid answers, the chart is held back once. The answer gives the counts and the condition to use. The same call again draws the chart.
+- The sentence about a value that stands apart from the scale gives the mean or median without it and the number of answers left, except in averages by group.
+- When the selected rows do not show the whole scale, it is looked for in the whole column.
+- A condition on `*` outside a summary is refused with a sentence that says where it belongs.
+
 ## 0.18.0
 
 - `eda_analyze` summary: a filter condition on the column `*` tests each listed column on its own and leaves out the cells that do not meet it, such as a code for "no answer" in every question of a survey. `leftOutCells` gives their number for each column. It works with `by`, with conditions that select rows, and in `source.analysis` of `build_chart`.
