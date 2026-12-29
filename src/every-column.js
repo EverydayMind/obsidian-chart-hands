@@ -99,6 +99,15 @@ function scaleWithCodes(cells) {
     return { from: sorted[start], to: sorted[end], codes };
 }
 
+/** The same average without the code. Told only to leave the code out, a model divided the old sum by the smaller count. */
+function averageWithout(codes, cells, median, ko) {
+    const rest = cells.filter(cell => !codes.includes(cell)).map(Number).sort((a, b) => a - b), mid = Math.floor(rest.length / 2);
+    const value = (median ? rest.length % 2 ? rest[mid] : (rest[mid - 1] + rest[mid]) / 2 : rest.reduce((sum, cell) => sum + cell, 0) / rest.length).toFixed(2);
+    return ko
+        ? `${codes.join('·')}${codes.at(-1).endsWith('8') ? '을' : '를'} 뺀 ${median ? '중앙값' : '평균'} ${value}·${rest.length}개`
+        : `${median ? 'median' : 'mean'} of the other ${rest.length}: ${value}`;
+}
+
 /** Answers on a scale with a number apart from it: the averages below count it in, and the caller tells whether it is a code. */
 export function strayCodeLines(dataset, { type, columns, by, filter, function: fn } = {}, locale, inChart = false) {
     const averages = type === 'summary' ? [undefined, 'mean', 'median'].includes(fn) : type === 'aggregate' && ['mean', 'median'].includes(fn);
@@ -114,7 +123,7 @@ export function strayCodeLines(dataset, { type, columns, by, filter, function: f
     if (!found.length) return [];
     const list = found.map(({ name, from, to, codes, cells }) => {
         const counts = codes.map(code => `${code} × ${cells.filter(cell => cell === code).length}`).join(', ');
-        return `${name} (${from}~${to}, ${counts})`;
+        return `${name} (${from}~${to}, ${counts}${group === undefined ? `, ${averageWithout(codes, cells, fn === 'median', ko)}` : ''})`;
     }).join('; ');
     const codes = [...new Set(found.flatMap(entry => entry.codes))], scored = read.filter(({ cells }) => codes.some(code => onTheScale(cells, code))).map(({ name }) => name);
     const instead = codes.map(value => JSON.stringify({ column: type === 'summary' ? EVERY_COLUMN : values[0], op: 'ne', value })).join(', ');

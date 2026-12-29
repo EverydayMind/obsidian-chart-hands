@@ -69,14 +69,14 @@ for (const locale of ['ko', 'en']) test(`the call that the line gives is analyze
 test('a number apart from the scale is named when nothing leaves it out', () => {
     const data = parseDataset(['규모,Q1,Q2,Q3,건수', '대,1,1,1,1', '대,2,2,2,2', '소,3,3,3,3', '소,5,4,9,7', '소,4,9,,9', '소,9,-9,5,4', '소,99,2,4,12'].join('\n'));
     const line = (spec, table = data) => strayCodeLines(table, { type: 'summary', ...spec }, 'ko');
-    assert.deepEqual(line({ columns: ['Q1', 'Q2'] }), ['이어지는 점수와 떨어진 값이 함께 든 열이 있고, 아래 계산에는 그 값도 들어 있습니다: Q1 (1~5, 9 × 1, 99 × 1); Q2 (1~4, -9 × 1, 9 × 1). 무응답 같은 코드라면 filter에 {"column":"*","op":"ne","value":"9"}, {"column":"*","op":"ne","value":"99"}, {"column":"*","op":"ne","value":"-9"}을 더해 빼세요.']);
+    assert.deepEqual(line({ columns: ['Q1', 'Q2'] }), ['이어지는 점수와 떨어진 값이 함께 든 열이 있고, 아래 계산에는 그 값도 들어 있습니다: Q1 (1~5, 9 × 1, 99 × 1, 9·99를 뺀 평균 3.00·5개); Q2 (1~4, -9 × 1, 9 × 1, -9·9를 뺀 평균 2.40·5개). 무응답 같은 코드라면 filter에 {"column":"*","op":"ne","value":"9"}, {"column":"*","op":"ne","value":"99"}, {"column":"*","op":"ne","value":"-9"}을 더해 빼세요.']);
     assert.match(line({ type: 'aggregate', columns: ['규모', 'Q1'], function: 'mean' })[0], /\{"column":"Q1","op":"ne","value":"9"\}/);
     // Counts that go on past a gap, counts of answers, a code that a condition took out, and a table without one.
     assert.deepEqual(line({ columns: ['건수'] }), []);
     assert.deepEqual(line({ type: 'aggregate', columns: ['Q1'], function: 'count' }), []);
     assert.deepEqual(line({ columns: ['Q1'], filter: [{ column: 'Q1', op: 'lte', value: '5' }] }), []);
     // A condition on every column took one code out; the others stay, and a sum of small numbers is not an average of answers.
-    assert.match(line({ columns: ['Q1', 'Q2'], filter: [none] })[0], /Q1 \(1~5, 99 × 1\); Q2 \(1~4, -9 × 1\)/);
+    assert.match(line({ columns: ['Q1', 'Q2'], filter: [none] })[0], /Q1 \(1~5, 99 × 1, 99를 뺀 평균 3\.00·5개\); Q2 \(1~4, -9 × 1, -9를 뺀 평균 2\.40·5개\)/);
     assert.deepEqual(line({ type: 'aggregate', columns: ['규모', 'Q1'], function: 'sum' }), []);
     assert.deepEqual(line({ type: 'aggregate', columns: ['규모', 'Q'], function: 'mean' }, parseDataset('규모,Q\nA,1\nA,2\nA,3\n,9')), []);
     assert.deepEqual(line({ columns: ['a'] }, parseDataset('a\n1\n2\n3\n4\n5\n6\n7\n8\n9')), []);
@@ -92,10 +92,21 @@ for (const locale of ['ko', 'en']) test(`averages by group say that a code is in
     assert.ok(!(await call([none])).content[0].text.includes('9 × 1'));
 });
 
+test('the average told without the code is the one that the condition gives', () => {
+    const data = parseDataset(['Q1,Q2', '1,1', '2,8', '3,2', '4,3', '9,9', '4,'].join('\n')), spec = { type: 'summary', columns: ['Q1'] };
+    assert.match(strayCodeLines(data, spec, 'ko')[0], /Q1 \(1~4, 9 × 1, 9를 뺀 평균 2\.80·5개\)/);
+    assert.equal(means(analyze(data, { ...spec, columns: ['Q1', 'Q2'], function: 'mean', filter: [none] }, 'ko')).Q1.join(), '5,2.8');
+    assert.match(strayCodeLines(data, { ...spec, function: 'median' }, 'ko')[0], /9를 뺀 중앙값 3\.00·5개/);
+    assert.match(strayCodeLines(data, { ...spec, function: 'median' }, 'en')[0], /median of the other 5: 3\.00/);
+    assert.match(strayCodeLines(data, { ...spec, columns: ['Q2'] }, 'ko')[0], /8·9를 뺀 평균 2\.00·3개/);
+    // One number for all would not be the average of a group.
+    assert.doesNotMatch(strayCodeLines(data, { ...spec, by: 'Q2' }, 'ko')[0] ?? '', /뺀 평균/);
+});
+
 test('a column where the code is an answer stays out of the advice', () => {
     const rows = Array.from({ length: 11 }, (_, i) => `${i < 5 ? i + 1 : i === 5 ? 9 : ''},${i === 4 ? 9 : i % 5 + 1},${i}`), data = parseDataset(['Q1,Q2,NPS', ...rows].join('\n'));
     const spec = { type: 'summary', columns: ['Q1', 'Q2', 'NPS'], function: 'mean' };
-    assert.match(strayCodeLines(data, spec, 'ko')[0], /: Q1 \(1~5, 9 × 1\); Q2 \(1~5, 9 × 1\)\. .* NPS에서는 그 값이 점수일 수 있으니 그 열은 columns에서 빼고 따로 부르세요\.$/);
+    assert.match(strayCodeLines(data, spec, 'ko')[0], /: Q1 \(1~5, 9 × 1, 9를 뺀 평균 3\.00·5개\); Q2 \(1~5, 9 × 1, 9를 뺀 평균 2\.60·10개\)\. .* NPS에서는 그 값이 점수일 수 있으니 그 열은 columns에서 빼고 따로 부르세요\.$/);
     assert.match(codesLeftLines(data, { ...spec, filter: [{ column: 'Q1', op: 'ne', value: '9' }] }, 'en')[0], /below: Q2 1\. .* In NPS that value can be an answer/);
     assert.deepEqual(codesLeftLines(data, { ...spec, columns: ['Q1', 'NPS'], filter: [{ column: 'Q1', op: 'ne', value: '9' }] }, 'en'), []);
 });
@@ -152,7 +163,9 @@ for (const locale of ['ko', 'en']) test(`a chart of averages that a code went in
     for (const more of [{}, { by: '규모' }]) {
         const first = await build(more, 'c', p);
         assert.equal(first.isError, true);
-        assert.match(first.content[0].text, locale === 'ko' ? /^아직 차트를 만들지 않았습니다\. .*그릴 평균에는 .*Q1 \(1~4, 9 × 1\).*source\.analysis\.filter에 \{"column":"\*","op":"ne","value":"9"\}/ : /^The chart is not built yet\. .*averages to be drawn .*Q1 \(1~4, 9 × 1\).*to source\.analysis\.filter/);
+        assert.match(first.content[0].text, locale === 'ko' ? /^아직 차트를 만들지 않았습니다\. .*그릴 평균에는 .*Q1 \(1~4, 9 × 1[,)].*source\.analysis\.filter에 \{"column":"\*","op":"ne","value":"9"\}/ : /^The chart is not built yet\. .*averages to be drawn .*Q1 \(1~4, 9 × 1[,)].*to source\.analysis\.filter/);
+        // One average for all the rows says nothing of a group.
+        assert.equal(/9를 뺀 평균 2\.50·4개|mean of the other 4: 2\.50/.test(first.content[0].text), !more.by);
         // The same call again means that the value is an answer.
         assert.notEqual((await build(more, 'c', p)).isError, true);
     }
