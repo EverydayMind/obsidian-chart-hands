@@ -107,9 +107,9 @@ test('rows that do not show the whole scale take it from the column', () => {
     const asked = question => strayCodeLines(long, { type: 'summary', columns: ['점수'], filter: [{ column: '문항', op: 'eq', value: question }] }, 'ko');
     assert.match(asked('가')[0], /점수 \(1~3, 9 × 1/);
     assert.deepEqual(asked('나'), []);
-    // Rows with nothing on the scale of the column show nothing of it: these are answers from 0 to 10.
-    const high = parseDataset(['문항,점수', ...[1, 2, 3, 4, 5, 9].map(value => `가,${value}`), '나,8', '나,9', '나,9'].join('\n'));
-    assert.deepEqual(strayCodeLines(high, { type: 'summary', columns: ['점수'], filter: [{ column: '문항', op: 'eq', value: '나' }] }, 'ko'), []);
+    // Nothing but the code: told without an average of nothing.
+    const none9 = parseDataset(['규모,Q1', '대,9', '대,9', ...[1, 2, 3, 4, 5].map(value => `소,${value}`)].join('\n'));
+    assert.match(strayCodeLines(none9, { type: 'summary', columns: ['Q1'], filter: large }, 'ko')[0], /Q1 \(1~5, 9 × 2, 9 말고는 답이 없음\)/);
 });
 
 test('the average told without the code is the one that the condition gives', () => {
